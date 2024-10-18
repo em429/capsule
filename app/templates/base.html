@@ -67,6 +67,19 @@
             const chapterName = element.previousElementSibling;
             chapterName.classList.toggle('hidden');
         }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const filterForm = document.getElementById('filter-form');
+            if (filterForm) {
+                filterForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    const formData = new FormData(filterForm);
+                    const params = new URLSearchParams(formData);
+                    
+                    window.location.search = params.toString();
+                });
+            }
+        });
     </script>
 </body>
 </html>

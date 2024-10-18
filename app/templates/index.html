@@ -1,9 +1,13 @@
 {% extends "base.html" %}
+{% from 'macros.html' import filter_component %}
+
 {% block title %}Random Annotations{% endblock %}
+
 {% block content %}
-<div class="space-y-12">
+{{ filter_component() }}
+<div id="annotations-container" class="space-y-12">
   {% for annotation in annotations %}
-  <div class="">{{highlight_component(annotation)}}</div>
+  <div class="annotation-item">{{highlight_component(annotation)}}</div>
 
   {% endfor %}
 </div>
