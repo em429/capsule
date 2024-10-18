@@ -17,12 +17,27 @@ app.config.from_object(Config)
 app.jinja_env.filters["to_datetime"] = to_datetime
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
 
+def apply_filters(annotations, read_count_filter, favorite_filter):
+    filtered_annotations = annotations
+    if read_count_filter == 'unread':
+        filtered_annotations = [a for a in filtered_annotations if a['read_count'] == 0]
+    elif read_count_filter == 'read':
+        filtered_annotations = [a for a in filtered_annotations if a['read_count'] > 0]
+    
+    if favorite_filter == 'favorite':
+        filtered_annotations = [a for a in filtered_annotations if a['is_favorite']]
+    elif favorite_filter == 'not_favorite':
+        filtered_annotations = [a for a in filtered_annotations if not a['is_favorite']]
+    
+    return filtered_annotations
 
 @app.route("/", methods=["GET"])
 def index():
+    # read_count_filter = request.args.get('read_count', 'all')
+    # favorite_filter = request.args.get('favorite', 'all')
+    # TODO: change it so filters are passed to database query!
     annotations = get_random_annotations()
     return render_template("index.html", annotations=annotations)
-
 
 @app.route("/books", methods=["GET"])
 def books_list():
@@ -36,34 +51,33 @@ def books_list():
         flashback_data=flashback_data,
     )
 
-
 @app.route("/book/<int:book_id>", methods=["GET"])
 def book_annotations(book_id):
     book_data = get_book_annotations(book_id)
     if book_data is None:
         abort(404)
-    return render_template("book.html", book_data=book_data)
+    
+    read_count_filter = request.args.get('read_count', 'all')
+    favorite_filter = request.args.get('favorite', 'all')
+    
+    book_data["annotations"] = apply_filters(book_data["annotations"], read_count_filter, favorite_filter)
 
+    return render_template("book.html", book_data=book_data)
 
 @app.route("/toggle_favorite/<int:annotation_id>", methods=["POST"])
 def toggle_favorite_route(annotation_id):
     success = toggle_favorite(annotation_id)
     return jsonify({"success": success})
 
-
 @app.route("/increment_read_count/<int:annotation_id>", methods=["POST"])
 def increment_read_count_route(annotation_id):
     new_count = increment_read_count(annotation_id)
     return jsonify({"success": True, "new_count": new_count})
 
-
 @app.route("/favorites", methods=["GET"])
 def favorites():
     favorited_annotations = get_favorited_annotations()
-    return render_template(
-        "favorites.html", favorited_annotations=favorited_annotations
-    )
-
+    return render_template("favorites.html", favorited_annotations=favorited_annotations)
 
 @app.route("/focused", methods=["GET"])
 def focused_view():
@@ -103,7 +117,6 @@ def focused_view():
         book_title=book_title,
     )
 
-
 @app.route("/focus/<int:annotation_id>", methods=["GET"])
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
@@ -111,8 +124,14 @@ def focus_annotation(annotation_id):
         url_for("focused_view", book_id=book_id, annotation_id=annotation_id)
     )
 
-
 @app.route("/highlights_with_notes", methods=["GET"])
 def highlights_with_notes():
     annotations = get_highlights_with_notes()
+    
+    read_count_filter = request.args.get('read_count', 'all')
+    favorite_filter = request.args.get('favorite', 'all')
+    
+    for book in annotations.values():
+        book["annotations"] = apply_filters(book["annotations"], read_count_filter, favorite_filter)
+
     return render_template("highlights_with_notes.html", annotations=annotations)
