@@ -20,7 +20,7 @@ npm install
 npm run build-css            # watch mode; keep running while editing templates
 
 # Run locally (http://localhost:5000)
-BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
+AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 
 # Tests: builds its own fixture database and temp state file; no real library needed
 python3 -m unittest discover -s tests

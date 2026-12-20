@@ -38,7 +38,7 @@ npm install
 npm run build-css        # watches for changes; leave it running while you work
 
 # 3. Run the app, pointing it at your Calibre database
-BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
+AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 ```
 
 Then open http://localhost:5000. Every page asks for a login, so set `AUTH_PASSWORD` first (see Configuration). The server listens on `127.0.0.1` only. To open it from your phone on the same network, set `HOST=0.0.0.0`.
