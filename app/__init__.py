@@ -34,9 +34,10 @@ def index():
 
 @app.route("/books", methods=["GET"])
 def books_list():
+    favorite_filter, read_filter = get_filter_params()
     books = get_books_with_annotations()
     recent_books = get_recent_books()
-    flashback_data = get_flashback_annotations()
+    flashback_data = get_flashback_annotations(favorite_filter, read_filter)
     return render_template(
         "books.html",
         recent_books=recent_books,
@@ -76,19 +77,23 @@ def favorites():
 
 @app.route("/focused", methods=["GET"])
 def focused_view():
+    favorite_filter, read_filter = get_filter_params()
     book_id = request.args.get("book_id", type=int)
     annotation_id = request.args.get("annotation_id", type=int)
     index = request.args.get("index", 0, type=int)
 
     if book_id:
-        book_data = get_book_annotations(book_id)
+        book_data = get_book_annotations(book_id, favorite_filter, read_filter)
         if book_data is None:
             abort(404)
         annotations = book_data["annotations"]
         book_title = book_data["book_title"]
     else:
-        annotations = get_all_annotations()
+        annotations = get_all_annotations(favorite_filter, read_filter)
         book_title = "All Books"
+
+    if not annotations:
+        return render_template("focused_empty.html", book_title=book_title)
 
     total = len(annotations)
 
