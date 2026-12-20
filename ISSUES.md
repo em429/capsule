@@ -2,10 +2,6 @@
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
-## Security and privacy
-
-- **Anyone with the URL can read your library.** The Fly service is public HTTPS with no login, and anyone can read every highlight. Add authentication (HTTP basic auth, or keep the app on a private network such as Tailscale or Fly's private networking).
-
 ## Bugs
 
 - **Null reference on pages without the filter button.** `app/static/js/script.js` reads `#filter-menu-button` without a null check, and `base.html` omits that button on `/books`, `/focused` and `/favorites`. Each of those pages logs `Cannot read properties of null (reading 'addEventListener')` once. The app still works. Add a null check at the top of the filter `DOMContentLoaded` handler.
@@ -43,7 +39,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] page showing all highlights that have notes, grouped by book
 - [x] jump to highlight location when opening with epub-viewer
 - [ ] use ajax in focused view to avoid full-page refresh
-- [ ] fix keyboard nav in focused view
+- [ ] fix navigation in focused view
 
 ## Feature ideas
 

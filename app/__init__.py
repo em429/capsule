@@ -1,7 +1,7 @@
 import hmac
 import secrets
 
-from flask import Flask, render_template, jsonify, abort, request, url_for, redirect, session
+from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
 from app.models import (
     get_random_annotations,
@@ -29,6 +29,24 @@ def csrf_token():
 
 
 app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+@app.before_request
+def require_login():
+    """HTTP basic auth on every route. Registered before the CSRF check, so it runs first."""
+    password = app.config.get("AUTH_PASSWORD")
+    if not password:
+        app.logger.error("AUTH_PASSWORD is not set; refusing request")
+        abort(503)
+    auth = request.authorization
+    given_user = (auth.username or "") if auth else ""
+    given_pass = (auth.password or "") if auth else ""
+    user_ok = hmac.compare_digest(given_user.encode(), app.config["AUTH_USERNAME"].encode())
+    pass_ok = hmac.compare_digest(given_pass.encode(), password.encode())
+    if not (user_ok and pass_ok):
+        return Response(
+            "Login required", 401, {"WWW-Authenticate": 'Basic realm="Capsule"'}
+        )
 
 
 @app.before_request

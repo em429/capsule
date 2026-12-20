@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import sqlite3
@@ -88,6 +89,14 @@ def database_at(path):
         app.config["DB_PATH"] = saved
 
 
+TEST_PASSWORD = "test-password"
+
+
+def basic_auth_header(username, password):
+    token = base64.b64encode(f"{username}:{password}".encode()).decode()
+    return f"Basic {token}"
+
+
 class CapsuleTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -95,8 +104,13 @@ class CapsuleTestCase(unittest.TestCase):
         cls.db_path = os.path.join(cls._tmpdir.name, "metadata.db")
         cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE")}
-        app.config.update(DB_PATH=cls.db_path, STATE_FILE=cls.state_path, TESTING=True)
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "AUTH_PASSWORD")}
+        app.config.update(
+            DB_PATH=cls.db_path,
+            STATE_FILE=cls.state_path,
+            AUTH_PASSWORD=TEST_PASSWORD,
+            TESTING=True,
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -108,6 +122,9 @@ class CapsuleTestCase(unittest.TestCase):
         if os.path.exists(self.state_path):
             os.remove(self.state_path)
         self.client = app.test_client()
+        self.client.environ_base["HTTP_AUTHORIZATION"] = basic_auth_header(
+            app.config["AUTH_USERNAME"], TEST_PASSWORD
+        )
 
     def csrf_headers(self):
         # Puts a known token in the test client's session and returns the header that sends it.
@@ -167,6 +184,39 @@ class TestRoutes(CapsuleTestCase):
         self.assertEqual(response.status_code, 403)
         with app.app_context():
             self.assertFalse(is_favorite(NOTE_ID))
+
+    def test_requires_login(self):
+        self.client.environ_base.pop("HTTP_AUTHORIZATION")
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Basic", response.headers["WWW-Authenticate"])
+
+    def test_wrong_password_is_rejected(self):
+        self.client.environ_base["HTTP_AUTHORIZATION"] = basic_auth_header(
+            app.config["AUTH_USERNAME"], "wrong"
+        )
+        self.assertEqual(self.client.get("/").status_code, 401)
+
+    def test_wrong_username_is_rejected(self):
+        self.client.environ_base["HTTP_AUTHORIZATION"] = basic_auth_header(
+            "someone-else", TEST_PASSWORD
+        )
+        self.assertEqual(self.client.get("/").status_code, 401)
+
+    def test_login_is_required_for_posts_too(self):
+        self.client.environ_base.pop("HTTP_AUTHORIZATION")
+        response = self.client.post(f"/toggle_favorite/{NOTE_ID}", headers=self.csrf_headers())
+        self.assertEqual(response.status_code, 401)
+        with app.app_context():
+            self.assertFalse(is_favorite(NOTE_ID))
+
+    def test_unset_password_refuses_everything(self):
+        saved = app.config["AUTH_PASSWORD"]
+        app.config["AUTH_PASSWORD"] = None
+        try:
+            self.assertEqual(self.client.get("/").status_code, 503)
+        finally:
+            app.config["AUTH_PASSWORD"] = saved
 
     def test_pages_embed_csrf_token(self):
         response = self.client.get("/")

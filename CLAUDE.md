@@ -6,6 +6,8 @@ Guidance for working in this repo. Read `README.md` for the user-facing overview
 
 Capsule is a small single-user Flask app. It reads highlights and notes from a Calibre library's `metadata.db` and resurfaces them (random picks, focused one-at-a-time view, per-book pages, favorites, notes, flashbacks). Personal project, no multi-user concerns today.
 
+The owner is the sole user. Don't add multi-user setup: no accounts, roles, sign-up, or per-user state. A single shared login is the right level of access control.
+
 ## Commands
 
 ```bash
@@ -46,6 +48,7 @@ python3 -m unittest discover -s tests
 - **The Calibre DB is read-only.** `get_db_connection()` opens it with `mode=ro`. Never write to it.
 - **User state lives outside the DB**, in a JSON file keyed by annotation id as a string: `{"<id>": {"favorite": bool, "last_read": float|null}}`. Path comes from `HIGHLIGHTS_STATE_FILE`.
 - **Filter state lives in the Flask session**: `favorite_filter` and `read_filter` are `True`, `False`, or absent (off). Set only via `POST /apply_filters`.
+- **Every route needs HTTP basic auth.** `require_login` in `app/__init__.py` checks `AUTH_USERNAME` / `AUTH_PASSWORD` (env vars, read from `app.config`) on each request. With `AUTH_PASSWORD` unset it returns 503, so local runs need it exported. Tests set it in `setUpClass` and send the header from `setUp`.
 - **Every POST needs the CSRF token.** The token lives in the session and is embedded in the `csrf-token` meta tag in `base.html`. Send it as the `X-CSRFToken` header (`postHeaders()` in `script.js`). Without it the route returns 403.
 - **The session holds only filter state and the CSRF token.** Favorites and read marks live in the state file, so they survive a restart. If `SECRET_KEY` changes (it's random per process when unset), the cookie stops verifying: filters reset to off, and any page still open with the old token gets 403 on favorite/read clicks until it's reloaded. Set `SECRET_KEY` in production with `fly secrets set`.
 - **One filter rule.** `models._matches_filters` decides whether an annotation passes. Queries that sample (random picks, flashback) pick ids in SQL order, filter them with the state file loaded once, and only then fetch full rows. Don't filter after a `LIMIT`.

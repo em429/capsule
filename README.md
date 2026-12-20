@@ -41,7 +41,7 @@ npm run build-css        # watches for changes; leave it running while you work
 BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 ```
 
-Then open http://localhost:5000. The server listens on `127.0.0.1` only. To open it from your phone on the same network, set `HOST=0.0.0.0`; there is no login, so only do this on a network you trust.
+Then open http://localhost:5000. Every page asks for a login, so set `AUTH_PASSWORD` first (see Configuration). The server listens on `127.0.0.1` only. To open it from your phone on the same network, set `HOST=0.0.0.0`.
 
 Capsule opens the database read-only, so it never modifies your Calibre library.
 
@@ -62,6 +62,8 @@ All settings are environment variables.
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites and read timestamps. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
+| `AUTH_PASSWORD` | none | Password for the login prompt on every page. If unset, Capsule refuses every request (503). Use a long random value. |
+| `AUTH_USERNAME` | `capsule` | Username for the login prompt. |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
 | `FLASK_DEBUG` | off | Set to `1` to turn on the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 
@@ -74,6 +76,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
 - `deploy.sh` takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, uploads it to the volume, swaps it in atomically, and then runs `fly deploy`. Edit `SRC` in the script to point at your library.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
+- Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 
 ### Project layout
 
