@@ -19,7 +19,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 ## Feature ideas
 
 - **Smarter random picks.** Weight selection toward highlights you haven't read recently, similar to spaced repetition, instead of picking uniformly at random.
-- **Search** across highlights and notes.
 - **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
 - **Daily digest.** Send three highlights by email or push notification each morning.
 - **Installable on your phone.** Add a web app manifest and icons so Capsule can be added to the home screen.

@@ -12,6 +12,7 @@ from app.models import (
     get_recent_books,
     get_flashback_annotations,
     get_highlights_with_notes,
+    search_annotations,
 )
 from app.utils import toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
@@ -179,6 +180,40 @@ def highlights_with_notes():
     favorite_filter, read_filter = get_filter_params()
     annotations = get_highlights_with_notes(favorite_filter, read_filter)
     return render_template("highlights_with_notes.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
+
+
+@app.route("/search", methods=["GET"])
+def search():
+    favorite_filter, read_filter = get_filter_params()
+    query = request.args.get("q", "").strip()[:200]
+    book_title = request.args.get("book", "").strip()[:200]
+
+    books = get_books_with_annotations()
+    book_id = None
+    if book_title:
+        # Titles come from the autocomplete list; match them case-insensitively.
+        book_id = next(
+            (b["book_id"] for b in books if b["book_title"].casefold() == book_title.casefold()),
+            None,
+        )
+
+    searched = bool(query or book_title)
+    book_not_found = bool(book_title) and book_id is None
+    results = []
+    if searched and not book_not_found:
+        results = search_annotations(query, book_id, favorite_filter, read_filter)
+
+    return render_template(
+        "search.html",
+        query=query,
+        book_title=book_title,
+        books=books,
+        searched=searched,
+        book_not_found=book_not_found,
+        results=results,
+        favorite_filter=favorite_filter,
+        read_filter=read_filter,
+    )
 
 
 @app.route('/apply_filters', methods=['POST'])

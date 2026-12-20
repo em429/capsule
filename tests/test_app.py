@@ -298,6 +298,79 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b"1 / 1", response.data)
         self.assertIn(b"Favorited highlight", response.data)
 
+    def test_search_route_matches_highlights_case_insensitively(self):
+        response = self.client.get("/search?q=THIRD+BOOK")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Third book highlight", response.data)
+        self.assertIn(b"1 result", response.data)
+        self.assertNotIn(b"Favorited highlight", response.data)
+
+    def test_search_route_matches_notes(self):
+        response = self.client.get("/search?q=a+note")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Highlight with a note", response.data)
+
+    def test_search_route_without_query_shows_form_only(self):
+        response = self.client.get("/search")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'name="q"', response.data)
+        self.assertNotIn(b"result", response.data)
+
+    def test_search_route_no_match_message(self):
+        response = self.client.get("/search?q=zzznothing")
+        self.assertIn(b"No highlights or notes match that search.", response.data)
+
+    def test_search_wildcards_are_literal(self):
+        response = self.client.get("/search?q=%25")  # a bare "%"
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"0 results", response.data)
+
+    def test_search_book_filter_limits_results(self):
+        response = self.client.get("/search?q=highlight&book=Book+Two")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Favorited highlight", response.data)
+        self.assertIn(b"Highlight with a note", response.data)
+        self.assertNotIn(b"Third book highlight", response.data)
+        self.assertIn(b"2 results", response.data)
+
+    def test_search_book_title_match_ignores_case(self):
+        response = self.client.get("/search?book=book+three")
+        self.assertIn(b"Third book highlight", response.data)
+        self.assertNotIn(b"Favorited highlight", response.data)
+
+    def test_search_book_alone_lists_its_highlights(self):
+        response = self.client.get("/search?book=Book+Two")
+        self.assertIn(b"Favorited highlight", response.data)
+        self.assertIn(b"Highlight with a note", response.data)
+        self.assertNotIn(b"Third book highlight", response.data)
+
+    def test_search_unknown_book_shows_message(self):
+        response = self.client.get("/search?q=highlight&book=Nowhere")
+        self.assertIn(b'No book titled "Nowhere"', response.data)
+        self.assertNotIn(b"Favorited highlight", response.data)
+
+    def test_search_page_lists_books_for_autocomplete(self):
+        response = self.client.get("/search")
+        self.assertIn(b'<option value="Book Two">', response.data)
+        self.assertIn(b'<option value="Book Three">', response.data)
+
+    def test_search_read_filter_applies(self):
+        with app.app_context():
+            update_last_read(THIRD_BOOK_ID)
+        self.apply_filters("off", "read")
+        response = self.client.get("/search?q=highlight")
+        self.assertIn(b"Third book highlight", response.data)
+        self.assertNotIn(b"Favorited highlight", response.data)
+
+    def test_search_applies_filters(self):
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+        self.apply_filters("favorites", "off")
+        response = self.client.get("/search?q=highlight")
+        self.assertIn(b"Favorited highlight", response.data)
+        self.assertNotIn(b"Third book highlight", response.data)
+        self.apply_filters("off", "off")
+
 
 class TestQueries(CapsuleTestCase):
     def test_get_random_annotations(self):

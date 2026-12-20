@@ -61,6 +61,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 - Commit messages use conventional prefixes seen in history: `feat:`, `fix:`, `refactor:`, `style:`, `chore:`, `test:`, `docs:`.
 - Styling is Tailwind utility classes with `dark:` variants. Keep light and dark modes both working.
+- Whenever you add or change a class in a template or JS file, rebuild `output.css` (`npx tailwindcss -i ./app/static/css/input.css -o ./app/static/css/output.css`, or keep `npm run build-css` running). Tailwind only emits classes that exist at build time, so a stale build leaves new styles missing.
 - Reuse macros in `macros.html` rather than duplicating highlight markup.
 - Prefer `url_for` for new links. `macros.html` still hardcodes `/book/...`; don't copy that pattern.
 

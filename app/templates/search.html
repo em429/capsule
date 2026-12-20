@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+{% set input_classes = "w-full px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 dark:placeholder:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500" %}
+<form method="get" action="{{ url_for('search') }}" role="search" class="mb-8 space-y-3">
+  <div>
+    <label for="search-q" class="sr-only">Search highlights and notes</label>
+    <input
+      id="search-q"
+      type="search"
+      name="q"
+      value="{{ query }}"
+      placeholder="Search highlights and notes"
+      autofocus
+      class="{{ input_classes }}"
+    />
+  </div>
+  <div>
+    <label for="search-book" class="sr-only">Filter by book</label>
+    <input
+      id="search-book"
+      type="search"
+      name="book"
+      value="{{ book_title }}"
+      placeholder="All books"
+      list="book-options"
+      autocomplete="off"
+      class="{{ input_classes }}"
+    />
+    <datalist id="book-options">
+      {% for book in books %}
+      <option value="{{ book.book_title }}"></option>
+      {% endfor %}
+    </datalist>
+  </div>
+  <button
+    type="submit"
+    class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800"
+  >
+    Search
+  </button>
+</form>
+
+{% if book_not_found %}
+  <p class="text-slate-700 dark:text-sky-200">No book titled "{{ book_title }}" has highlights. Pick one from the list.</p>
+{% elif searched %}
+  <p class="mb-6 text-sm text-slate-500 dark:text-sky-300">
+    {{ results | length }} result{{ '' if results | length == 1 else 's' }}{% if query %} for "{{ query }}"{% endif %}{% if book_title %} in {{ book_title }}{% endif %}
+  </p>
+  <div class="space-y-4">
+    {% for annotation in results %}
+      <div>{{ highlight_component(annotation) }}</div>
+    {% else %}
+      <p class="text-slate-700 dark:text-sky-200">No highlights or notes match that search.</p>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

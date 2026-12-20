@@ -326,6 +326,68 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     return highlights_with_notes
 
 
+def _escape_like(term):
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None):
+    """Newest-first highlights whose text or notes contain `term` (case-insensitive),
+    limited to `book_id` when given. An empty term matches every highlight, so a
+    book alone can be browsed."""
+    term = term.strip()
+    conditions = ["JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''"]
+    params = []
+
+    if term:
+        pattern = f"%{_escape_like(term)}%"
+        conditions.append(
+            "(JSON_EXTRACT(a.annot_data, '$.highlighted_text') LIKE ? ESCAPE '\\'"
+            " OR JSON_EXTRACT(a.annot_data, '$.notes') LIKE ? ESCAPE '\\')"
+        )
+        params += [pattern, pattern]
+
+    if book_id is not None:
+        conditions.append("a.book = ?")
+        params.append(book_id)
+
+    query = f"""
+    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
+           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
+           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
+           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
+           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+           a.timestamp, b.id as book_id, b.title as book_title
+    FROM annotations a
+    JOIN books b ON a.book = b.id
+    WHERE {' AND '.join(conditions)}
+    ORDER BY a.timestamp DESC, b.title;
+    """
+
+    rows = _fetch(query, params)
+    state = load_state()
+
+    annotations = []
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        annotations.append(
+            {
+                "id": row["id"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": row["spine_index"],
+                "start_cfi": row["start_cfi"],
+                "timestamp": row["timestamp"],
+                "book_id": row["book_id"],
+                "book_title": row["book_title"],
+                "chapter_name": chapter_array_to_str(row["chapter_array"]),
+                "is_favorite": is_fav,
+                "last_read": last_read,
+            }
+        )
+
+    return filter_annotations(annotations, favorite_filter, read_filter)
+
+
 def filter_annotations(annotations, favorite_filter, read_filter):
     return [
         annotation for annotation in annotations
