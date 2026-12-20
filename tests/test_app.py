@@ -1,4 +1,11 @@
+import json
+import os
+import sqlite3
+import tempfile
 import unittest
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+
 from app import app
 from app.models import (
     get_random_annotations,
@@ -7,136 +14,296 @@ from app.models import (
     get_favorited_annotations,
     get_all_annotations,
     get_recent_books,
-    get_flashback_annotations
+    get_flashback_annotations,
+    years_before,
 )
-from app.utils import is_favorite, toggle_favorite, load_favorites
-import json
+from app.utils import is_favorite, toggle_favorite, update_last_read
 
-class TestApp(unittest.TestCase):
+# Fixture library (mirrors the Calibre tables the app queries).
+BOOK_ONE, BOOK_TWO, BOOK_THREE = 1, 2, 3
+FLASHBACK_IDS = (1, 2, 3)      # one highlight per flashback year, all in BOOK_ONE
+NOTE_ID = 4                    # has a note, BOOK_TWO
+FAVORITE_ID = 5                # the only highlight favorited in some tests
+THIRD_BOOK_ID = 6
+EMPTY_TEXT_ID = 7              # highlighted_text is '' and must never appear
+
+SCHEMA = """
+CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE annotations (
+    id INTEGER PRIMARY KEY,
+    book INTEGER NOT NULL REFERENCES books(id),
+    timestamp REAL NOT NULL,
+    annot_data TEXT NOT NULL
+);
+"""
+
+
+def _annot_data(text, notes=None):
+    return json.dumps({
+        "highlighted_text": text,
+        "notes": notes,
+        "spine_index": 1,
+        "start_cfi": "/4/2/1:0",
+        "toc_family_titles": ["Chapter"],
+    })
+
+
+def create_database(path, with_rows=True):
+    now = datetime.now()
+
+    def days_ago(days):
+        return (now - timedelta(days=days)).timestamp()
+
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA)
+    conn.executemany(
+        "INSERT INTO books (id, title) VALUES (?, ?)",
+        [(BOOK_ONE, "Book One"), (BOOK_TWO, "Book Two"), (BOOK_THREE, "Book Three")],
+    )
+    if with_rows:
+        rows = [
+            (1, BOOK_ONE, days_ago(365), _annot_data("Flashback one year ago")),
+            (2, BOOK_ONE, days_ago(365 * 2), _annot_data("Flashback two years ago")),
+            (3, BOOK_ONE, days_ago(365 * 3), _annot_data("Flashback three years ago")),
+            (NOTE_ID, BOOK_TWO, days_ago(10), _annot_data("Highlight with a note", notes="A note")),
+            (FAVORITE_ID, BOOK_TWO, days_ago(5), _annot_data("Favorited highlight")),
+            (THIRD_BOOK_ID, BOOK_THREE, days_ago(20), _annot_data("Third book highlight")),
+            (EMPTY_TEXT_ID, BOOK_THREE, days_ago(1), _annot_data("")),
+        ]
+        conn.executemany(
+            "INSERT INTO annotations (id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
+            rows,
+        )
+    conn.commit()
+    conn.close()
+
+
+@contextmanager
+def database_at(path):
+    saved = app.config["DB_PATH"]
+    app.config["DB_PATH"] = path
+    try:
+        yield
+    finally:
+        app.config["DB_PATH"] = saved
+
+
+class CapsuleTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls.db_path = os.path.join(cls._tmpdir.name, "metadata.db")
+        cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
+        create_database(cls.db_path)
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE")}
+        app.config.update(DB_PATH=cls.db_path, STATE_FILE=cls.state_path, TESTING=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        app.config.update(cls._saved)
+        cls._tmpdir.cleanup()
+
     def setUp(self):
-        app.config['TESTING'] = True
+        # Every test starts with no favorites or read marks.
+        if os.path.exists(self.state_path):
+            os.remove(self.state_path)
         self.client = app.test_client()
 
+
+class TestRoutes(CapsuleTestCase):
     def test_index_route(self):
-        response = self.client.get('/')
+        response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'random', response.data)
+        self.assertIn(b"random", response.data)
 
     def test_books_list_route(self):
-        response = self.client.get('/books')
+        response = self.client.get("/books")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Flashback', response.data)
-        self.assertIn(b'Recently Annotated Books', response.data)
-        self.assertIn(b'All books with highlights', response.data)
+        self.assertIn(b"Flashback", response.data)
+        self.assertIn(b"Recently Annotated Books", response.data)
+        self.assertIn(b"All books with highlights", response.data)
 
     def test_book_annotations_route(self):
-        # Assuming there's at least one book with ID 1
-        response = self.client.get('/book/55')
+        response = self.client.get(f"/book/{BOOK_TWO}")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'focus', response.data)
+        self.assertIn(b"focus", response.data)
+        self.assertIn(b"Favorited highlight", response.data)
+
+    def test_book_annotations_unknown_book_is_404(self):
+        response = self.client.get("/book/999")
+        self.assertEqual(response.status_code, 404)
 
     def test_toggle_favorite_route(self):
-        # Assuming there's an annotation with ID 1
-        response = self.client.post('/toggle_favorite/1')
+        response = self.client.post(f"/toggle_favorite/{NOTE_ID}")
         self.assertEqual(response.status_code, 200)
-        data = json.loads(response.data)
-        self.assertIn('success', data)
+        self.assertTrue(json.loads(response.data)["success"])
+        with app.app_context():
+            self.assertTrue(is_favorite(NOTE_ID))
 
     def test_favorites_route(self):
-        response = self.client.get('/favorites')
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+        response = self.client.get("/favorites")
         self.assertEqual(response.status_code, 200)
-        #self.assertIn(b'Favorites', response.data)
+        self.assertIn(b"Favorited highlight", response.data)
 
     def test_focused_view_route(self):
-        # Test with book_id
-        response = self.client.get('/focused?book_id=55&index=0')
+        response = self.client.get(f"/focused?book_id={BOOK_TWO}&index=0")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Next >', response.data)
+        self.assertIn(b'id="next-link"', response.data)
 
-        # Test without book_id
-        response = self.client.get('/focused?index=0')
+        response = self.client.get("/focused?index=0")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'Next >', response.data)
+        self.assertIn(b'id="next-link"', response.data)
 
+    def test_focused_view_with_no_highlights_shows_message(self):
+        empty_path = os.path.join(self.__class__._tmpdir.name, "empty.db")
+        create_database(empty_path, with_rows=False)
+        with database_at(empty_path):
+            response = self.client.get("/focused")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"No highlights to show", response.data)
+
+    def test_focused_view_with_filter_matching_nothing_shows_message(self):
+        self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+        response = self.client.get(f"/focused?book_id={BOOK_ONE}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"No highlights to show", response.data)
+
+    def test_filters_apply_to_focused_view(self):
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+        self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+        response = self.client.get(f"/focused?book_id={BOOK_TWO}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"1 / 1", response.data)
+        self.assertIn(b"Favorited highlight", response.data)
+
+
+class TestQueries(CapsuleTestCase):
     def test_get_random_annotations(self):
         with app.app_context():
             annotations = get_random_annotations()
-            self.assertEqual(len(annotations), 3)
-            for annotation in annotations:
-                self.assertIn('id', annotation)
-                self.assertIn('text', annotation)
-                self.assertIn('book_title', annotation)
-                self.assertIn('book_id', annotation)
-                self.assertIn('timestamp', annotation)
+        self.assertEqual(len(annotations), 3)
+        for annotation in annotations:
+            for key in ("id", "text", "book_title", "book_id", "timestamp"):
+                self.assertIn(key, annotation)
+            self.assertNotEqual(annotation["id"], EMPTY_TEXT_ID)
+
+    def test_random_filter_returns_all_matches_when_fewer_than_three(self):
+        # Regression: filters used to be applied after sampling, so a narrow
+        # filter could return fewer results than exist.
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+            annotations = get_random_annotations(favorite_filter=True)
+        self.assertEqual([a["id"] for a in annotations], [FAVORITE_ID])
+
+    def test_random_filter_finds_rare_match_in_large_library(self):
+        # The old query took 1000 random rows before filtering, so a single
+        # favorite among 1300 highlights was often missed.
+        large_path = os.path.join(self.__class__._tmpdir.name, "large.db")
+        create_database(large_path, with_rows=False)
+        conn = sqlite3.connect(large_path)
+        conn.executemany(
+            "INSERT INTO annotations (id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
+            [(i, BOOK_ONE, 1.0, _annot_data(f"Filler {i}")) for i in range(100, 1400)],
+        )
+        conn.commit()
+        conn.close()
+
+        with database_at(large_path), app.app_context():
+            toggle_favorite(1250)
+            annotations = get_random_annotations(favorite_filter=True)
+        self.assertEqual([a["id"] for a in annotations], [1250])
+
+    def test_random_read_filter(self):
+        with app.app_context():
+            update_last_read(NOTE_ID)
+            unread = get_random_annotations(read_filter=False)
+            read = get_random_annotations(read_filter=True)
+        self.assertEqual([a["id"] for a in read], [NOTE_ID])
+        self.assertNotIn(NOTE_ID, [a["id"] for a in unread])
+        self.assertEqual(len(unread), 3)
+
+    def test_random_filter_with_no_matches_returns_empty(self):
+        with app.app_context():
+            self.assertEqual(get_random_annotations(favorite_filter=True), [])
 
     def test_get_books_with_annotations(self):
         with app.app_context():
             books = get_books_with_annotations()
-            self.assertTrue(len(books) > 0)
-            for book in books:
-                self.assertIn('book_id', book)
-                self.assertIn('book_title', book)
-                self.assertIn('annotation_count', book)
+        self.assertEqual(len(books), 3)
+        for book in books:
+            for key in ("book_id", "book_title", "annotation_count"):
+                self.assertIn(key, book)
 
     def test_get_book_annotations(self):
         with app.app_context():
-            # Assuming there's at least one book with ID 1
-            book_data = get_book_annotations(55)
-            self.assertIsNotNone(book_data)
-            self.assertIn('book_title', book_data)
-            self.assertIn('book_id', book_data)
-            self.assertIn('annotations', book_data)
-            self.assertTrue(len(book_data['annotations']) > 0)
+            book_data = get_book_annotations(BOOK_TWO)
+        self.assertIsNotNone(book_data)
+        self.assertEqual(book_data["book_title"], "Book Two")
+        self.assertEqual(len(book_data["annotations"]), 2)
+
+    def test_get_book_annotations_with_filter(self):
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+            book_data = get_book_annotations(BOOK_TWO, favorite_filter=True)
+        self.assertEqual([a["id"] for a in book_data["annotations"]], [FAVORITE_ID])
 
     def test_get_favorited_annotations(self):
         with app.app_context():
+            toggle_favorite(FAVORITE_ID)
             favorited = get_favorited_annotations()
-            self.assertIsInstance(favorited, dict)
-            for book_id, book_data in favorited.items():
-                self.assertIn('book_title', book_data)
-                self.assertIn('annotations', book_data)
-                self.assertTrue(len(book_data['annotations']) > 0)
+        self.assertEqual(list(favorited.keys()), [BOOK_TWO])
+        self.assertEqual([a["id"] for a in favorited[BOOK_TWO]["annotations"]], [FAVORITE_ID])
 
     def test_get_all_annotations(self):
         with app.app_context():
             annotations = get_all_annotations()
-            self.assertTrue(len(annotations) > 0)
-            for annotation in annotations:
-                self.assertIn('id', annotation)
-                self.assertIn('text', annotation)
-                self.assertIn('timestamp', annotation)
-                self.assertIn('book_id', annotation)
-                self.assertIn('book_title', annotation)
+        self.assertEqual(len(annotations), 6)  # the empty-text highlight is excluded
+        for annotation in annotations:
+            for key in ("id", "text", "timestamp", "book_id", "book_title"):
+                self.assertIn(key, annotation)
 
     def test_get_recent_books(self):
         with app.app_context():
             recent_books = get_recent_books()
-            self.assertEqual(len(recent_books), 3)
-            for book in recent_books:
-                self.assertIn('book_id', book)
-                self.assertIn('book_title', book)
-                self.assertIn('latest_annotation', book)
+        self.assertEqual(len(recent_books), 3)
+        for book in recent_books:
+            for key in ("book_id", "book_title", "latest_annotation"):
+                self.assertIn(key, book)
 
     def test_get_flashback_annotations(self):
         with app.app_context():
             flashback = get_flashback_annotations()
-            self.assertIn('years_ago', flashback)
-            self.assertIn('books', flashback)
-            self.assertTrue(len(flashback['books']) > 0)
+        self.assertIn(flashback["years_ago"], (1, 2, 3))
+        self.assertEqual(len(flashback["books"]), 1)
+        self.assertIn(flashback["books"][0]["annotation_id"], FLASHBACK_IDS)
+
+    def test_flashback_filter_with_no_matches_returns_no_books(self):
+        with app.app_context():
+            flashback = get_flashback_annotations(read_filter=True)
+        self.assertEqual(flashback["books"], [])
 
     def test_favorites_functionality(self):
         with app.app_context():
-            # Test toggling favorites
-            annotation_id = 12  # Assuming there's an annotation with ID 12
-            initial_state = is_favorite(annotation_id)
-            toggle_favorite(annotation_id)
-            self.assertNotEqual(initial_state, is_favorite(annotation_id))
-            toggle_favorite(annotation_id)
-            self.assertEqual(initial_state, is_favorite(annotation_id))
+            initial_state = is_favorite(NOTE_ID)
+            toggle_favorite(NOTE_ID)
+            self.assertNotEqual(initial_state, is_favorite(NOTE_ID))
+            toggle_favorite(NOTE_ID)
+            self.assertEqual(initial_state, is_favorite(NOTE_ID))
 
-            # Test loading favorites
-            favorites = load_favorites()
-            self.assertIsInstance(favorites, dict)
 
-if __name__ == '__main__':
+class TestDates(unittest.TestCase):
+    def test_years_before_plain_date(self):
+        self.assertEqual(years_before(datetime(2026, 12, 20), 1), datetime(2025, 12, 20))
+
+    def test_years_before_leap_day_to_non_leap_year(self):
+        self.assertEqual(years_before(datetime(2028, 2, 29), 1), datetime(2027, 2, 28))
+
+    def test_years_before_leap_day_to_leap_year(self):
+        self.assertEqual(years_before(datetime(2028, 2, 29), 4), datetime(2024, 2, 29))
+
+
+if __name__ == "__main__":
     unittest.main()
