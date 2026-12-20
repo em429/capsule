@@ -17,6 +17,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] jump to highlight location when opening with epub-viewer
 - [x] search accross highlights
 - [x] spaced repetition with stats
+- [ ] add an autocomplete search on the books page, right below 'All books with highlights' section, and rename this to just 'Books'. the search should automatically update the list itself while typing, not just show an autocomplete field that needs to be sent with submit. make sure the flashback and recently annotated books are not affected by this search filtering.
 
 ## Feature ideas
 

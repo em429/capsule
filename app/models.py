@@ -353,35 +353,40 @@ def get_recent_books():
 
 
 def get_flashback_annotations(favorite_filter=None, read_filter=None):
-    years_ago = random.choice([1, 2, 3])
+    # Try the years in random order and use the first one with a matching highlight,
+    # so the section only goes empty when nothing from 1-3 years ago passes the filters.
+    years_order = [1, 2, 3]
+    random.shuffle(years_order)
     current_date = datetime.now()
-    target_date = years_before(current_date, years_ago)
     date_range = 10  # Days before and after the target date
 
-    start_date = target_date - timedelta(days=date_range)
-    end_date = target_date + timedelta(days=date_range)
+    for years_ago in years_order:
+        target_date = years_before(current_date, years_ago)
+        start_date = target_date - timedelta(days=date_range)
+        end_date = target_date + timedelta(days=date_range)
 
-    picked_ids = _pick_matching_ids(
-        """
-        SELECT a.id
-        FROM annotations a
-        JOIN books b ON a.book = b.id
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
-          AND a.timestamp BETWEEN ? AND ?
-        ORDER BY RANDOM();
-        """,
-        (start_date.timestamp(), end_date.timestamp()),
-        favorite_filter,
-        read_filter,
-        1,
-    )
+        picked_ids = _pick_matching_ids(
+            """
+            SELECT a.id
+            FROM annotations a
+            JOIN books b ON a.book = b.id
+            WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+              AND a.timestamp BETWEEN ? AND ?
+            ORDER BY RANDOM();
+            """,
+            (start_date.timestamp(), end_date.timestamp()),
+            favorite_filter,
+            read_filter,
+            1,
+        )
+        if picked_ids:
+            flashback_books = [
+                {**annotation, "annotation_id": annotation["id"]}
+                for annotation in _get_annotations_by_ids(picked_ids)
+            ]
+            return {"years_ago": years_ago, "books": flashback_books}
 
-    flashback_books = [
-        {**annotation, "annotation_id": annotation["id"]}
-        for annotation in _get_annotations_by_ids(picked_ids)
-    ]
-
-    return {"years_ago": years_ago, "books": flashback_books}
+    return {"years_ago": years_order[0], "books": []}
 
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):
