@@ -85,7 +85,7 @@ To drive something the driver doesn't cover, add a step to `smoke` in `driver.mj
 
 ## Run (human path)
 
-Starts the app with the debug server on all interfaces, port 5000. Replace the path with your library's `metadata.db`:
+Starts the dev server on `127.0.0.1:5000` with the debugger off. Replace the path with your library's `metadata.db`. Add `HOST=0.0.0.0` to reach it from another device:
 
 ```bash
 BOOKS_DB_PATH=/path/to/calibre/metadata.db venv/bin/python run.py
@@ -99,17 +99,18 @@ Open http://localhost:5000. Stop with Ctrl-C. Without `BOOKS_DB_PATH`, it reads 
 venv/bin/python -m unittest discover -s tests
 ```
 
-Expected: `Ran 27 tests` and `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
+Expected: `Ran 31 tests` and `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
 
 ## Gotchas
 
 - **Port 5055, not 5000.** The driver uses 5055 so it can run next to a dev server on 5000. `run.py` defaults to 5000.
-- **Known page error, not fixed.** `script.js` reads `#filter-menu-button` without a null check, and `base.html` omits that button on `/books`, `/focused` and `/favorites`. Each of those pages throws `Cannot read properties of null (reading 'addEventListener')` once (checked in the browser). The app still works. The driver reports this exact message as a `warn` and fails on any other browser error. Adding a null check at the top of that `DOMContentLoaded` handler should stop it; that change is not applied and not tested.
+- **Known page error, tracked in `ISSUES.md`.** `script.js` throws `Cannot read properties of null (reading 'addEventListener')` once on `/books`, `/focused` and `/favorites`. The app still works. The driver reports this exact message as a `warn` and fails on any other browser error.
 - **Filter changes reload the page** after a `fetch`. Wait for the expected DOM state (the driver uses `waitForFunction`), don't assert right after the click.
 - **Front page is random.** The driver checks with filters that have exactly one match, so it is deterministic.
 - **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.
 - **Tailwind output is gitignored.** A fresh checkout looks unstyled until the CSS is built. `up` does this for you.
-- **`run.py` binds `0.0.0.0` with `debug=True`.** Anything on the same network can reach the server. Stay on a trusted network.
+- **`run.py` binds `127.0.0.1` with the debugger off.** `HOST=0.0.0.0` exposes it to the network, and `FLASK_DEBUG=1` turns on the debugger. Use either only on a trusted network.
+- **State endpoints need a CSRF token.** `POST /apply_filters` and `POST /toggle_favorite/<id>` return 403 without the `X-CSRFToken` header. The token is in `<meta name="csrf-token">` on any page. `GET /apply_filters` returns 405. `driver.mjs` shows how to send it.
 
 ## Troubleshooting
 

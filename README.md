@@ -41,7 +41,7 @@ npm run build-css        # watches for changes; leave it running while you work
 BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 ```
 
-Then open http://localhost:5000.
+Then open http://localhost:5000. The server listens on `127.0.0.1` only. To open it from your phone on the same network, set `HOST=0.0.0.0`; there is no login, so only do this on a network you trust.
 
 Capsule opens the database read-only, so it never modifies your Calibre library.
 
@@ -61,7 +61,9 @@ All settings are environment variables.
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites and read timestamps. |
-| `SECRET_KEY` | `secret` | Signs the Flask session cookie. Set a random value for any deployment that isn't purely local. |
+| `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
+| `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
+| `FLASK_DEBUG` | off | Set to `1` to turn on the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 
 User state (favorites and read timestamps) is kept in the state file, not in your Calibre database, so Capsule never writes to Calibre.
 
@@ -71,7 +73,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
 - `deploy.sh` takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, uploads it to the volume, swaps it in atomically, and then runs `fly deploy`. Edit `SRC` in the script to point at your library.
-- Pushing to `main` triggers a GitHub Action that deploys code only. It needs a `FLY_API_TOKEN` repository secret.
+- Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 
 ### Project layout
 
@@ -86,59 +88,9 @@ app/static/js/          client-side behaviour (vanilla JS)
 app/static/css/         Tailwind input (input.css) and generated output.css
 tests/                  unittest suite (builds its own fixture database)
 deploy.sh, fly.toml     Fly.io deployment
+ISSUES.md               open problems, bugs, and the roadmap
 ```
 
-### Feature Roadmap
+### Roadmap and known issues
 
-- [x] ability to favorite highlights, favorites page
-- [x] timestamps, linked to focused view of hl
-- [x] annotation count next to book list items
-- [x] focused mode
-- [x] jump to focused view of book on click
-- [x] automatic dark mode
-- [x] flashback section
-- [x] open book in Calibre epub-viewer
-- [x] display notes below highlights, if any
-- [x] page showing all highlights that have notes, grouped by book
-- [x] jump to highlight location when opening with epub-viewer
-- [ ] use ajax in focused view to avoid full-page refresh
-- [ ] fix keyboard nav in focused view
-
-### Potential improvements
-
-These came out of a review of the code.
-
-#### Security and privacy
-
-1. **Anyone with the URL can read your library.** The Fly service is public HTTPS with no login, and anyone can change favorites and read state. Add authentication (HTTP basic auth, or keep the app on a private network such as Tailscale or Fly's private networking).
-2. **Set a real `SECRET_KEY` in production.** The default is `"secret"`, and `fly.toml` doesn't set one. Use `fly secrets set SECRET_KEY=...`.
-3. **Don't expose the debugger.** `run.py` starts Flask with `debug=True` on `0.0.0.0`, which exposes the Werkzeug debugger on every interface. Read debug mode from an environment variable and default to `127.0.0.1`.
-4. **Use POST for state changes.** `/apply_filters` changes session state with a GET request. Once login exists, add CSRF protection to the POST routes as well.
-
-#### Performance and reliability
-
-5. **Stop re-reading the state file per row.** `is_favorite` and `get_last_read` each load and parse `state.json`, so a page that lists every highlight of a large library opens it thousands of times. Load it once per request, or move favorites and read timestamps into a small SQLite database.
-6. **Make state writes safe.** The state file is read, modified, and rewritten without a lock, so concurrent requests can drop updates. Item 5 would fix this too.
-7. **Close database connections.** `get_db_connection()` is used as a context manager, but `sqlite3`'s `with` only commits and doesn't close the connection. Wrap it in `contextlib.closing`.
-
-#### Build and deployment
-
-8. **Build the CSS in the image, or commit it.** `output.css` is gitignored and no step builds it, so a clean CI deploy goes out without styles. Add a Node build stage to the Dockerfile that runs the Tailwind build without `--watch`. `npm run build-css` currently always watches.
-9. **Shrink the Docker build context.** `.dockerignore` doesn't exclude `venv/` (about 79 MB of macOS binaries), `node_modules/`, `*.BAK`, or `.DS_Store`, and `COPY . .` sends them all.
-10. **Run a production server.** The Dockerfile starts `flask run`, which is Flask's development server. Use gunicorn, and set `FLASK_APP=app` explicitly rather than relying on Flask's auto-discovery.
-11. **Pin all dependencies.** `requirements.txt` pins only Flask. Lock the full set with `pip freeze` or pip-tools, and add gunicorn.
-12. **Remove hardcoded paths.** `deploy.sh` hardcodes `$HOME/d/books/metadata.db`. Make it an argument or an environment variable.
-
-#### Housekeeping
-
-13. Remove `convert.py` if the migration it does is finished. It's gitignored, but it's still in the working tree.
-14. `package.json` has a placeholder `main` entry and a placeholder `test` script. Point the `test` script at `python3 -m unittest discover -s tests`, and fix `main`.
-
-#### Feature ideas
-
-- **Smarter random picks.** Weight selection toward highlights you haven't read recently, similar to spaced repetition, instead of picking uniformly at random.
-- **Search** across highlights and notes.
-- **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
-- **Daily digest.** Send three highlights by email or push notification each morning.
-- **Installable on your phone.** Add a web app manifest and icons so Capsule can be added to the home screen.
-- **Filters on the books page.** Currently the book list and its counts ignore the read and favorite filters. Applying them would show only books with matching highlights.
+The roadmap, known bugs, and open problems are tracked in [ISSUES.md](ISSUES.md).

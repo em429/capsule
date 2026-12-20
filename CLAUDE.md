@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for working in this repo. Read `README.md` for the user-facing overview and the roadmap.
+Guidance for working in this repo. Read `README.md` for the user-facing overview. Open problems and the roadmap are in `ISSUES.md`.
 
 ## What this is
 
@@ -27,11 +27,10 @@ python3 -m unittest discover -s tests
 ./deploy.sh
 ```
 
-Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `flyctl deploy --remote-only` from a clean checkout. That path does not upload the database.
-
 ## Layout
 
-- `run.py`: dev entrypoint (`debug=True`, `host="0.0.0.0"`).
+- `ISSUES.md`: the one tracker for open problems, bugs, and the roadmap. Delete an item when you fix it.
+- `run.py`: dev entrypoint. Debugger is off and host is `127.0.0.1` unless `FLASK_DEBUG=1` / `HOST` are set.
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
 - `app/models.py`: every SQL query and the annotation dict shape. Filtering rule is `_matches_filters`.
@@ -46,7 +45,8 @@ Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `
 
 - **The Calibre DB is read-only.** `get_db_connection()` opens it with `mode=ro`. Never write to it.
 - **User state lives outside the DB**, in a JSON file keyed by annotation id as a string: `{"<id>": {"favorite": bool, "last_read": float|null}}`. Path comes from `HIGHLIGHTS_STATE_FILE`.
-- **Filter state lives in the Flask session**: `favorite_filter` and `read_filter` are `True`, `False`, or absent (off). Set only via `GET /apply_filters`.
+- **Filter state lives in the Flask session**: `favorite_filter` and `read_filter` are `True`, `False`, or absent (off). Set only via `POST /apply_filters`.
+- **Every POST needs the CSRF token.** The token lives in the session and is embedded in the `csrf-token` meta tag in `base.html`. Send it as the `X-CSRFToken` header (`postHeaders()` in `script.js`). Without it the route returns 403.
 - **One filter rule.** `models._matches_filters` decides whether an annotation passes. Queries that sample (random picks, flashback) pick ids in SQL order, filter them with the state file loaded once, and only then fetch full rows. Don't filter after a `LIMIT`.
 - **Which views filter:** front page, book pages, notes, focused view, and flashback filter. The books index (book list and counts) and the favorites page are intentionally unfiltered.
 - **Annotation dicts are built by hand in `models.py`** with the same keys across queries. If you add a field, update every query and the templates that read it.
@@ -61,17 +61,9 @@ Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `
 - Reuse macros in `macros.html` rather than duplicating highlight markup.
 - Prefer `url_for` for new links. `macros.html` still hardcodes `/book/...`; don't copy that pattern.
 
-## Known problems (verified)
-
-- **`load_state()` runs per annotation.** `is_favorite` and `get_last_read` each re-read and parse `state.json`, so listing functions cost about two file reads per row. Load once per request if you touch this area.
-- **Security defaults are unsafe for a public deploy.** `SECRET_KEY` falls back to `"secret"` and `fly.toml` doesn't set it. Nothing requires login, and the Fly service is public HTTPS.
-- **`run.py` exposes the Werkzeug debugger** on all interfaces (`debug=True`, `host="0.0.0.0"`). Only run it on a trusted network.
-- **Compiled CSS isn't in git.** `app/static/css/output.css` is gitignored, and neither the Dockerfile nor the GitHub Action runs a Tailwind build. A clean CI deploy ships without styles.
-- **`.dockerignore` doesn't exclude `venv/`**, so the local macOS venv (about 79 MB) goes into the build context via `COPY . .`.
-- **`deploy.sh` hardcodes `$HOME/d/books/metadata.db`** as the source.
-
 ## Working in this repo
 
+- Known problems are in `ISSUES.md`. Check it before picking up work, and remove an item when you fix it.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
-- When you add a per-annotation lookup, watch the file-read cost described above.
+- When you add a per-annotation lookup, watch the file-read cost. `load_state()` runs per call (see `ISSUES.md`).
 - Keep changes focused. Don't refactor unrelated templates or CSS while fixing one thing.
