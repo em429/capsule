@@ -38,17 +38,6 @@ function toggleChapterName(element) {
     chapterName.classList.toggle('hidden');
 }
 
-function toggleFilter(filterType) {
-    fetch(`/toggle_filter/${filterType}`, { method: 'GET' })
-        .then(response => {
-            if (response.ok) { location.reload(); }
-        })
-        .catch(error => console.error('Error:', error));
-}
-
-
-
-
 // Filter dropdown
 //////////////////
 document.addEventListener('DOMContentLoaded', function() {
