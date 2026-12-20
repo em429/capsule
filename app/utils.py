@@ -7,6 +7,8 @@ from datetime import datetime
 
 from flask import current_app
 
+from app.review import default_interval_days, next_interval_days
+
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
@@ -26,6 +28,24 @@ def read_flags(state, annotation_id):
     entry = state.get(str(annotation_id), {})
     last_read = entry.get("last_read")
     return bool(entry.get("favorite", False)), (float(last_read) if last_read else None)
+
+
+def read_count(state, annotation_id):
+    """How many times the annotation has been marked read. Entries written before
+    this counter existed count as one mark if they have a last_read."""
+    entry = state.get(str(annotation_id), {})
+    if "read_count" in entry:
+        return int(entry["read_count"])
+    return 1 if entry.get("last_read") else 0
+
+
+def read_interval(state, annotation_id):
+    """Current interval in days for an annotation. Entries without a stored interval
+    get one derived from their read count."""
+    entry = state.get(str(annotation_id), {})
+    if "interval_days" in entry:
+        return int(entry["interval_days"])
+    return default_interval_days(read_count(state, annotation_id))
 
 
 def _write_state(path, state):
@@ -86,8 +106,12 @@ def update_last_read(annotation_id):
 
     def change(state):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
-        entry["last_read"] = datetime.now().timestamp()
-        return entry["last_read"]
+        now = datetime.now().timestamp()
+        previous_interval = read_interval(state, annotation_id)
+        entry["interval_days"] = next_interval_days(previous_interval, entry.get("last_read"), now)
+        entry["read_count"] = read_count(state, annotation_id) + 1
+        entry["last_read"] = now
+        return now
 
     return update_state(change)
 

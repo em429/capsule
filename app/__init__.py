@@ -13,7 +13,10 @@ from app.models import (
     get_flashback_annotations,
     get_highlights_with_notes,
     search_annotations,
+    get_review_stats,
+    get_review_info,
 )
+from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
 from app.utils import toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
 app = Flask(__name__)
@@ -160,6 +163,7 @@ def focused_view():
     return render_template(
         "focused.html",
         annotation=current_annotation,
+        review=get_review_info(current_annotation["id"]),
         index=index,
         total=total,
         book_id=book_id,
@@ -180,6 +184,19 @@ def highlights_with_notes():
     favorite_filter, read_filter = get_filter_params()
     annotations = get_highlights_with_notes(favorite_filter, read_filter)
     return render_template("highlights_with_notes.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
+
+
+@app.route("/stats", methods=["GET"])
+def stats():
+    # Unfiltered on purpose: the page describes the whole library.
+    return render_template(
+        "stats.html",
+        stats=get_review_stats(),
+        base_interval=BASE_INTERVAL_DAYS,
+        max_interval=MAX_INTERVAL_DAYS,
+        unread_weight=UNREAD_WEIGHT,
+        min_weight=MIN_WEIGHT,
+    )
 
 
 @app.route("/search", methods=["GET"])

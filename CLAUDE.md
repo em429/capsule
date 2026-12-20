@@ -36,6 +36,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
 - `app/models.py`: every SQL query and the annotation dict shape. Filtering rule is `_matches_filters`.
+- `app/review.py`: spaced-repetition rules (interval after each mark, pick weight). No app imports, so it can be used from `utils.py` and `models.py`.
 - `app/utils.py`: state-file helpers (favorite / last-read; writes go through `update_state`, which locks and renames atomically), Calibre URL builder, `to_datetime` and `chapter_array_to_str` helpers.
 - `app/templates/`: Jinja templates. `base.html` holds nav, the filter dropdown, and the highlight-nav buttons. `macros.html` holds the highlight card and its buttons. `components/filter_dropdown.html` is the filter menu. `focused_empty.html` is the empty state for focused view.
 - `app/static/js/script.js`: all client JS (favorite and last-read fetches, filter menu, up/down highlight navigation). Plain vanilla JS, no bundler.
@@ -45,13 +46,13 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ## Architecture rules
 
 - **The Calibre DB is read-only.** `get_db_connection()` opens it with `mode=ro`. Never write to it.
-- **User state lives outside the DB**, in a JSON file keyed by annotation id as a string: `{"<id>": {"favorite": bool, "last_read": float|null}}`. Path comes from `HIGHLIGHTS_STATE_FILE`.
+- **User state lives outside the DB**, in a JSON file keyed by annotation id as a string: `{"<id>": {"favorite": bool, "last_read": float|null, "read_count": int, "interval_days": int}}`. `read_count` and `interval_days` may be missing on entries written before they were added; read them through `read_count(state, id)` and `read_interval(state, id)`, which fill in defaults. Only `update_last_read` writes them. Path comes from `HIGHLIGHTS_STATE_FILE`.
 - **Filter state lives in the Flask session**: `favorite_filter` and `read_filter` are `True`, `False`, or absent (off). Set only via `POST /apply_filters`.
 - **Every route needs HTTP basic auth.** `require_login` in `app/__init__.py` checks `AUTH_USERNAME` / `AUTH_PASSWORD` (env vars, read from `app.config`) on each request. With `AUTH_PASSWORD` unset it returns 503, so local runs need it exported. Tests set it in `setUpClass` and send the header from `setUp`.
 - **Every POST needs the CSRF token.** The token lives in the session and is embedded in the `csrf-token` meta tag in `base.html`. Send it as the `X-CSRFToken` header (`postHeaders()` in `script.js`). Without it the route returns 403.
 - **The session holds only filter state and the CSRF token.** Favorites and read marks live in the state file, so they survive a restart. If `SECRET_KEY` changes (it's random per process when unset), the cookie stops verifying: filters reset to off, and any page still open with the old token gets 403 on favorite/read clicks until it's reloaded. Set `SECRET_KEY` in production with `fly secrets set`.
-- **One filter rule.** `models._matches_filters` decides whether an annotation passes. Queries that sample (random picks, flashback) pick ids in SQL order, filter them with the state file loaded once, and only then fetch full rows. Don't filter after a `LIMIT`.
-- **Which views filter:** front page, book pages, notes, focused view, and flashback filter. The books index (book list and counts) and the favorites page are intentionally unfiltered.
+- **One filter rule.** `models._matches_filters` decides whether an annotation passes. Queries that sample (random picks, flashback) pick ids in SQL order, filter them with the state file loaded once, and only then fetch full rows. Don't filter after a `LIMIT`. Random picks are weighted by `review_weight` (spaced repetition rules live in `app/review.py`; the stats page explains them), so they use the Efraimidis-Spirakis key method over all filtered candidates instead of `ORDER BY RANDOM()`.
+- **Which views filter:** front page, book pages, notes, focused view, search, and flashback filter. The books index (book list and counts), the favorites page, and the stats page are intentionally unfiltered.
 - **Annotation dicts are built by hand in `models.py`** with the same keys across queries. If you add a field, update every query and the templates that read it.
 - **Calibre fields come from `JSON_EXTRACT(annot_data, '$...')`**. `toc_family_titles` is a JSON array; use `chapter_array_to_str` to join it.
 - **Timestamps** are epoch seconds (float). Display them through the `to_datetime` Jinja filter.

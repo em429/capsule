@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Stats{% endblock %}
+{% block content %}
+{% set s = stats %}
+{% set card = "p-4 bg-white rounded shadow dark:bg-slate-800" %}
+{% set label = "text-sm text-slate-500 dark:text-sky-300" %}
+{% set value = "text-2xl font-bold text-sky-700 dark:text-sky-400" %}
+
+<h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">Overview</h2>
+<div class="grid grid-cols-2 gap-3 mb-8">
+  <div class="{{ card }}"><p class="{{ label }}">Highlights</p><p class="{{ value }}">{{ s.total }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Read at least once</p><p class="{{ value }}">{{ s.read }} <span class="text-sm font-normal">({{ '%.0f' | format(100 * s.read / s.total) if s.total else 0 }}%)</span></p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Due for review</p><p class="{{ value }}">{{ s.due }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Favorites</p><p class="{{ value }}">{{ s.favorites }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Read in last 7 days</p><p class="{{ value }}">{{ s.read_last_7_days }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Read in last 30 days</p><p class="{{ value }}">{{ s.read_last_30_days }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Total marks</p><p class="{{ value }}">{{ s.marks }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Marks per read highlight</p><p class="{{ value }}">{{ '%.1f' | format(s.marks_per_read) }}</p></div>
+</div>
+
+<h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">Time since last read</h2>
+<div class="mb-8 space-y-2">
+  {% for name, count in s.buckets %}
+  <div class="flex items-center space-x-3 text-sm">
+    <span class="w-32 text-slate-600 dark:text-sky-200">{{ name }}</span>
+    <div class="flex-1 h-4 rounded bg-slate-200 dark:bg-slate-800">
+      <div class="h-4 rounded bg-sky-600 dark:bg-sky-500" style="width: {{ (100 * count / s.total) if s.total else 0 }}%"></div>
+    </div>
+    <span class="w-10 text-right text-slate-600 dark:text-sky-200">{{ count }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">How random picks work</h2>
+<div class="space-y-2 text-sm text-slate-700 dark:text-sky-200">
+  <p>Each highlight gets a weight. Random picks choose highlights in proportion to weight, so higher-weight highlights come up more often.</p>
+  <p><strong>Unread</strong> highlights have weight {{ unread_weight }}.</p>
+  <p><strong>Read</strong> highlights have a current wait, starting at {{ base_interval }} days after the first read. Weight is days since the last read divided by that wait, so a highlight at its due date has weight 1, and an overdue one goes higher, up to {{ unread_weight }}. A highlight read today has a small weight ({{ min_weight }}), so it is rarely picked.</p>
+  <p>Each mark changes the wait. Marked before it was due: the wait stays the same. Marked on time, or up to one wait late: the wait doubles, up to {{ max_interval }} days. Marked more than one wait late: it counts as forgotten and the wait resets to {{ base_interval }} days.</p>
+  <p><strong>Due</strong> means weight 1 or more. Unread highlights are {{ '%.0f' | format(100 * s.unread_share) }}% of total pick weight.</p>
+</div>
+{% endblock %}

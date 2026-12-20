@@ -4,6 +4,29 @@
 
 <div class="pb-4">{{highlight_component(annotation)}}</div>
 
+<div class="p-3 mb-20 text-sm bg-white rounded shadow text-slate-700 dark:bg-slate-800 dark:text-sky-200">
+  <p class="mb-1 font-semibold text-sky-700 dark:text-sky-400">Repetition</p>
+  {% if review.last_read is none %}
+    <p>Never read. It has the highest pick weight.</p>
+  {% else %}
+    <p>
+      Marked read {{ review.reads }} time{{ '' if review.reads == 1 else 's' }}.
+      Last on {{ review.last_read | to_datetime('%Y-%m-%d') }}.
+    </p>
+    <p>
+      {% if review.days_until_due > 0 %}
+        Due in {{ review.days_until_due }} day{{ '' if review.days_until_due == 1 else 's' }}.
+      {% elif review.days_until_due == 0 %}
+        Due today.
+      {% else %}
+        Overdue by {{ -review.days_until_due }} day{{ '' if review.days_until_due == -1 else 's' }}.
+      {% endif %}
+      Current wait: {{ review.interval_days }} days.
+    </p>
+    <p class="text-xs text-slate-500 dark:text-sky-300">Pick weight {{ '%.2f' | format(review.weight) }}</p>
+  {% endif %}
+</div>
+
 <div
   class="fixed right-0 bottom-0 left-0 p-2 text-sm text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200"
 >

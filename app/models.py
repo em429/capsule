@@ -1,14 +1,18 @@
 import calendar
+import heapq
+import math
 import os
 import random
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import current_app
 
-from app.utils import chapter_array_to_str, load_state, read_flags
+from app.review import SECONDS_PER_DAY, review_weight
+from app.utils import chapter_array_to_str, load_state, read_count, read_flags, read_interval
 
 
 RANDOM_PICK_COUNT = 3
@@ -43,23 +47,124 @@ def years_before(moment, years):
 
 
 def get_random_annotations(favorite_filter=None, read_filter=None):
-    # Favorite and read state live outside the Calibre DB, so filter the full
-    # candidate list before taking the sample rather than after a LIMIT.
     return _get_annotations_by_ids(
-        _pick_matching_ids(
-            """
-            SELECT a.id
-            FROM annotations a
-            JOIN books b ON a.book = b.id
-            WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
-            ORDER BY RANDOM();
-            """,
-            (),
-            favorite_filter,
-            read_filter,
-            RANDOM_PICK_COUNT,
-        )
+        _weighted_pick_ids(favorite_filter, read_filter, RANDOM_PICK_COUNT, time.time())
     )
+
+
+def _weighted_pick_ids(favorite_filter, read_filter, count, now):
+    """Pick `count` distinct highlights, each chosen with probability proportional
+    to its review weight. Uses the exponential-key method (Efraimidis-Spirakis):
+    each id gets key = u ** (1 / weight) for a uniform u, and the largest keys win.
+    One pass over the candidates, filtered before the pick, with the state loaded once."""
+    state = load_state()
+    keyed = []
+    rows = _fetch(
+        """
+        SELECT a.id
+        FROM annotations a
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != '';
+        """
+    )
+    for row in rows:
+        annotation_id = row["id"]
+        is_fav, last_read = read_flags(state, annotation_id)
+        if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
+            continue
+        weight = review_weight(last_read, read_interval(state, annotation_id), now)
+        keyed.append((random.random() ** (1 / weight), annotation_id))
+    return [annotation_id for _, annotation_id in heapq.nlargest(count, keyed)]
+
+
+def get_review_info(annotation_id, now=None):
+    """Repetition details for one highlight, shown in focused view."""
+    now = time.time() if now is None else now
+    state = load_state()
+    _, last_read = read_flags(state, annotation_id)
+    reads = read_count(state, annotation_id)
+    interval = read_interval(state, annotation_id)
+    weight = review_weight(last_read, interval, now)
+
+    info = {
+        "reads": reads,
+        "last_read": last_read,
+        "weight": weight,
+        "due": weight >= 1.0,
+        "interval_days": interval,
+        "days_until_due": None,
+    }
+    if last_read is not None:
+        due_at = last_read + interval * SECONDS_PER_DAY
+        # Negative when overdue: -3 means three days past the due date.
+        info["days_until_due"] = math.ceil((due_at - now) / SECONDS_PER_DAY)
+    return info
+
+
+def get_review_stats(now=None):
+    """Whole-library numbers for the stats page. Not filtered: it describes the library."""
+    now = time.time() if now is None else now
+    state = load_state()
+    rows = _fetch(
+        """
+        SELECT a.id
+        FROM annotations a
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != '';
+        """
+    )
+
+    buckets = [
+        ("Never read", 0),
+        ("Under a week", 0),
+        ("1 to 4 weeks", 0),
+        ("1 to 3 months", 0),
+        ("3 to 12 months", 0),
+        ("Over a year", 0),
+    ]
+    stats = {
+        "total": 0, "read": 0, "unread": 0, "favorites": 0, "marks": 0,
+        "read_last_7_days": 0, "read_last_30_days": 0, "due": 0,
+        "unread_weight": 0.0, "total_weight": 0.0,
+    }
+
+    for row in rows:
+        annotation_id = row["id"]
+        is_fav, last_read = read_flags(state, annotation_id)
+        reads = read_count(state, annotation_id)
+        weight = review_weight(last_read, read_interval(state, annotation_id), now)
+
+        stats["total"] += 1
+        stats["favorites"] += is_fav
+        stats["marks"] += reads
+        stats["total_weight"] += weight
+        if weight >= 1.0:
+            stats["due"] += 1
+
+        if last_read is None:
+            stats["unread"] += 1
+            stats["unread_weight"] += weight
+            buckets[0] = (buckets[0][0], buckets[0][1] + 1)
+            continue
+
+        stats["read"] += 1
+        days_since = max(now - last_read, 0) / SECONDS_PER_DAY
+        if days_since <= 7:
+            stats["read_last_7_days"] += 1
+        if days_since <= 30:
+            stats["read_last_30_days"] += 1
+        index = (
+            1 if days_since < 7 else
+            2 if days_since < 30 else
+            3 if days_since < 90 else
+            4 if days_since < 365 else 5
+        )
+        buckets[index] = (buckets[index][0], buckets[index][1] + 1)
+
+    stats["buckets"] = buckets
+    stats["unread_share"] = (
+        stats["unread_weight"] / stats["total_weight"] if stats["total_weight"] else 0.0
+    )
+    stats["marks_per_read"] = stats["marks"] / stats["read"] if stats["read"] else 0.0
+    return stats
 
 
 def get_books_with_annotations():
