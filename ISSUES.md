@@ -40,6 +40,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] jump to highlight location when opening with epub-viewer
 - [ ] use ajax in focused view to avoid full-page refresh
 - [ ] fix navigation in focused view
+- [ ] removed the focused view link from menu bar
 
 ## Feature ideas
 
