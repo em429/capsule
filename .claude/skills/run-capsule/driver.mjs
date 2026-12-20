@@ -1,0 +1,240 @@
+#!/usr/bin/env node
+// Drives Capsule end to end: builds the CSS, writes a fixture library, starts
+// Flask on its own port with temp data, and runs a headless browser flow
+// against it. Never touches the real data/ directory.
+//
+//   node .claude/skills/run-capsule/driver.mjs run     # up + smoke + down
+//   node .claude/skills/run-capsule/driver.mjs up      # start server, leave running
+//   node .claude/skills/run-capsule/driver.mjs smoke   # run the flow against a running server
+//   node .claude/skills/run-capsule/driver.mjs down    # stop the server
+//
+// Env (all optional): CAPSULE_PORT (default 5055), CAPSULE_CHROME (browser path;
+// defaults to /usr/local/bin/chromium when present, else Playwright's own build).
+
+import { spawn, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, '..', '..', '..');
+const runDir = '/tmp/capsule-run';
+const paths = {
+  db: join(runDir, 'metadata.db'),
+  state: join(runDir, 'state.json'),
+  log: join(runDir, 'server.log'),
+  pid: join(runDir, 'server.pid'),
+  shots: join(runDir, 'shots'),
+};
+const port = process.env.CAPSULE_PORT || '5055';
+const base = `http://127.0.0.1:${port}`;
+const python = join(repo, 'venv', 'bin', 'python');
+const chromeExe =
+  process.env.CAPSULE_CHROME ||
+  (existsSync('/usr/local/bin/chromium') ? '/usr/local/bin/chromium' : undefined);
+
+function serverPid() {
+  if (!existsSync(paths.pid)) return null;
+  const pid = Number(readFileSync(paths.pid, 'utf8'));
+  try {
+    process.kill(pid, 0);
+    return pid;
+  } catch {
+    rmSync(paths.pid, { force: true });
+    return null;
+  }
+}
+
+async function waitForServer(timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(base + '/');
+      if (res.status < 500) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const tail = existsSync(paths.log) ? readFileSync(paths.log, 'utf8').slice(-1500) : '';
+  throw new Error(`server did not answer on ${base} within ${timeoutMs / 1000}s\n--- server.log tail ---\n${tail}`);
+}
+
+async function up() {
+  if (serverPid()) throw new Error(`already running (pid ${serverPid()}); run "down" first`);
+  if (!existsSync(python)) {
+    throw new Error('venv missing. Create it: python3 -m venv venv && venv/bin/pip install -r requirements.txt');
+  }
+  const tailwind = join(repo, 'node_modules', '.bin', 'tailwindcss');
+  if (!existsSync(tailwind)) throw new Error('node_modules missing. Run: npm install (repo root)');
+
+  mkdirSync(paths.shots, { recursive: true });
+  rmSync(paths.db, { force: true });
+  rmSync(paths.state, { force: true });
+
+  execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
+    cwd: repo,
+    stdio: 'inherit',
+  });
+  execFileSync(python, [join(here, 'make_fixture.py'), paths.db], { cwd: repo, stdio: 'inherit' });
+
+  const log = openSync(paths.log, 'w');
+  const child = spawn(python, ['-m', 'flask', 'run', '--host', '127.0.0.1', '--port', port], {
+    cwd: repo,
+    detached: true,
+    stdio: ['ignore', log, log],
+    env: {
+      ...process.env,
+      FLASK_APP: 'app',
+      BOOKS_DB_PATH: paths.db,
+      HIGHLIGHTS_STATE_FILE: paths.state,
+      SECRET_KEY: 'run-capsule',
+    },
+  });
+  child.unref();
+  writeFileSync(paths.pid, String(child.pid));
+  await waitForServer();
+  console.log(`up: Capsule on ${base} (pid ${child.pid}, log ${paths.log})`);
+}
+
+function down() {
+  const pid = serverPid();
+  if (!pid) {
+    console.log('down: nothing running');
+    return;
+  }
+  // The server was spawned detached, so its pid is also its process group id.
+  process.kill(-pid, 'SIGTERM');
+  rmSync(paths.pid, { force: true });
+  console.log(`down: stopped pid ${pid}`);
+}
+
+function readState() {
+  return existsSync(paths.state) ? JSON.parse(readFileSync(paths.state, 'utf8')) : {};
+}
+
+async function smoke() {
+  if (!serverPid()) throw new Error('server is not running; run "up" first');
+
+  const check = (cond, label) => {
+    if (!cond) throw new Error(`FAILED: ${label}`);
+    console.log(`ok - ${label}`);
+  };
+
+  const browser = await chromium.launch({
+    executablePath: chromeExe,
+    headless: true,
+    args: ['--no-sandbox'],
+  });
+  const problems = [];
+  try {
+    const context = await browser.newContext({ viewport: { width: 430, height: 900 } });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !m.text().includes('Failed to load resource')) {
+        problems.push(`console error: ${m.text()}`);
+      }
+    });
+    page.on('response', (r) => {
+      if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`);
+    });
+    page.on('dialog', (d) => d.accept()); // the favorite button asks with confirm()
+    const shot = (name) => page.screenshot({ path: join(paths.shots, name), fullPage: true });
+
+    // 1. Front page: three random highlights.
+    await page.goto(base + '/');
+    await page.waitForSelector('.highlight');
+    check((await page.locator('.highlight').count()) === 3, 'front page shows 3 random highlights');
+    await shot('01-random.png');
+
+    // 2. Books page renders its sections.
+    await page.goto(base + '/books');
+    check((await page.getByText('All books with highlights').count()) > 0, 'books page renders');
+    await shot('02-books.png');
+
+    // 3. Favorite a highlight on a book page; the state must land in HIGHLIGHTS_STATE_FILE.
+    await page.goto(base + '/book/2');
+    const noteCard = page.locator('.highlight', { hasText: 'Highlight with a note' });
+    const noteId = await noteCard.locator('.favorite-btn').getAttribute('data-annotation-id');
+    await noteCard.locator('.favorite-btn').click();
+    await page.waitForSelector('.highlight:has-text("Highlight with a note") .favorite-btn[data-is-favorite="true"]');
+    check(readState()[noteId]?.favorite === true, `favorite written to state file (annotation ${noteId})`);
+
+    // 4. Mark the same highlight as read.
+    await noteCard.locator('.last-read-btn').click();
+    await noteCard.locator('.last-read').filter({ hasNotText: 'mark as read' }).waitFor();
+    check(Boolean(readState()[noteId]?.last_read), 'read timestamp written to state file');
+    await page.screenshot({ path: join(paths.shots, '03-book.png'), fullPage: true });
+
+    // 5. Front page with favorites + read filters: exactly the one highlight that passes both.
+    await page.goto(base + '/');
+    await page.click('#filter-menu-button');
+    await page.check('input[name="favorite_filter"][value="favorites"]');
+    await page.check('input[name="read_filter"][value="read"]');
+    await page.click('#apply-filters');
+    await page.waitForFunction(() => document.querySelectorAll('.highlight').length === 1);
+    check(
+      (await page.locator('.highlight', { hasText: 'Highlight with a note' }).count()) === 1,
+      'front page under filters returns the one favorite that is also read',
+    );
+    await shot('04-filtered-random.png');
+
+    // 6. Focused view applies the same filters.
+    await page.goto(base + '/focused?book_id=2&index=0');
+    check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'focused view shows 1 / 1 under filters');
+    await shot('05-focused-filtered.png');
+
+    // 7. A book with nothing matching shows the empty state, not a 500.
+    await page.goto(base + '/focused?book_id=3');
+    check((await page.getByText('No highlights to show').count()) > 0, 'empty focused view shows a message');
+    await shot('06-focused-empty.png');
+
+    // 8. Reset filters and check the book shows everything again.
+    await context.request.get(base + '/apply_filters?read_filter=off&favorite_filter=off');
+    await page.goto(base + '/book/2');
+    check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
+  } finally {
+    await browser.close();
+  }
+
+  // Known, unfixed: script.js reads #filter-menu-button without a null check,
+  // and base.html omits that button on /books, /focused and /favorites.
+  const known = (p) => p.includes("reading 'addEventListener'");
+  const unknown = problems.filter((p) => !known(p));
+  const knownCount = problems.length - unknown.length;
+  if (knownCount) {
+    console.log(`warn - ${knownCount} known page error(s), not fixed: Cannot read properties of null (reading 'addEventListener') in script.js`);
+  }
+  if (unknown.length) {
+    throw new Error(`browser saw new problems:\n  ${unknown.join('\n  ')}`);
+  }
+  console.log(`smoke: all checks passed. screenshots in ${paths.shots}`);
+}
+
+const commands = {
+  up,
+  down: async () => down(),
+  smoke,
+  run: async () => {
+    try {
+      await up();
+      await smoke();
+    } finally {
+      down();
+    }
+  },
+};
+
+const cmd = process.argv[2];
+if (!commands[cmd]) {
+  console.error(`usage: driver.mjs <${Object.keys(commands).join('|')}>`);
+  process.exit(2);
+}
+try {
+  await commands[cmd]();
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
+}

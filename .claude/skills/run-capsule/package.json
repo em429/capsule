@@ -1,0 +1,10 @@
+{
+  "name": "run-capsule",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser driver for the Capsule app (see SKILL.md)",
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

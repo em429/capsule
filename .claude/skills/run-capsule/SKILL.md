@@ -1,0 +1,117 @@
+---
+name: run-capsule
+description: Build, run, start, test, drive and screenshot the Capsule Flask app. Use when asked to run capsule, start the app, build the CSS, run its tests, take a screenshot of its pages, or click through the running app.
+---
+
+Capsule is a Flask web app. The agent path is a browser driver: `driver.mjs` builds the CSS, writes a fixture Calibre library, starts Flask on port 5055 with temp data, drives Chromium through a real flow, saves screenshots, and stops the server.
+
+All paths below are relative to the repo root (`/Users/qirpi/AOR/Programs/capsule`).
+
+## Prerequisites
+
+Verified on this Mac (Darwin, Node 20.18.1):
+
+```bash
+node --version
+```
+
+- Node 20+ and npm.
+- Python 3.12 or 3.13 with venv.
+- A Chromium binary. The driver uses `/usr/local/bin/chromium` (Homebrew Caskroom) when it exists. Otherwise set `CAPSULE_CHROME=/path/to/chromium`.
+
+## Setup
+
+Python dependencies. The repo's `venv/` already exists here; for a clean machine, create it:
+
+```bash
+python3 -m venv venv && venv/bin/pip install -r requirements.txt
+```
+
+Node dependencies for the app (Tailwind) and for the driver (`playwright-core`, kept out of the app's `package.json`):
+
+```bash
+npm install
+cd .claude/skills/run-capsule && npm install && cd -
+```
+
+## Build
+
+The CSS is generated and gitignored, so `up` builds it every time. To build it by hand:
+
+```bash
+node_modules/.bin/tailwindcss -i app/static/css/input.css -o app/static/css/output.css --minify
+```
+
+## Run (agent path)
+
+One command runs everything, then stops the server:
+
+```bash
+node .claude/skills/run-capsule/driver.mjs run
+```
+
+Expected output ends with `smoke: all checks passed` and a `warn` line about a known page error (see Gotchas). Exit code is 0 on pass, 1 on failure.
+
+To keep the server up while you poke at it:
+
+```bash
+node .claude/skills/run-capsule/driver.mjs up
+node .claude/skills/run-capsule/driver.mjs smoke
+node .claude/skills/run-capsule/driver.mjs down
+```
+
+Commands:
+
+| command | what it does |
+|---|---|
+| `run` | `up`, then `smoke`, then `down` (always stops the server) |
+| `up` | Builds CSS, writes a fresh fixture library, starts Flask on `http://127.0.0.1:5055` |
+| `smoke` | Runs the browser flow against the running server and writes screenshots |
+| `down` | Stops the server started by `up` |
+
+Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; the front page under favorites+read filters returns exactly the one highlight that passes both; focused view obeys the same filters; an empty focused view shows a message; and filters reset.
+
+Screenshots go to `/tmp/capsule-run/shots/`:
+
+```bash
+ls /tmp/capsule-run/shots/
+```
+
+Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`. Open one with the Read tool to check the page actually rendered.
+
+Server log: `/tmp/capsule-run/server.log`. Fixture library and state: `/tmp/capsule-run/metadata.db` and `/tmp/capsule-run/state.json`. The driver never reads or writes `data/`.
+
+To drive something the driver doesn't cover, add a step to `smoke` in `driver.mjs` (it uses Playwright's `page` API) rather than writing a new script.
+
+## Run (human path)
+
+Starts the app with the debug server on all interfaces, port 5000. Replace the path with your library's `metadata.db`:
+
+```bash
+BOOKS_DB_PATH=/path/to/calibre/metadata.db venv/bin/python run.py
+```
+
+Open http://localhost:5000. Stop with Ctrl-C. Without `BOOKS_DB_PATH`, it reads `data/metadata.db`, and state goes to `data/state.json`. Headless agents should not use this path, because it runs on a fixed port and writes to your real data.
+
+## Test
+
+```bash
+venv/bin/python -m unittest discover -s tests
+```
+
+Expected: `Ran 27 tests` and `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
+
+## Gotchas
+
+- **Port 5055, not 5000.** The driver uses 5055 so it can run next to a dev server on 5000. `run.py` defaults to 5000.
+- **Known page error, not fixed.** `script.js` reads `#filter-menu-button` without a null check, and `base.html` omits that button on `/books`, `/focused` and `/favorites`. Each of those pages throws `Cannot read properties of null (reading 'addEventListener')` once (checked in the browser). The app still works. The driver reports this exact message as a `warn` and fails on any other browser error. Adding a null check at the top of that `DOMContentLoaded` handler should stop it; that change is not applied and not tested.
+- **Filter changes reload the page** after a `fetch`. Wait for the expected DOM state (the driver uses `waitForFunction`), don't assert right after the click.
+- **Front page is random.** The driver checks with filters that have exactly one match, so it is deterministic.
+- **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.
+- **Tailwind output is gitignored.** A fresh checkout looks unstyled until the CSS is built. `up` does this for you.
+- **`run.py` binds `0.0.0.0` with `debug=True`.** Anything on the same network can reach the server. Stay on a trusted network.
+
+## Troubleshooting
+
+- **`Cannot read properties of null (reading 'addEventListener')` in the output**: the known page error above. It's reported as a `warn` and is not a failure.
+- **`server is not running; run "up" first`**: `smoke` needs a running server. Run `up` first, or use `run`.
