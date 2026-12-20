@@ -15,6 +15,8 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] display notes below highlights, if any
 - [x] page showing all highlights that have notes, grouped by book
 - [x] jump to highlight location when opening with epub-viewer
+- [x] search accross highlights
+- [x] spaced repetition with stats
 
 ## Feature ideas
 
