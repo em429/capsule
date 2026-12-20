@@ -29,6 +29,9 @@ const paths = {
 };
 const port = process.env.CAPSULE_PORT || '5055';
 const base = `http://127.0.0.1:${port}`;
+// Throwaway login for the test server only. Never the real AUTH_PASSWORD.
+const authUser = 'capsule';
+const authPassword = 'run-capsule';
 const python = join(repo, 'venv', 'bin', 'python');
 const chromeExe =
   process.env.CAPSULE_CHROME ||
@@ -90,6 +93,8 @@ async function up() {
       BOOKS_DB_PATH: paths.db,
       HIGHLIGHTS_STATE_FILE: paths.state,
       SECRET_KEY: 'run-capsule',
+      AUTH_USERNAME: authUser,
+      AUTH_PASSWORD: authPassword,
     },
   });
   child.unref();
@@ -129,8 +134,15 @@ async function smoke() {
   });
   const problems = [];
   try {
-    const context = await browser.newContext({ viewport: { width: 430, height: 900 } });
+    const context = await browser.newContext({
+      viewport: { width: 430, height: 900 },
+      httpCredentials: { username: authUser, password: authPassword },
+    });
     const page = await context.newPage();
+
+    // 0. Without credentials the server must refuse the page.
+    const anon = await fetch(base + '/');
+    check(anon.status === 401, 'anonymous request is refused with 401');
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
     page.on('console', (m) => {
       if (m.type() === 'error' && !m.text().includes('Failed to load resource')) {
