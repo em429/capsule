@@ -3,9 +3,11 @@ import json
 import os
 import sqlite3
 import tempfile
+import threading
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from unittest import mock
 
 from app import app
 from app.models import (
@@ -14,11 +16,12 @@ from app.models import (
     get_book_annotations,
     get_favorited_annotations,
     get_all_annotations,
+    get_db_connection,
     get_recent_books,
     get_flashback_annotations,
     years_before,
 )
-from app.utils import is_favorite, toggle_favorite, update_last_read
+from app.utils import is_favorite, load_state, to_datetime, toggle_favorite, update_last_read
 
 # Fixture library (mirrors the Calibre tables the app queries).
 BOOK_ONE, BOOK_TWO, BOOK_THREE = 1, 2, 3
@@ -184,6 +187,28 @@ class TestRoutes(CapsuleTestCase):
         self.assertEqual(response.status_code, 403)
         with app.app_context():
             self.assertFalse(is_favorite(NOTE_ID))
+
+    def test_non_ascii_csrf_header_is_forbidden_not_a_server_error(self):
+        # compare_digest raises on non-ASCII str; the check compares bytes instead.
+        self.csrf_headers()
+        response = self.client.post(
+            f"/toggle_favorite/{NOTE_ID}", headers={"X-CSRFToken": "caf\u00e9"}
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_toggle_favorite_route_returns_stored_state(self):
+        first = json.loads(self.client.post(
+            f"/toggle_favorite/{NOTE_ID}", headers=self.csrf_headers()).data)
+        second = json.loads(self.client.post(
+            f"/toggle_favorite/{NOTE_ID}", headers=self.csrf_headers()).data)
+        self.assertTrue(first["is_favorite"])
+        self.assertFalse(second["is_favorite"])
+
+    def test_update_last_read_route_returns_server_formatted_time(self):
+        response = self.client.post(
+            f"/update_last_read/{NOTE_ID}", headers=self.csrf_headers())
+        data = json.loads(response.data)
+        self.assertEqual(data["display"], to_datetime(data["new_timestamp"]))
 
     def test_requires_login(self):
         self.client.environ_base.pop("HTTP_AUTHORIZATION")
@@ -378,6 +403,67 @@ class TestQueries(CapsuleTestCase):
             self.assertNotEqual(initial_state, is_favorite(NOTE_ID))
             toggle_favorite(NOTE_ID)
             self.assertEqual(initial_state, is_favorite(NOTE_ID))
+
+
+class TestStateFile(CapsuleTestCase):
+    def test_concurrent_toggles_keep_every_change(self):
+        # Without the lock, overlapping read-modify-write cycles drop some of these.
+        ids = list(range(1000, 1000 + 16 * 5))
+        errors = []
+
+        def worker(chunk):
+            try:
+                with app.app_context():
+                    for annotation_id in chunk:
+                        toggle_favorite(annotation_id)
+            except Exception as exc:  # surfaced below
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(ids[i::16],)) for i in range(16)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(errors, [])
+        with open(self.state_path) as f:
+            state = json.load(f)
+        self.assertEqual(sorted(int(k) for k in state), sorted(ids))
+        self.assertTrue(all(entry["favorite"] for entry in state.values()))
+
+    def test_write_leaves_no_temp_files_behind(self):
+        with app.app_context():
+            toggle_favorite(NOTE_ID)
+        leftovers = [
+            name for name in os.listdir(os.path.dirname(self.state_path))
+            if name.endswith(".tmp")
+        ]
+        self.assertEqual(leftovers, [])
+
+
+class TestPerformanceAndResources(CapsuleTestCase):
+    def test_list_query_reads_state_file_once(self):
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+            with mock.patch("app.models.load_state", wraps=load_state) as spy:
+                get_all_annotations()
+                get_favorited_annotations()
+        self.assertEqual(spy.call_count, 2)  # once per query, not once per row
+
+    def test_queries_close_their_connections(self):
+        opened = []
+
+        def tracking_connection():
+            conn = get_db_connection()
+            opened.append(conn)
+            return conn
+
+        with mock.patch("app.models.get_db_connection", side_effect=tracking_connection), \
+                app.app_context():
+            get_books_with_annotations()
+        self.assertTrue(opened)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            opened[0].execute("SELECT 1")
 
 
 class TestDates(unittest.TestCase):

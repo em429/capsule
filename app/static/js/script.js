@@ -3,7 +3,13 @@ function postHeaders() {
     return { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content };
 }
 
-// Favorite and  last read toggle event listeners
+// Shown when a save fails, so the user knows the change did not stick.
+function reportSaveFailure(error) {
+    console.error('Save failed:', error);
+    alert('Could not save that change. Reload the page and try again.');
+}
+
+// Favorite and last read toggle event listeners
 document.addEventListener('click', function(e) {
     if (e.target.closest('.favorite-btn')) {
         const btn = e.target.closest('.favorite-btn');
@@ -12,13 +18,16 @@ document.addEventListener('click', function(e) {
 
         if (confirm("Are you sure you want to " + (isFavorite ? "unfavorite" : "favorite") + " this annotation?")) {
             fetch(`/toggle_favorite/${annotationId}`, { method: 'POST', headers: postHeaders() })
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return response.json();
+                })
                 .then(data => {
-                    if (data.success) {
-                        btn.dataset.isFavorite = (!isFavorite).toString();
-                        btn.querySelector('svg').style.fill = isFavorite ? 'none' : 'currentColor';
-                    }
-                });
+                    // Use the stored state from the server, not the state this page had when it loaded.
+                    btn.dataset.isFavorite = data.is_favorite ? 'true' : 'false';
+                    btn.querySelector('svg').style.fill = data.is_favorite ? 'currentColor' : 'none';
+                })
+                .catch(reportSaveFailure);
         }
     }
 
@@ -27,14 +36,15 @@ document.addEventListener('click', function(e) {
         const annotationId = btn.dataset.annotationId;
 
         fetch(`/update_last_read/${annotationId}`, { method: 'POST', headers: postHeaders() })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
             .then(data => {
-                if (data.success) {
-                    const date = new Date(data.new_timestamp * 1000);
-                    const formattedDate = date.toISOString().slice(0, 19).replace('T', ' ');
-                    btn.querySelector('.last-read').textContent = formattedDate;
-                }
-            });
+                // `display` is formatted by the server with the same helper as the page, so the time zone matches.
+                btn.querySelector('.last-read').textContent = data.display;
+            })
+            .catch(reportSaveFailure);
     }
 });
 
@@ -45,43 +55,45 @@ function toggleChapterName(element) {
 
 // Filter dropdown
 //////////////////
+// Not every page has the filter menu (see base.html), so each element is checked before use.
 document.addEventListener('DOMContentLoaded', function() {
     const filterButton = document.getElementById('filter-menu-button');
     const filterMenu = document.getElementById('filter-menu');
     const applyFiltersButton = document.getElementById('apply-filters');
-  
+
+    if (!filterButton || !filterMenu || !applyFiltersButton) return;
+
     filterButton.addEventListener('click', function() {
-      filterMenu.classList.toggle('hidden');
+        filterMenu.classList.toggle('hidden');
     });
-  
+
     applyFiltersButton.addEventListener('click', function() {
-      const readFilter = document.querySelector('input[name="read_filter"]:checked').value;
-      const favoriteFilter = document.querySelector('input[name="favorite_filter"]:checked').value;
-  
-      applyFilters(readFilter, favoriteFilter);
+        const readFilter = document.querySelector('input[name="read_filter"]:checked').value;
+        const favoriteFilter = document.querySelector('input[name="favorite_filter"]:checked').value;
+
+        applyFilters(readFilter, favoriteFilter);
     });
-  
+
     // Close the dropdown when clicking outside of it
     document.addEventListener('click', function(event) {
-      if (!filterButton.contains(event.target) && !filterMenu.contains(event.target)) {
-        filterMenu.classList.add('hidden');
-      }
+        if (!filterButton.contains(event.target) && !filterMenu.contains(event.target)) {
+            filterMenu.classList.add('hidden');
+        }
     });
-  });
-  
-  function applyFilters(readFilter, favoriteFilter) {
+});
+
+function applyFilters(readFilter, favoriteFilter) {
     const params = new URLSearchParams();
     params.append('read_filter', readFilter);
     params.append('favorite_filter', favoriteFilter);
-  
+
     fetch('/apply_filters', { method: 'POST', headers: postHeaders(), body: params })
-      .then(response => {
-        if (response.ok) { 
-          location.reload();
-        }
-      })
-      .catch(error => console.error('Error:', error));
-  }
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            location.reload();
+        })
+        .catch(reportSaveFailure);
+}
 
 
 

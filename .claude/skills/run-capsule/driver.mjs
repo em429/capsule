@@ -216,16 +216,9 @@ async function smoke() {
     await browser.close();
   }
 
-  // Known, unfixed: script.js reads #filter-menu-button without a null check,
-  // and base.html omits that button on /books, /focused and /favorites.
-  const known = (p) => p.includes("reading 'addEventListener'");
-  const unknown = problems.filter((p) => !known(p));
-  const knownCount = problems.length - unknown.length;
-  if (knownCount) {
-    console.log(`warn - ${knownCount} known page error(s), not fixed: Cannot read properties of null (reading 'addEventListener') in script.js`);
-  }
-  if (unknown.length) {
-    throw new Error(`browser saw new problems:\n  ${unknown.join('\n  ')}`);
+  // Any browser error (page exception or console error) fails the run.
+  if (problems.length) {
+    throw new Error(`browser saw problems:\n  ${problems.join('\n  ')}`);
   }
   console.log(`smoke: all checks passed. screenshots in ${paths.shots}`);
 }

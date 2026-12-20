@@ -26,7 +26,7 @@ AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db pyt
 python3 -m unittest discover -s tests
 
 # Deploy (Fly.io app `capsul`): snapshots metadata.db to the volume, then fly deploy
-./deploy.sh
+CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ```
 
 ## Layout
@@ -36,12 +36,11 @@ python3 -m unittest discover -s tests
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
 - `app/models.py`: every SQL query and the annotation dict shape. Filtering rule is `_matches_filters`.
-- `app/utils.py`: state-file helpers (favorite / last-read), Calibre URL builder, `to_datetime` and `chapter_array_to_str` helpers.
+- `app/utils.py`: state-file helpers (favorite / last-read; writes go through `update_state`, which locks and renames atomically), Calibre URL builder, `to_datetime` and `chapter_array_to_str` helpers.
 - `app/templates/`: Jinja templates. `base.html` holds nav, the filter dropdown, and the highlight-nav buttons. `macros.html` holds the highlight card and its buttons. `components/filter_dropdown.html` is the filter menu. `focused_empty.html` is the empty state for focused view.
 - `app/static/js/script.js`: all client JS (favorite and last-read fetches, filter menu, up/down highlight navigation). Plain vanilla JS, no bundler.
 - `app/static/css/input.css` → `output.css` via Tailwind. Tailwind scans `app/templates/**/*.html` and `app/static/**/*.js`, so class names used in JS are picked up.
 - `tests/test_app.py`: unittest suite. It generates a Calibre-shaped SQLite fixture and a temp state file in `setUpClass`.
-- `convert.py`: one-off migration script for the old state format. Not part of the app.
 
 ## Architecture rules
 
@@ -69,5 +68,5 @@ python3 -m unittest discover -s tests
 
 - Known problems are in `ISSUES.md`. Check it before picking up work, and remove an item when you fix it.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
-- When you add a per-annotation lookup, watch the file-read cost. `load_state()` runs per call (see `ISSUES.md`).
+- Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
 - Keep changes focused. Don't refactor unrelated templates or CSS while fixing one thing.

@@ -1,6 +1,14 @@
-fly.toml
+# Keep the build context small. The image gets its CSS from the css build stage.
 .git/
-__pycache__/
-.envrc
+.claude/
+.vscode/
+.ruff_cache/
+**/.DS_Store
+**/*.BAK
+**/__pycache__/
 .venv/
+venv/
+node_modules/
 data/
+app/static/css/output.css
+fly.toml

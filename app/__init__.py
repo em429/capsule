@@ -53,8 +53,9 @@ def require_login():
 def check_csrf_token():
     if request.method != "POST":
         return
-    sent = request.headers.get("X-CSRFToken", "")
-    expected = session.get("csrf_token", "")
+    # Compare bytes: compare_digest raises TypeError on non-ASCII str, which would be a 500.
+    sent = request.headers.get("X-CSRFToken", "").encode()
+    expected = session.get("csrf_token", "").encode()
     if not expected or not hmac.compare_digest(sent, expected):
         abort(403)
 
@@ -98,14 +99,20 @@ def book_annotations(book_id):
 
 @app.route("/toggle_favorite/<int:annotation_id>", methods=["POST"])
 def toggle_favorite_route(annotation_id):
-    success = toggle_favorite(annotation_id)
-    return jsonify({"success": success})
+    # Return the state the server actually stored, so a page open in two tabs
+    # doesn't flip its button to the wrong value.
+    return jsonify({"success": True, "is_favorite": toggle_favorite(annotation_id)})
 
 
 @app.route("/update_last_read/<int:annotation_id>", methods=["POST"])
 def update_last_read_route(annotation_id):
     new_timestamp = update_last_read(annotation_id)
-    return jsonify({"success": True, "new_timestamp": new_timestamp})
+    # Format on the server so the displayed time matches the one rendered into the page.
+    return jsonify({
+        "success": True,
+        "new_timestamp": new_timestamp,
+        "display": to_datetime(new_timestamp),
+    })
 
 
 @app.route("/favorites", methods=["GET"])

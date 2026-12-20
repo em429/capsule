@@ -1,5 +1,8 @@
+import contextlib
+import fcntl
 import json
 import os
+import tempfile
 from datetime import datetime
 
 from flask import current_app
@@ -10,60 +13,83 @@ def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
 
 
 def load_state():
-    state_file = current_app.config["STATE_FILE"]
-    if os.path.exists(state_file):
-        with open(state_file, "r") as f:
+    """Read the whole state file. Callers that need many entries should call this once."""
+    try:
+        with open(current_app.config["STATE_FILE"]) as f:
             return json.load(f)
-    return {}
+    except FileNotFoundError:
+        return {}
 
 
-def save_state(state):
-    state_file = current_app.config["STATE_FILE"]
-    with open(state_file, "w") as f:
-        json.dump(state, f)
+def read_flags(state, annotation_id):
+    """(is_favorite, last_read) for one annotation, from a state dict already loaded."""
+    entry = state.get(str(annotation_id), {})
+    last_read = entry.get("last_read")
+    return bool(entry.get("favorite", False)), (float(last_read) if last_read else None)
+
+
+def _write_state(path, state):
+    # Write a temp file next to the target and rename it over the old file. A rename
+    # is atomic, so a reader sees either the old file or the new one, never a mix.
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".state-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(state, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp_path)
+        raise
+
+
+def update_state(change):
+    """Read, change and rewrite the state file while holding an exclusive lock.
+
+    `change(state)` edits the dict in place and returns a value, which is returned
+    here. Without the lock, two overlapping requests can each load the old file and
+    the second write silently drops the first change.
+    """
+    path = current_app.config["STATE_FILE"]
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = load_state()
+        result = change(state)
+        _write_state(path, state)
+    return result
 
 
 def is_favorite(annotation_id):
-    state = load_state()
-    return state.get(str(annotation_id), {}).get("favorite", False)
-
-
-def toggle_favorite(annotation_id):
-    state = load_state()
-    annotation_id_str = str(annotation_id)
-
-    if annotation_id_str not in state:
-        state[annotation_id_str] = {"favorite": False, "last_read": None}
-
-    state[annotation_id_str]["favorite"] = not state[annotation_id_str]["favorite"]
-
-    save_state(state)
-    return True
-
-
-def update_last_read(annotation_id):
-    state = load_state()
-    annotation_id_str = str(annotation_id)
-
-    if annotation_id_str not in state:
-        state[annotation_id_str] = {"favorite": False, "last_read": None}
-
-    state[annotation_id_str]["last_read"] = datetime.now().timestamp()
-
-    save_state(state)
-    return state[annotation_id_str]["last_read"]
+    return read_flags(load_state(), annotation_id)[0]
 
 
 def get_last_read(annotation_id):
-    state = load_state()
-    last_read = state.get(str(annotation_id), {}).get("last_read", None)
-    if last_read:
-        return float(last_read)
-    return None
+    return read_flags(load_state(), annotation_id)[1]
 
 
-def is_read(annotation_id):
-    return bool(get_last_read(annotation_id))
+def toggle_favorite(annotation_id):
+    """Flip the favorite flag and return the new value."""
+
+    def change(state):
+        entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        entry["favorite"] = not entry.get("favorite", False)
+        return entry["favorite"]
+
+    return update_state(change)
+
+
+def update_last_read(annotation_id):
+    """Mark the annotation as read now and return the epoch timestamp."""
+
+    def change(state):
+        entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        entry["last_read"] = datetime.now().timestamp()
+        return entry["last_read"]
+
+    return update_state(change)
 
 
 def generate_calibre_url(book_id, spine_index, start_cfi):

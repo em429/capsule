@@ -50,7 +50,7 @@ One command runs everything, then stops the server:
 node .claude/skills/run-capsule/driver.mjs run
 ```
 
-Expected output ends with `smoke: all checks passed` and a `warn` line about a known page error (see Gotchas). Exit code is 0 on pass, 1 on failure.
+Expected output ends with `smoke: all checks passed`. Exit code is 0 on pass, 1 on failure. Any browser error (page exception or console error) fails the run.
 
 To keep the server up while you poke at it:
 
@@ -101,12 +101,11 @@ Open http://localhost:5000. Stop with Ctrl-C. Without `BOOKS_DB_PATH`, it reads 
 venv/bin/python -m unittest discover -s tests
 ```
 
-Expected: `Ran 36 tests` and `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
+Expected: `Ran 43 tests` and `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
 
 ## Gotchas
 
 - **Port 5055, not 5000.** The driver uses 5055 so it can run next to a dev server on 5000. `run.py` defaults to 5000.
-- **Known page error, tracked in `ISSUES.md`.** `script.js` throws `Cannot read properties of null (reading 'addEventListener')` once on `/books`, `/focused` and `/favorites`. The app still works. The driver reports this exact message as a `warn` and fails on any other browser error.
 - **Filter changes reload the page** after a `fetch`. Wait for the expected DOM state (the driver uses `waitForFunction`), don't assert right after the click.
 - **Front page is random.** The driver checks with filters that have exactly one match, so it is deterministic.
 - **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.
@@ -117,5 +116,4 @@ Expected: `Ran 36 tests` and `OK`. The suite builds its own fixture database and
 
 ## Troubleshooting
 
-- **`Cannot read properties of null (reading 'addEventListener')` in the output**: the known page error above. It's reported as a `warn` and is not a failure.
 - **`server is not running; run "up" first`**: `smoke` needs a running server. Run `up` first, or use `run`.

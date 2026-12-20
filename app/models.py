@@ -1,19 +1,35 @@
 import calendar
-import sqlite3
-from flask import current_app
-from datetime import datetime, timedelta
+import os
 import random
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
 
-from app.utils import is_favorite, load_state, get_last_read, chapter_array_to_str
+from flask import current_app
+
+from app.utils import chapter_array_to_str, load_state, read_flags
 
 
 RANDOM_PICK_COUNT = 3
 
 
 def get_db_connection():
-    conn = sqlite3.connect(f'file:{current_app.config["DB_PATH"]}?mode=ro', uri=True)
+    # Read-only. as_uri() escapes characters such as '?' and '#' in the path,
+    # which a plain f-string would let break the URI.
+    path = Path(os.path.abspath(current_app.config["DB_PATH"])).as_uri()
+    conn = sqlite3.connect(f"{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _fetch(query, params=()):
+    """Run a query and return every row. Closes the connection when done.
+
+    `with conn:` on a sqlite3 connection only commits; it does not close it.
+    """
+    with closing(get_db_connection()) as conn:
+        return conn.execute(query, params).fetchall()
 
 
 def years_before(moment, years):
@@ -56,18 +72,13 @@ def get_books_with_annotations():
     ORDER BY b.title;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query)
-        rows = cur.fetchall()
-
     return [
         {
             "book_id": row["id"],
             "book_title": row["title"],
             "annotation_count": row["annotation_count"],
         }
-        for row in rows
+        for row in _fetch(query)
     ]
 
 
@@ -85,30 +96,29 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
     ORDER BY a.timestamp;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query, (book_id,))
-        rows = cur.fetchall()
-
+    rows = _fetch(query, (book_id,))
     if not rows:
         return None
 
-    annotations = [
-        {
-            "book_title": rows[0]["title"],
-            "book_id": rows[0]["book_id"],
-            "id": row["id"],
-            "text": row["highlighted_text"],
-            "notes": row["notes"],
-            "spine_index": row["spine_index"],
-            "start_cfi": row["start_cfi"],
-            "timestamp": row["timestamp"],
-            "chapter_name": chapter_array_to_str(row["chapter_array"]),
-            "is_favorite": is_favorite(row["id"]),
-            "last_read": get_last_read(row["id"]),
-        }
-        for row in rows
-    ]
+    state = load_state()
+    annotations = []
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        annotations.append(
+            {
+                "book_title": rows[0]["title"],
+                "book_id": rows[0]["book_id"],
+                "id": row["id"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": row["spine_index"],
+                "start_cfi": row["start_cfi"],
+                "timestamp": row["timestamp"],
+                "chapter_name": chapter_array_to_str(row["chapter_array"]),
+                "is_favorite": is_fav,
+                "last_read": last_read,
+            }
+        )
 
     filtered_annotations = filter_annotations(annotations, favorite_filter, read_filter)
 
@@ -133,35 +143,35 @@ def get_favorited_annotations():
     ORDER BY b.title, a.timestamp;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query)
-        rows = cur.fetchall()
+    rows = _fetch(query)
+    state = load_state()
 
     favorited_annotations = {}
 
     for row in rows:
-        if is_favorite(row["id"]):
-            book_id = row["book_id"]
-            if book_id not in favorited_annotations:
-                favorited_annotations[book_id] = {
-                    "book_title": row["book_title"],
-                    "annotations": [],
-                }
-            favorited_annotations[book_id]["annotations"].append(
-                {
-                    "id": row["id"],
-                    "book_id": row["book_id"],
-                    "text": row["highlighted_text"],
-                    "notes": row["notes"],
-                    "spine_index": row["spine_index"],
-                    "start_cfi": row["start_cfi"],
-                    "timestamp": row["timestamp"],
-                    "is_favorite": True,
-                    "last_read": get_last_read(row["id"]),
-                    "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                }
-            )
+        is_fav, last_read = read_flags(state, row["id"])
+        if not is_fav:
+            continue
+        book_id = row["book_id"]
+        if book_id not in favorited_annotations:
+            favorited_annotations[book_id] = {
+                "book_title": row["book_title"],
+                "annotations": [],
+            }
+        favorited_annotations[book_id]["annotations"].append(
+            {
+                "id": row["id"],
+                "book_id": row["book_id"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": row["spine_index"],
+                "start_cfi": row["start_cfi"],
+                "timestamp": row["timestamp"],
+                "is_favorite": True,
+                "last_read": last_read,
+                "chapter_name": chapter_array_to_str(row["chapter_array"]),
+            }
+        )
 
     return favorited_annotations
 
@@ -180,27 +190,27 @@ def get_all_annotations(favorite_filter=None, read_filter=None):
     ORDER BY a.timestamp DESC, b.title;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query)
-        rows = cur.fetchall()
+    rows = _fetch(query)
+    state = load_state()
 
-    annotations = [
-        {
-            "id": row["id"],
-            "text": row["highlighted_text"],
-            "notes": row["notes"],
-            "spine_index": row["spine_index"],
-            "start_cfi": row["start_cfi"],
-            "timestamp": row["timestamp"],
-            "book_id": row["book_id"],
-            "book_title": row["book_title"],
-            "chapter_name": chapter_array_to_str(row["chapter_array"]),
-            "is_favorite": is_favorite(row["id"]),
-            "last_read": get_last_read(row["id"]),
-        }
-        for row in rows
-    ]
+    annotations = []
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        annotations.append(
+            {
+                "id": row["id"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": row["spine_index"],
+                "start_cfi": row["start_cfi"],
+                "timestamp": row["timestamp"],
+                "book_id": row["book_id"],
+                "book_title": row["book_title"],
+                "chapter_name": chapter_array_to_str(row["chapter_array"]),
+                "is_favorite": is_fav,
+                "last_read": last_read,
+            }
+        )
 
     return filter_annotations(annotations, favorite_filter, read_filter)
 
@@ -227,18 +237,13 @@ def get_recent_books():
     ORDER BY latest_annotation DESC;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query)
-        rows = cur.fetchall()
-
     return [
         {
             "book_id": row["book_id"],
             "book_title": row["book_title"],
             "latest_annotation": row["latest_annotation"],
         }
-        for row in rows
+        for row in _fetch(query)
     ]
 
 
@@ -289,14 +294,13 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     ORDER BY b.title, a.timestamp;
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query)
-        rows = cur.fetchall()
+    rows = _fetch(query)
+    state = load_state()
 
     highlights_with_notes = {}
 
     for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
         annotation = {
             "id": row["id"],
             "book_id": row["book_id"],
@@ -305,8 +309,8 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
             "spine_index": row["spine_index"],
             "start_cfi": row["start_cfi"],
             "timestamp": row["timestamp"],
-            "is_favorite": is_favorite(row["id"]),
-            "last_read": get_last_read(row["id"]),
+            "is_favorite": is_fav,
+            "last_read": last_read,
             "chapter_name": chapter_array_to_str(row["chapter_array"]),
         }
 
@@ -346,23 +350,18 @@ def _matches_filters(is_favorite_value, last_read, favorite_filter, read_filter)
 
 def _pick_matching_ids(query, params, favorite_filter, read_filter, count):
     """Run a query that returns annotation ids in the order wanted, and keep the
-    first `count` ids that pass the filters. Loads the state file once."""
+    first `count` ids that pass the filters. Loads the state file once, and stops
+    reading candidate rows as soon as enough have matched."""
     state = load_state()
-
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query, params)
-        candidate_ids = [row["id"] for row in cur.fetchall()]
-
     picked_ids = []
-    for annotation_id in candidate_ids:
-        entry = state.get(str(annotation_id), {})
-        if _matches_filters(
-            entry.get("favorite", False), entry.get("last_read"), favorite_filter, read_filter
-        ):
-            picked_ids.append(annotation_id)
-            if len(picked_ids) == count:
-                break
+
+    with closing(get_db_connection()) as conn:
+        for row in conn.execute(query, params):
+            is_fav, last_read = read_flags(state, row["id"])
+            if _matches_filters(is_fav, last_read, favorite_filter, read_filter):
+                picked_ids.append(row["id"])
+                if len(picked_ids) == count:
+                    break
     return picked_ids
 
 
@@ -384,14 +383,15 @@ def _get_annotations_by_ids(annotation_ids):
     WHERE a.id IN ({placeholders});
     """
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(query, annotation_ids)
-        rows = {row["id"]: row for row in cur.fetchall()}
+    rows = {row["id"]: row for row in _fetch(query, annotation_ids)}
+    state = load_state()
 
     annotations = []
     for annotation_id in annotation_ids:
-        row = rows[annotation_id]
+        row = rows.get(annotation_id)
+        if row is None:  # deleted between the id query and this one
+            continue
+        is_fav, last_read = read_flags(state, row["id"])
         annotations.append(
             {
                 "id": row["id"],
@@ -403,8 +403,8 @@ def _get_annotations_by_ids(annotation_ids):
                 "book_id": row["book_id"],
                 "timestamp": row["timestamp"],
                 "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_favorite(row["id"]),
-                "last_read": get_last_read(row["id"]),
+                "is_favorite": is_fav,
+                "last_read": last_read,
             }
         )
     return annotations

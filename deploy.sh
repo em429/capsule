@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SRC="$HOME/d/books/metadata.db"
+# Path to your Calibre library's metadata.db. Required, e.g.:
+#   CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh
+SRC="${CALIBRE_DB:?Set CALIBRE_DB to the path of your Calibre metadata.db}"
+[[ -f "$SRC" ]] || { echo "CALIBRE_DB is not a file: $SRC" >&2; exit 1; }
 
 # Creates an empty file with a unique random name (something like /tmp/tmp.aB3xY9)
 TMP="$(mktemp)"
