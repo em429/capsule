@@ -3,9 +3,8 @@ import sqlite3
 from flask import current_app
 from datetime import datetime, timedelta
 import random
-import json
 
-from app.utils import is_favorite, toggle_favorite, load_state, get_last_read, chapter_array_to_str
+from app.utils import is_favorite, load_state, get_last_read, chapter_array_to_str
 
 
 RANDOM_PICK_COUNT = 3

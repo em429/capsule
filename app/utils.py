@@ -2,7 +2,7 @@ import json
 import os
 from datetime import datetime
 
-from flask import current_app, url_for
+from flask import current_app
 
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):

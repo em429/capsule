@@ -10,7 +10,7 @@ from app.models import (
     get_flashback_annotations,
     get_highlights_with_notes,
 )
-from app.utils import is_favorite, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
 app = Flask(__name__)
 app.config.from_object(Config)
