@@ -109,6 +109,19 @@ class CapsuleTestCase(unittest.TestCase):
             os.remove(self.state_path)
         self.client = app.test_client()
 
+    def csrf_headers(self):
+        # Puts a known token in the test client's session and returns the header that sends it.
+        with self.client.session_transaction() as sess:
+            sess["csrf_token"] = "test-csrf-token"
+        return {"X-CSRFToken": "test-csrf-token"}
+
+    def apply_filters(self, favorite_filter, read_filter):
+        return self.client.post(
+            "/apply_filters",
+            data={"favorite_filter": favorite_filter, "read_filter": read_filter},
+            headers=self.csrf_headers(),
+        )
+
 
 class TestRoutes(CapsuleTestCase):
     def test_index_route(self):
@@ -134,11 +147,34 @@ class TestRoutes(CapsuleTestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_toggle_favorite_route(self):
-        response = self.client.post(f"/toggle_favorite/{NOTE_ID}")
+        response = self.client.post(f"/toggle_favorite/{NOTE_ID}", headers=self.csrf_headers())
         self.assertEqual(response.status_code, 200)
         self.assertTrue(json.loads(response.data)["success"])
         with app.app_context():
             self.assertTrue(is_favorite(NOTE_ID))
+
+    def test_toggle_favorite_without_csrf_token_is_forbidden(self):
+        response = self.client.post(f"/toggle_favorite/{NOTE_ID}")
+        self.assertEqual(response.status_code, 403)
+        with app.app_context():
+            self.assertFalse(is_favorite(NOTE_ID))
+
+    def test_toggle_favorite_with_wrong_csrf_token_is_forbidden(self):
+        self.csrf_headers()
+        response = self.client.post(
+            f"/toggle_favorite/{NOTE_ID}", headers={"X-CSRFToken": "wrong"}
+        )
+        self.assertEqual(response.status_code, 403)
+        with app.app_context():
+            self.assertFalse(is_favorite(NOTE_ID))
+
+    def test_pages_embed_csrf_token(self):
+        response = self.client.get("/")
+        self.assertIn(b'name="csrf-token"', response.data)
+
+    def test_apply_filters_rejects_get(self):
+        response = self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+        self.assertEqual(response.status_code, 405)
 
     def test_favorites_route(self):
         with app.app_context():
@@ -165,7 +201,7 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b"No highlights to show", response.data)
 
     def test_focused_view_with_filter_matching_nothing_shows_message(self):
-        self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+        self.apply_filters("favorites", "off")
         response = self.client.get(f"/focused?book_id={BOOK_ONE}")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No highlights to show", response.data)
@@ -173,7 +209,7 @@ class TestRoutes(CapsuleTestCase):
     def test_filters_apply_to_focused_view(self):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
-        self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+        self.apply_filters("favorites", "off")
         response = self.client.get(f"/focused?book_id={BOOK_TWO}")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"1 / 1", response.data)

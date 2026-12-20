@@ -192,7 +192,12 @@ async function smoke() {
     await shot('06-focused-empty.png');
 
     // 8. Reset filters and check the book shows everything again.
-    await context.request.get(base + '/apply_filters?read_filter=off&favorite_filter=off');
+    // POST with the CSRF token the page embeds in its <meta> tag.
+    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+    await context.request.post(base + '/apply_filters', {
+      form: { read_filter: 'off', favorite_filter: 'off' },
+      headers: { 'X-CSRFToken': csrf },
+    });
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
   } finally {

@@ -1,3 +1,6 @@
+import hmac
+import secrets
+
 from flask import Flask, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
 from app.models import (
@@ -16,6 +19,26 @@ app = Flask(__name__)
 app.config.from_object(Config)
 app.jinja_env.filters["to_datetime"] = to_datetime
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
+
+
+def csrf_token():
+    """Per-session token. Pages embed it in a meta tag; POST requests must send it back."""
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return session["csrf_token"]
+
+
+app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+@app.before_request
+def check_csrf_token():
+    if request.method != "POST":
+        return
+    sent = request.headers.get("X-CSRFToken", "")
+    expected = session.get("csrf_token", "")
+    if not expected or not hmac.compare_digest(sent, expected):
+        abort(403)
 
 
 def get_filter_params():
@@ -133,10 +156,10 @@ def highlights_with_notes():
     return render_template("highlights_with_notes.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
 
 
-@app.route('/apply_filters')
+@app.route('/apply_filters', methods=['POST'])
 def apply_filters():
-    read_filter = request.args.get('read_filter')
-    favorite_filter = request.args.get('favorite_filter')
+    read_filter = request.form.get('read_filter')
+    favorite_filter = request.form.get('favorite_filter')
     
     if read_filter == 'off':
         session.pop('read_filter', None)

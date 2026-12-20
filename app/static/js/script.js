@@ -1,3 +1,8 @@
+// Every POST must send the per-session CSRF token from the <meta> tag in base.html.
+function postHeaders() {
+    return { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content };
+}
+
 // Favorite and  last read toggle event listeners
 document.addEventListener('click', function(e) {
     if (e.target.closest('.favorite-btn')) {
@@ -6,7 +11,7 @@ document.addEventListener('click', function(e) {
         const isFavorite = btn.dataset.isFavorite === 'true';
 
         if (confirm("Are you sure you want to " + (isFavorite ? "unfavorite" : "favorite") + " this annotation?")) {
-            fetch(`/toggle_favorite/${annotationId}`, { method: 'POST' })
+            fetch(`/toggle_favorite/${annotationId}`, { method: 'POST', headers: postHeaders() })
                 .then(response => response.json())
                 .then(data => {
                     if (data.success) {
@@ -21,7 +26,7 @@ document.addEventListener('click', function(e) {
         const btn = e.target.closest('.last-read-btn');
         const annotationId = btn.dataset.annotationId;
 
-        fetch(`/update_last_read/${annotationId}`, { method: 'POST' })
+        fetch(`/update_last_read/${annotationId}`, { method: 'POST', headers: postHeaders() })
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
@@ -69,7 +74,7 @@ document.addEventListener('DOMContentLoaded', function() {
     params.append('read_filter', readFilter);
     params.append('favorite_filter', favoriteFilter);
   
-    fetch('/apply_filters?' + params.toString(), { method: 'GET' })
+    fetch('/apply_filters', { method: 'POST', headers: postHeaders(), body: params })
       .then(response => {
         if (response.ok) { 
           location.reload();
