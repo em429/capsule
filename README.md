@@ -27,7 +27,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip3 install -r requirements.txt
 
-BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 app.py
+BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 ```
 
 ### Feature Roadmap
@@ -44,4 +44,4 @@ BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 app.py
 - [x] page showing all highlights that have notes, grouped by book
 - [x] jump to highlight location when opening with epub-viewer
 - [ ] use ajax in focused view to avoid full-page refresh
-- [ ] keyboard nav in focused view
+- [ ] fix keyboard nav in focused view
