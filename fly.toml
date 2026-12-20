@@ -1,0 +1,28 @@
+# fly.toml app configuration file generated for capsul on 2026-12-20T18:56:41+01:00
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'capsul'
+primary_region = 'fra'
+
+[build]
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '1gb'
+  cpus = 1
+
+[mounts]
+ source = "capsul_data"
+ destination = "/data"
+
+[env]
+  BOOKS_DB_PATH = "/data/metadata.db"
+  STATE_FILE = "/data/state.json"
