@@ -31,7 +31,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 ## Layout
 
-- `ISSUES.md`: the one tracker for open problems, bugs, and the roadmap. Delete an item when you fix it.
+- `ISSUES.md`: the one tracker for open problems, bugs, and the roadmap. Delete a bug or open problem when you fix it; check off features in the roadmap instead (see "Working in this repo").
 - `run.py`: dev entrypoint. Debugger is off and host is `127.0.0.1` unless `FLASK_DEBUG=1` / `HOST` are set.
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
@@ -68,7 +68,8 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 ## Working in this repo
 
-- Known problems are in `ISSUES.md`. Check it before picking up work, and remove an item when you fix it.
+- Known problems are in `ISSUES.md`. Check it before picking up work, and remove a bug or open problem when you fix it.
+- **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
 - Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
 - Keep changes focused. Don't refactor unrelated templates or CSS while fixing one thing.
