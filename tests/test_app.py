@@ -266,6 +266,14 @@ class TestRoutes(CapsuleTestCase):
         response = self.client.get("/focused?index=0")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'id="next-link"', response.data)
+        # The up/down HUD buttons would cover the bottom link bar, so they are not rendered here.
+        self.assertNotIn(b'id="prevHighlight"', response.data)
+        self.assertNotIn(b'id="nextHighlight"', response.data)
+
+    def test_focused_link_is_not_in_menu(self):
+        response = self.client.get("/books")
+        self.assertNotIn(b'href="/focused"', response.data)
+        self.assertIn(b'id="nextHighlight"', response.data)
 
     def test_focused_view_with_no_highlights_shows_message(self):
         empty_path = os.path.join(self.__class__._tmpdir.name, "empty.db")

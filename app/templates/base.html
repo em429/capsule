@@ -17,7 +17,6 @@
                 <a href="{{ url_for('books_list') }}" class="hover:underline">books</a>
                 <a href="{{ url_for('favorites') }}" class="hover:underline">favorites</a>
                 <a href="{{ url_for('highlights_with_notes') }}" class="hover:underline">notes</a>
-                <a href="{{ url_for('focused_view') }}" class="hover:underline">focused</a>
             </div>
 
             
@@ -45,8 +44,11 @@
                 {% if request.path not in [url_for('focused_view'), url_for('books_list'), url_for('favorites')] %}
                     {% include "components/filter_dropdown.html" %}
                 {% endif %}
-                <button id="prevHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↑</button>
-                <button id="nextHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↓</button>
+                {% if request.endpoint != 'focused_view' %}
+                    {# Focused view has its own bottom bar of links, so these would only cover them. #}
+                    <button id="prevHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↑</button>
+                    <button id="nextHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↓</button>
+                {% endif %}
             </div>
         </div>
         

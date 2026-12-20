@@ -109,9 +109,24 @@ function applyFilters(readFilter, favoriteFilter) {
 const highlights = document.querySelectorAll('.highlight');
 let currentHighlightIndex = -1;
 
-// Add event listeners to buttons
-document.getElementById('prevHighlight').addEventListener('click', () => navigateHighlights('prev'));
-document.getElementById('nextHighlight').addEventListener('click', () => navigateHighlights('next'));
+// Focused view has no up/down buttons (see base.html) and shows one highlight per page, so it skips this section.
+const prevHighlightBtn = document.getElementById('prevHighlight');
+const nextHighlightBtn = document.getElementById('nextHighlight');
+if (prevHighlightBtn && nextHighlightBtn) {
+  prevHighlightBtn.addEventListener('click', () => navigateHighlights('prev'));
+  nextHighlightBtn.addEventListener('click', () => navigateHighlights('next'));
+
+  // Optional: Keyboard navigation
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      navigateHighlights('prev');
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      navigateHighlights('next');
+    }
+  });
+}
 
 function navigateHighlights(direction) {
   if (highlights.length === 0) return;
@@ -141,17 +156,6 @@ function navigateHighlights(direction) {
     behavior: 'smooth'
   });
 }
-
-// Optional: Keyboard navigation
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    navigateHighlights('prev');
-  } else if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    navigateHighlights('next');
-  }
-});
 
 // Add CSS for highlight outline animation
 const style = document.createElement('style');
