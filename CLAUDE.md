@@ -20,7 +20,7 @@ npm run build-css            # watch mode; keep running while editing templates
 # Run locally (http://localhost:5000)
 BOOKS_DB_PATH=/path/to/calibre/metadata.db python3 run.py
 
-# Tests: currently broken, see "Known problems" below
+# Tests: builds its own fixture database and temp state file; no real library needed
 python3 -m unittest discover -s tests
 
 # Deploy (Fly.io app `capsul`): snapshots metadata.db to the volume, then fly deploy
@@ -34,12 +34,12 @@ Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `
 - `run.py`: dev entrypoint (`debug=True`, `host="0.0.0.0"`).
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
-- `app/models.py`: every SQL query and the annotation dict shape. Filtering happens here (`filter_annotations` / `filter_annotation`).
+- `app/models.py`: every SQL query and the annotation dict shape. Filtering rule is `_matches_filters`.
 - `app/utils.py`: state-file helpers (favorite / last-read), Calibre URL builder, `to_datetime` and `chapter_array_to_str` helpers.
-- `app/templates/`: Jinja templates. `base.html` holds nav, the filter dropdown, and the highlight-nav buttons. `macros.html` holds the highlight card and its buttons. `components/filter_dropdown.html` is the filter menu.
+- `app/templates/`: Jinja templates. `base.html` holds nav, the filter dropdown, and the highlight-nav buttons. `macros.html` holds the highlight card and its buttons. `components/filter_dropdown.html` is the filter menu. `focused_empty.html` is the empty state for focused view.
 - `app/static/js/script.js`: all client JS (favorite and last-read fetches, filter menu, up/down highlight navigation). Plain vanilla JS, no bundler.
 - `app/static/css/input.css` → `output.css` via Tailwind. Tailwind scans `app/templates/**/*.html` and `app/static/**/*.js`, so class names used in JS are picked up.
-- `tests/test_app.py`: unittest suite (see Known problems).
+- `tests/test_app.py`: unittest suite. It generates a Calibre-shaped SQLite fixture and a temp state file in `setUpClass`.
 - `convert.py`: one-off migration script for the old state format. Not part of the app.
 
 ## Architecture rules
@@ -47,6 +47,8 @@ Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `
 - **The Calibre DB is read-only.** `get_db_connection()` opens it with `mode=ro`. Never write to it.
 - **User state lives outside the DB**, in a JSON file keyed by annotation id as a string: `{"<id>": {"favorite": bool, "last_read": float|null}}`. Path comes from `HIGHLIGHTS_STATE_FILE`.
 - **Filter state lives in the Flask session**: `favorite_filter` and `read_filter` are `True`, `False`, or absent (off). Set only via `GET /apply_filters`.
+- **One filter rule.** `models._matches_filters` decides whether an annotation passes. Queries that sample (random picks, flashback) pick ids in SQL order, filter them with the state file loaded once, and only then fetch full rows. Don't filter after a `LIMIT`.
+- **Which views filter:** front page, book pages, notes, focused view, and flashback filter. The books index (book list and counts) and the favorites page are intentionally unfiltered.
 - **Annotation dicts are built by hand in `models.py`** with the same keys across queries. If you add a field, update every query and the templates that read it.
 - **Calibre fields come from `JSON_EXTRACT(annot_data, '$...')`**. `toc_family_titles` is a JSON array; use `chapter_array_to_str` to join it.
 - **Timestamps** are epoch seconds (float). Display them through the `to_datetime` Jinja filter.
@@ -54,20 +56,14 @@ Pushing to `main` also triggers `.github/workflows/fly-deploy.yml`, which runs `
 
 ## Conventions
 
-- Commit messages use conventional prefixes seen in history: `feat:`, `fix:`, `refactor:`, `style:`, `chore:`.
+- Commit messages use conventional prefixes seen in history: `feat:`, `fix:`, `refactor:`, `style:`, `chore:`, `test:`, `docs:`.
 - Styling is Tailwind utility classes with `dark:` variants. Keep light and dark modes both working.
 - Reuse macros in `macros.html` rather than duplicating highlight markup.
 - Prefer `url_for` for new links. `macros.html` still hardcodes `/book/...`; don't copy that pattern.
 
 ## Known problems (verified)
 
-- **Favorites and read-state will not persist on Fly.** `fly.toml` sets `STATE_FILE=/data/state.json`, but `config.py` only reads `HIGHLIGHTS_STATE_FILE`. The app falls back to `data/state.json` relative to `/app`. `data/` is in `.dockerignore`, so that directory doesn't exist in the image. Fix by reading `STATE_FILE` in `config.py` or renaming the key in `fly.toml`. Verify on the machine before changing it.
-- **Tests don't import.** `tests/test_app.py` imports `load_favorites` from `app/utils.py`, which doesn't exist. The suite also needs a real `data/metadata.db` (absent from this checkout) and hardcoded IDs (`55`, `12`, `1`). The toggle-route test writes to the real state file, so back up `data/state.json` before running it.
-- **`/focused` returns 500 when "All Books" has no highlights.** It indexes `annotations[0]` on an empty list.
-- **Flashback breaks on Feb 29.** `get_flashback_annotations` uses `current_date.replace(year=...)`, which raises `ValueError` when the target year isn't a leap year.
-- **Filters are applied after sampling.** `get_random_annotations` takes `ORDER BY RANDOM() LIMIT 1000`, then filters in Python, so a narrow filter can return fewer than 3 results even when matches exist. Focused view, books, and flashback ignore filters entirely.
-- **`toggleFilter()` in `script.js` is dead code.** It calls `/toggle_filter/`, which doesn't exist.
-- **`load_state()` runs per annotation.** `is_favorite` and `get_last_read` each re-read and parse `state.json`, so a page costs about two file reads per row. Load once per request if you touch this area.
+- **`load_state()` runs per annotation.** `is_favorite` and `get_last_read` each re-read and parse `state.json`, so listing functions cost about two file reads per row. Load once per request if you touch this area.
 - **Security defaults are unsafe for a public deploy.** `SECRET_KEY` falls back to `"secret"` and `fly.toml` doesn't set it. Nothing requires login, and the Fly service is public HTTPS.
 - **`run.py` exposes the Werkzeug debugger** on all interfaces (`debug=True`, `host="0.0.0.0"`). Only run it on a trusted network.
 - **Compiled CSS isn't in git.** `app/static/css/output.css` is gitignored, and neither the Dockerfile nor the GitHub Action runs a Tailwind build. A clean CI deploy ships without styles.
