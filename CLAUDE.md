@@ -69,6 +69,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ## Working in this repo
 
 - Known problems are in `ISSUES.md`. Check it before picking up work, and remove a bug or open problem when you fix it.
+- **Git flow: no pushes, no PRs.** Commit on a branch (or a worktree branch), then merge it into local `main`. Don't push to a remote and don't open pull requests. Merge directly, without asking first.
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
 - Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
