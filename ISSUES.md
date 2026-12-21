@@ -30,6 +30,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] after the above is done, change the books page to include physical books in the books section, and add the 'other items' section. not under it, but books should become a button (text is good, but fade out the inactive one) and have the 'other items' show up right next to it. when each is clicked it changes the view to only show those. other items should just show the categories, with the number of highlights and the 'focus' link, just as with books.
 - [x] display books in context when run on fly.io too, not just locally when calibre is installed: tapping a highlight shows it in the surrounding text of the book, on any device. `tools/extract_context.py` extracts the text of highlighted books (`deploy.sh` runs it and uploads it)
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
+- [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 
 
 ## Feature ideas

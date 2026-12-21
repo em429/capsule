@@ -160,6 +160,22 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
+#### Deploy on push
+
+With the `pre-push` hook on, `git push origin main` deploys. Turn it on once, in the main checkout, after `./dev.sh` has created the venv and npm packages:
+
+```bash
+git config core.hooksPath hooks
+git config capsule.calibredb "$HOME/Calibre Library/metadata.db"
+```
+
+Before the commits are sent, the hook builds the CSS, runs the tests and runs `deploy.sh`. If any step fails, the push is cancelled. Merging deploys nothing, so you can merge several branches and release them with one push.
+
+- It only acts on pushes to `main`. It cancels the push if there are uncommitted or untracked files (outside `.claude/`), if `main` isn't checked out, or if you push from a worktree, because `deploy.sh` ships the files in the folder.
+- A long deploy can outlast the connection to GitHub, so the push fails although the deploy worked. Push again: the hook remembers the deployed commit and doesn't deploy it twice.
+- A push with no new commits doesn't run it. To upload new highlights without a code change, run `deploy.sh` yourself.
+- `git push --no-verify` pushes without deploying. `CALIBRE_DB` overrides the configured library for one push.
+
 ### Daily digest (optional)
 
 Each day Capsule picks three highlights and shows them at `/digest/today`. It can push a notification to your phone each morning, or an iOS Shortcut can fetch the digest instead.
@@ -227,6 +243,7 @@ app/static/js/          client-side behaviour (vanilla JS)
 app/static/css/         Tailwind input (input.css) and generated output.css
 tests/                  unittest suite (builds its own fixture database)
 deploy.sh, fly.toml     Fly.io deployment
+hooks/pre-push          deploys when main is pushed
 ISSUES.md               open problems, bugs, and the roadmap
 ```
 

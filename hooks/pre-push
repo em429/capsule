@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Deploys when main is pushed. Git runs this before it sends the commits, so a failed
+# test or deploy cancels the push. Turn it on once per clone, see "Deploy on push" in
+# README.md. `git push --no-verify` pushes without it.
+set -euo pipefail
+
+fail() { echo "pre-push: $1 Push cancelled." >&2; exit 1; }
+
+# One line per ref being pushed. Read them all before anything else can read stdin.
+zero=0000000000000000000000000000000000000000
+pushed=""
+remote_old=""
+while read -r _ local_sha remote_ref remote_sha; do
+  if [[ "$remote_ref" == refs/heads/main && "$local_sha" != "$zero" ]]; then
+    pushed="$local_sha"
+    remote_old="$remote_sha"
+  fi
+done
+[[ -n "$pushed" ]] || exit 0
+
+# Git would reject this push after the hook, so don't deploy first.
+if [[ "$remote_old" != "$zero" ]] && ! git merge-base --is-ancestor "$remote_old" "$pushed" 2>/dev/null; then
+  fail "the remote main has commits yours doesn't. Fetch and merge them first."
+fi
+
+root="$(git rev-parse --show-toplevel)"
+git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+
+# The commit last deployed. A long deploy can outlast the connection to GitHub, and
+# pushing again must not deploy a second time.
+marker="$common_dir/capsule-deployed"
+if [[ -f "$marker" && "$(cat "$marker")" == "$pushed" ]]; then
+  echo "pre-push: ${pushed:0:7} is already deployed; not deploying again." >&2
+  exit 0
+fi
+
+# deploy.sh ships the files in the folder, so they have to be the commit being pushed.
+[[ "$git_dir" == "$common_dir" ]] || fail "push main from the main checkout, not a worktree."
+[[ "$pushed" == "$(git rev-parse HEAD)" ]] || fail "check out main first, at the commit you are pushing."
+# .claude/ holds the agents' worktrees and isn't part of the image.
+[[ -z "$(git -C "$root" status --porcelain -- . ':!.claude')" ]] || fail "there are uncommitted changes, which would be deployed."
+
+calibre_db="${CALIBRE_DB:-$(git config --path capsule.calibredb || true)}"
+[[ -n "$calibre_db" ]] || fail "no Calibre library set. Run: git config capsule.calibredb \"/path/to/metadata.db\"."
+python="$root/venv/bin/python"
+[[ -x "$python" ]] || fail "there is no venv. Run ./dev.sh once to create it."
+
+# Git sets GIT_DIR and friends for hooks; they would leak into the tests' own git calls.
+unset $(git rev-parse --local-env-vars)
+cd "$root"
+
+# The tests need the built CSS, which isn't in git.
+npm run build-css:prod </dev/null || fail "the CSS build failed."
+"$python" -m unittest discover -s tests </dev/null || fail "tests failed."
+
+rm -f "$marker"
+CALIBRE_DB="$calibre_db" ./deploy.sh </dev/null || fail "deploy.sh failed."
+echo "$pushed" > "$marker"

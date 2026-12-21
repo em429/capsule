@@ -31,11 +31,15 @@ python3 -m unittest discover -s tests
 # Deploy (Fly.io app `capsul`): starts the machine if stopped, snapshots metadata.db,
 # uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
 CALIBRE_DB=/path/to/metadata.db ./deploy.sh
+
+# The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md)
+git push origin main
 ```
 
 ## Layout
 
 - `ISSUES.md`: the one tracker for open problems, bugs, and the roadmap. Delete a bug or open problem when you fix it; check off features in the roadmap instead (see "Working in this repo").
+- `hooks/pre-push`: deploys when `main` is pushed (needs `core.hooksPath hooks` and `capsule.calibredb` in git config). `tests/test_pre_push.py` runs it against throwaway repos.
 - `run.py`: dev entrypoint. Debugger is off and host is `127.0.0.1` unless `FLASK_DEBUG=1` / `HOST` are set.
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
@@ -83,7 +87,8 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ## Working in this repo
 
 - Known problems are in `ISSUES.md`. Check it before picking up work, and remove a bug or open problem when you fix it.
-- **Git flow: no pushes, no PRs.** Commit on a branch (or a worktree branch), then merge it into local `main`. Don't push to a remote and don't open pull requests. Merge directly, without asking first.
+- **Git flow: agents commit, the owner merges.** Commit on a branch (or a worktree branch) without asking, then stop and report the branch name and what changed. Never merge into `main`, push, open a pull request or run `deploy.sh`, unless the owner explicitly asks for that specific action.
+- **Pushing `main` deploys.** `hooks/pre-push` builds the CSS, runs the tests and then `deploy.sh`; a failure cancels the push. It is one more reason not to push.
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
 - Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
