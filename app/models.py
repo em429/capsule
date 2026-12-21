@@ -852,12 +852,13 @@ def _pick_matching_ids(query, params, favorite_filter, read_filter, count):
 
 
 def get_highlight_source(annotation_id):
-    """One highlight with what the context view needs, or None. Archived highlights
-    are included: this is only asked for one the user tapped."""
+    """One highlight by id, or None, with its format for finding it in the book's text.
+    The filters don't apply and archived highlights are included: this is only asked
+    for one the user tapped."""
     rows = _fetch(
         """
         SELECT a.id, a.highlighted_text, a.notes, a.format, a.spine_index, a.start_cfi,
-               a.chapter_array, b.id AS book_id, b.title AS book_title
+               a.chapter_array, a.timestamp, b.id AS book_id, b.title AS book_title
         FROM all_annotations a
         JOIN all_books b ON a.book = b.id
         WHERE a.id = ? AND a.highlighted_text != '';
@@ -875,6 +876,7 @@ def get_highlight_source(annotation_id):
         "text": row["highlighted_text"],
         "notes": row["notes"],
         "format": row["format"],
+        "timestamp": row["timestamp"],
         "spine_index": row["spine_index"],
         "start_cfi": row["start_cfi"],
         "chapter_name": chapter_array_to_str(row["chapter_array"]),

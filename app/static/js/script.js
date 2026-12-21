@@ -119,19 +119,15 @@ function showArchived(btn, isArchived) {
         || new URLSearchParams(window.location.search).get('archived') === '1';
     const removed = isArchived !== inArchivedList;
     btn.closest('.highlight').classList.toggle('opacity-50', removed);
-
-    // Focused view: once this highlight leaves the list, the next one takes its
-    // index. Without this, "next" would skip one.
-    const nextLink = document.getElementById('next-link');
-    if (nextLink) {
-        nextLink.href = removed ? nextLink.dataset.removedHref : nextLink.dataset.href;
-    }
 }
 
-// Tapping a highlight's text opens it in context. Not when the tap ends a text selection.
+// Tapping a highlight's text opens it in context, and tapping it there closes the context.
+// Not when the tap ends a text selection.
 function openContext(element) {
   if (window.getSelection().toString()) return;
-  window.location.href = element.dataset.contextUrl;
+  // In focused view this only changes how the highlight is shown, so "back" skips it.
+  if (window.location.pathname === '/focused') window.location.replace(element.dataset.contextUrl);
+  else window.location.href = element.dataset.contextUrl;
 }
 
 document.querySelectorAll('[data-context-url]').forEach((element) => {

@@ -9,7 +9,43 @@
 {%- endfor -%}
 {%- endmacro %}
 
-{% macro highlight_component(annotation, show_title=True, mark="") %}
+{# The highlight inside the surrounding text of its book, in place of its text alone.
+   Tapping the marked passage hides the surrounding text again. #}
+{% macro in_context(annotation, excerpt) %}
+<div class="mb-3" data-excerpt>
+  {% if excerpt.problem %}
+    <p class="mb-2 text-sm text-slate-500 dark:text-sky-300">{{ excerpt.problem }}</p>
+    <p class="whitespace-pre-line cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0"
+       data-context-url="{{ excerpt.hide_url }}" title="Hide context">{{ annotation.text }}</p>
+  {% else %}
+    {% if excerpt.approximate %}
+    <p class="mb-2 text-sm text-slate-500 dark:text-sky-300">Approximate match: the book's text differs from the highlight.</p>
+    {% endif %}
+    <div class="space-y-3 leading-relaxed text-slate-600 dark:text-slate-400">
+      {% if excerpt.has_before %}<p class="text-center">⋯</p>{% endif %}
+      {% for paragraph in excerpt.paragraphs %}
+      <p class="whitespace-pre-line break-words {{ 'font-semibold' if paragraph.heading }}">
+        {%- for text, is_marked in paragraph.segments -%}
+          {%- if is_marked -%}
+            <mark class="cursor-pointer bg-amber-200 text-slate-900 dark:bg-sky-800 dark:text-sky-50" role="link" tabindex="0" data-context-url="{{ excerpt.hide_url }}" title="Hide context">{{ text }}</mark>
+          {%- else -%}
+            {{ text }}
+          {%- endif -%}
+        {%- endfor -%}
+      </p>
+      {% endfor %}
+      {% if excerpt.has_after %}<p class="text-center">⋯</p>{% endif %}
+    </div>
+    {% if excerpt.more_url %}
+    <p class="mt-3 text-center">
+      <a href="{{ excerpt.more_url }}" class="text-sky-600 dark:text-sky-400 hover:underline" id="context-more">show more</a>
+    </p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro highlight_component(annotation, show_title=True, mark="", excerpt=None) %}
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
@@ -18,15 +54,17 @@
     </a>
   {% endif %}
 
-  <!-- chapter name (hidden by default) -->
-  <p class="hidden mb-2 text-sm text-slate-500 dark:text-sky-300" data-chapter-name>
+  <!-- chapter name (hidden by default, unless the surrounding text is shown) -->
+  <p class="{{ '' if excerpt else 'hidden' }} mb-2 text-sm text-slate-500 dark:text-sky-300" data-chapter-name>
     {{ annotation.chapter_name }}
   </p>
 
   <!-- text: a tap shows it in the book, or the chapter name if the book's text isn't available -->
-  {% if has_context(annotation.book_id) %}
+  {% if excerpt %}
+  {{ in_context(annotation, excerpt) }}
+  {% elif has_context(annotation.book_id) %}
   <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0"
-     data-context-url="{{ url_for('highlight_context', annotation_id=annotation.id) }}" title="Show in context">
+     data-context-url="{{ url_for('focused_view', book_id=annotation.book_id, archived=1 if annotation.is_archived else None, annotation_id=annotation.id, context=1) }}" title="Show in context">
     {{ marked(annotation.text, mark) }}
   </p>
   {% else %}

@@ -46,7 +46,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] undo "mark as read" for ten seconds after the tap
 - [x] log every read time, for a future reading history and streak view
 - [x] search results mark the matched words, and long result lists are split into pages of 50
-- [ ] would it make sense to merge context view into focused? when opening focused view from timestamp, it wouldnt show the context. when clicking the text it would.
+- [x] context view merged into focused view: opened from the timestamp it shows the highlight alone, opened by clicking the text it shows it in context. The arrows keep the context open, and tapping the marked passage hides it
 
 ## Feature ideas
 

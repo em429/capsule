@@ -296,6 +296,37 @@ def freeform_delete(highlight_id):
     return redirect(url_for("freeform"))
 
 
+def _position(annotations, requested, newest_first):
+    """Where `requested` belongs in a list ordered by the time highlights were made."""
+    when = requested["timestamp"]
+    if newest_first:
+        return sum(a["timestamp"] > when for a in annotations)
+    return sum(a["timestamp"] <= when for a in annotations)
+
+
+def _excerpt(annotation, more):
+    """`annotation`, from get_highlight_source, in the surrounding text of its book.
+    `problem` says why there is none."""
+    view = {"paragraphs": [], "has_before": False, "has_after": False,
+            "approximate": False, "problem": None}
+    sections = get_book_sections(annotation["book_id"], annotation["format"])
+    if annotation["book_id"] < 0:
+        view["problem"] = "Context is only available for highlights from books in your Calibre library."
+    elif not sections:
+        view["problem"] = "This book's text hasn't been extracted yet. Deploy again, or run tools.extract_context."
+    else:
+        found = book_context.locate(
+            sections, annotation["text"], annotation["spine_index"], annotation["start_cfi"]
+        )
+        if found is None:
+            view["problem"] = "Couldn't find this passage in the book's text. The file may have changed."
+        else:
+            radius = book_context.CONTEXT_CHARS + more * book_context.MORE_CHARS
+            view["paragraphs"], view["has_before"], view["has_after"] = book_context.excerpt(found, radius)
+            view["approximate"] = not found["exact"]
+    return view
+
+
 @app.route("/focused", methods=["GET"])
 def focused_view():
     favorite_filter, read_filter = get_filter_params()
@@ -305,6 +336,8 @@ def focused_view():
     # archived=1 (from the archived page) steps through archived highlights only,
     # unfiltered, like that page. None keeps it out of the URLs otherwise.
     archived = 1 if request.args.get("archived", type=int) else None
+    # context=1 shows the highlight inside the text of its book. The arrows keep it.
+    context = 1 if request.args.get("context", type=int) else None
 
     if archived:
         books = get_archived_annotations()
@@ -324,21 +357,41 @@ def focused_view():
         annotations = get_all_annotations(favorite_filter, read_filter)
         book_title = "All Books"
 
+    if annotation_id:
+        index = next((i for i, a in enumerate(annotations) if a["id"] == annotation_id), None)
+        if index is None:
+            # Asked for by name, so shown even if the filters or the archive leave it out.
+            requested = get_highlight_source(annotation_id)
+            if requested is None:
+                abort(404)
+            # All Books lists newest first, a single book oldest first.
+            index = _position(annotations, requested, newest_first=not book_id)
+            annotations = [*annotations[:index], requested, *annotations[index:]]
+
     if not annotations:
         return render_template("focused_empty.html", book_title=book_title, archived=archived)
 
     total = len(annotations)
-
-    if annotation_id:
-        index = next(
-            (i for i, a in enumerate(annotations) if a["id"] == annotation_id), 0
-        )
-    elif index < 0:
-        index = 0
-    elif index >= total:
-        index = total - 1
-
+    index = max(0, min(index, total - 1))
     current_annotation = annotations[index]
+
+    # The arrows name highlights, not positions: a position shifts when a highlight
+    # leaves the list, or when the one on screen was never part of it.
+    steps = {"first": 0, "prev": max(index - 1, 0), "next": min(index + 1, total - 1), "last": total - 1}
+    arrows = {
+        name: url_for("focused_view", book_id=book_id, archived=archived,
+                      annotation_id=annotations[step]["id"], context=context)
+        for name, step in steps.items()
+    }
+
+    excerpt = None
+    if context:
+        more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
+        excerpt = _excerpt(get_highlight_source(current_annotation["id"]), more)
+        here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"]}
+        excerpt["hide_url"] = url_for("focused_view", **here)
+        has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
+        excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
 
     return render_template(
         "focused.html",
@@ -346,6 +399,9 @@ def focused_view():
         review=get_review_info(current_annotation["id"]),
         index=index,
         total=total,
+        arrows=arrows,
+        excerpt=excerpt,
+        context=context,
         book_id=book_id,
         book_title=book_title,
         archived=archived,
@@ -358,44 +414,6 @@ def focus_annotation(annotation_id):
     archived = request.args.get("archived", type=int)
     return redirect(
         url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived)
-    )
-
-
-@app.route("/context/<annotation_id>", methods=["GET"])
-def highlight_context(annotation_id):
-    """A highlight inside the surrounding text of its book."""
-    annotation = get_highlight_source(annotation_id)
-    if annotation is None:
-        abort(404)
-    more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
-    paragraphs, has_before, has_after, problem = None, False, False, None
-    found = None
-
-    sections = get_book_sections(annotation["book_id"], annotation["format"])
-    if annotation["book_id"] < 0:
-        problem = "Context is only available for highlights from books in your Calibre library."
-    elif not sections:
-        problem = "This book's text hasn't been extracted yet. Deploy again, or run tools.extract_context."
-    else:
-        found = book_context.locate(
-            sections, annotation["text"], annotation["spine_index"], annotation["start_cfi"]
-        )
-        if found is None:
-            problem = "Couldn't find this passage in the book's text. The file may have changed."
-        else:
-            radius = book_context.CONTEXT_CHARS + more * book_context.MORE_CHARS
-            paragraphs, has_before, has_after = book_context.excerpt(found, radius)
-
-    return render_template(
-        "context.html",
-        annotation=annotation,
-        paragraphs=paragraphs,
-        approximate=found is not None and not found["exact"],
-        more=more,
-        has_more=(has_before or has_after) and more < book_context.MAX_MORE,
-        has_before=has_before,
-        has_after=has_after,
-        problem=problem,
     )
 
 

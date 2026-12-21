@@ -12,7 +12,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 
 - The front page shows 3 random annotations.
 - The books page lists every book with highlights, a "flashback in time" section, and recently annotated books.
-- Focused mode shows one annotation at a time. It can be limited to a single book.
+- Focused mode shows one annotation at a time, alone or in the surrounding text of its book. It can be limited to a single book.
 - Each book has its own page with all of its highlights.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
@@ -107,7 +107,7 @@ On Fly that file is the only copy of what you add there; see [Backups](#backups)
 
 ### Highlights in context
 
-Tapping a highlight's text opens the passage in its book, with the highlight marked and a **show more** link for a wider window. This needs no Calibre on the device you're reading on.
+Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked and a **show more** link for a wider window. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on.
 
 The app can't read your book files, so their text is extracted first, on the machine that has the library:
 
