@@ -62,20 +62,22 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// Dim a card whose state no longer matches the page it is on: archived on a normal
-// page, or unarchived on the archived page.
+// Dim a card that no longer belongs to the list it is in: archived in a normal list,
+// or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {
     btn.dataset.isArchived = isArchived ? 'true' : 'false';
     btn.title = isArchived ? 'Unarchive' : 'Archive';
     btn.setAttribute('aria-label', btn.title);
-    const onArchivedPage = window.location.pathname === '/archived';
-    btn.closest('.highlight').classList.toggle('opacity-50', isArchived !== onArchivedPage);
+    const inArchivedList = window.location.pathname === '/archived'
+        || new URLSearchParams(window.location.search).get('archived') === '1';
+    const removed = isArchived !== inArchivedList;
+    btn.closest('.highlight').classList.toggle('opacity-50', removed);
 
-    // Focused view: archiving removes this highlight from the list, so the next one
-    // takes its index. Without this, "next" would skip one.
+    // Focused view: once this highlight leaves the list, the next one takes its
+    // index. Without this, "next" would skip one.
     const nextLink = document.getElementById('next-link');
     if (nextLink) {
-        nextLink.href = isArchived ? nextLink.dataset.archivedHref : nextLink.dataset.href;
+        nextLink.href = removed ? nextLink.dataset.removedHref : nextLink.dataset.href;
     }
 }
 

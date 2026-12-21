@@ -15,7 +15,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Focused mode shows one annotation at a time. It can be limited to a single book.
 - Each book has its own page with all of its highlights.
 - Favorite highlights, and view them on a favorites page.
-- Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them.
+- Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
@@ -128,7 +128,7 @@ How the three are chosen:
 - Due highlights first, weighted the same way as the random picks. Unread highlights count as due.
 - If fewer than three are due, the rest come from read highlights that aren't due yet.
 - Digests ignore the read and favorite filters, because the Shortcut can't set them.
-- The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. Opening a digest never marks anything read.
+- The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. If you archive one of today's picks, another takes its place the next time the digest is loaded. Opening a digest never marks anything read.
 - "Today" is the date in `DIGEST_TIMEZONE`.
 
 Routes (all need the login):

@@ -186,6 +186,17 @@ def get_review_stats(now=None):
         )
         buckets[index] = (buckets[index][0], buckets[index][1] + 1)
 
+    # Not part of any total above.
+    stats["archived"] = _fetch(
+        """
+        SELECT COUNT(*) AS count
+        FROM annotations a
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+          AND a.id IN (SELECT value FROM json_each(?));
+        """,
+        (archived_ids_json(state),),
+    )[0]["count"]
+
     stats["buckets"] = buckets
     stats["unread_share"] = (
         stats["unread_weight"] / stats["total_weight"] if stats["total_weight"] else 0.0
@@ -344,6 +355,7 @@ def get_archived_annotations():
             {
                 "id": row["id"],
                 "book_id": row["book_id"],
+                "book_title": row["book_title"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "spine_index": row["spine_index"],
@@ -520,16 +532,39 @@ def get_digest_annotations(day, create):
 
 def get_or_create_digest(day, now=None):
     """Highlight ids for `day`. The first call for a day picks and stores them, so later
-    calls return the same three even after marks change the weights.
+    calls return the same three even after marks change the weights. A pick that has
+    since been archived is replaced on the next call, in the same position."""
+    state = load_state()
+    stored = load_digests().get(day)
+    if stored is not None and not any(read_archived(state, i) for i in stored):
+        return stored
+
+    now = time.time() if now is None else now
+    picks = _pick_for_digest(state, now, exclude=set(stored or ()))
+    if not stored and not picks:
+        return []
+
+    def change(digests):
+        # Read again under the lock: another request may have stored or replaced
+        # picks in the meantime, and those must be kept.
+        current = digests.get(day)
+        if current is None:
+            digests[day] = picks[:DIGEST_PICK_COUNT]
+        else:
+            spare = (i for i in picks if i not in current)
+            replaced = (next(spare, None) if read_archived(state, i) else i for i in current)
+            digests[day] = [i for i in replaced if i is not None]
+        return digests[day]
+
+    return update_digests(change)
+
+
+def _pick_for_digest(state, now, exclude):
+    """Up to DIGEST_PICK_COUNT ids that are neither archived nor in `exclude`.
 
     Due highlights come first, weighted as in random picks. Unread highlights count as
     due (weight 3.0). If fewer than three are due, the rest come from the not-yet-due
     read highlights, also weighted."""
-    stored = load_digests().get(day)
-    if stored is not None:
-        return stored
-    now = time.time() if now is None else now
-    state = load_state()
     due, not_due = [], []
     for row in _fetch(
         f"""
@@ -541,6 +576,8 @@ def get_or_create_digest(day, now=None):
         (archived_ids_json(state),),
     ):
         annotation_id = row["id"]
+        if annotation_id in exclude:
+            continue
         _, last_read = read_flags(state, annotation_id)
         weight = review_weight(last_read, read_interval(state, annotation_id), now)
         (due if weight >= 1.0 else not_due).append((annotation_id, weight))
@@ -548,10 +585,7 @@ def get_or_create_digest(day, now=None):
     ids = _weighted_top(due, DIGEST_PICK_COUNT)
     if len(ids) < DIGEST_PICK_COUNT:
         ids += _weighted_top(not_due, DIGEST_PICK_COUNT - len(ids))
-    if not ids:
-        return []
-    # setdefault keeps the first writer's picks if two requests raced on the same day.
-    return update_digests(lambda digests: digests.setdefault(day, ids))
+    return ids
 
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):

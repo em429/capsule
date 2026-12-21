@@ -3,8 +3,16 @@
 {% block content %}
 <div class="p-4 bg-white rounded shadow dark:bg-slate-800">
   <p class="mb-2 text-slate-700 dark:text-slate-300">
+    {% if archived %}
+    No archived highlights for {{ book_title }}.
+    {% else %}
     No highlights to show for {{ book_title }} with the current filters. Archived highlights are left out.
+    {% endif %}
   </p>
+  {% if archived %}
+  <a href="{{ url_for('archived') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to archived</a>
+  {% else %}
   <a href="{{ url_for('index') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to random, to change filters</a>
+  {% endif %}
 </div>
 {% endblock %}

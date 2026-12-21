@@ -12,6 +12,7 @@
   <div class="{{ card }}"><p class="{{ label }}">Read at least once</p><p class="{{ value }}">{{ s.read }} <span class="text-sm font-normal">({{ '%.0f' | format(100 * s.read / s.total) if s.total else 0 }}%)</span></p></div>
   <div class="{{ card }}"><p class="{{ label }}">Due for review</p><p class="{{ value }}">{{ s.due }}</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Favorites</p><p class="{{ value }}">{{ s.favorites }}</p></div>
+  <div class="{{ card }}"><p class="{{ label }}">Archived</p><p class="{{ value }}">{{ s.archived }}</p><p class="{{ label }}">Not counted in other numbers</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Read in last 7 days</p><p class="{{ value }}">{{ s.read_last_7_days }}</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Read in last 30 days</p><p class="{{ value }}">{{ s.read_last_30_days }}</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Total marks</p><p class="{{ value }}">{{ s.marks }}</p></div>

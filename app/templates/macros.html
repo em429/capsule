@@ -42,18 +42,12 @@
 
     </div>
     <!-- timestamp -->
-    {% set timestamp_classes = "ml-auto mr-2 shrink-0 whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900" %}
-    {% if annotation.is_archived %}
-    <!-- no link: focused view doesn't include archived highlights -->
-    <span class="{{ timestamp_classes }}">{{ annotation.timestamp | float | to_datetime() }}</span>
-    {% else %}
     <a
-      href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id) }}"
-      class="{{ timestamp_classes }}"
+      href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None) }}"
+      class="ml-auto mr-2 shrink-0 whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900"
     >
       {{ annotation.timestamp | float | to_datetime() }}
     </a>
-    {% endif %}
   </div>
 </div>
 {% endmacro %}
