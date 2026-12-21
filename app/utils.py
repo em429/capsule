@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -14,6 +15,24 @@ from app.review import default_interval_days, next_interval_days
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
+
+
+# Letters that Unicode doesn't split into a plain letter and an accent. script.js has the same list.
+_PLAIN_LETTERS = (("ł", "l"), ("ø", "o"), ("đ", "d"), ("æ", "ae"), ("œ", "oe"))
+# The accents themselves, once NFKD has split them off. A regex, because search folds
+# every highlight and looking at them one character at a time is several times slower.
+_ACCENTS = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
+
+
+def fold_text(text):
+    """text without case or accents, so that "Orkeny" and "örkény" both find "Örkény"."""
+    text = (text or "").casefold()
+    if text.isascii():
+        return text
+    text = _ACCENTS.sub("", unicodedata.normalize("NFKD", text))
+    for letter, plain in _PLAIN_LETTERS:
+        text = text.replace(letter, plain)
+    return text
 
 
 def digest_today():
@@ -155,6 +174,10 @@ def toggle_archived(annotation_id):
     return update_state(change)
 
 
+# What a mark changes, saved so that it can be undone.
+_MARK_FIELDS = ("last_read", "read_count", "interval_days")
+
+
 def update_last_read(annotation_id):
     """Mark the annotation as read now and return the epoch timestamp."""
 
@@ -162,10 +185,39 @@ def update_last_read(annotation_id):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
         now = datetime.now().timestamp()
         previous_interval = read_interval(state, annotation_id)
-        entry["interval_days"] = next_interval_days(previous_interval, entry.get("last_read"), now)
+        last_read = entry.get("last_read")
+        entry["previous"] = {key: entry[key] for key in _MARK_FIELDS if key in entry}
+        # Every read time, for a reading history. Entries read before the log existed
+        # start it with the one time they still know.
+        entry.setdefault("history", [last_read] if last_read else []).append(now)
+        entry["interval_days"] = next_interval_days(previous_interval, last_read, now)
         entry["read_count"] = read_count(state, annotation_id) + 1
         entry["last_read"] = now
         return now
+
+    return update_state(change)
+
+
+def undo_last_read(annotation_id, marked_at):
+    """Take back the mark made at `marked_at`, if it is still the latest one.
+
+    Returns (undone, last_read), where last_read is the time now in effect or None.
+    Only one mark can be taken back: the one before it is no longer remembered.
+    """
+
+    def change(state):
+        entry = state.get(str(annotation_id), {})
+        if "previous" not in entry or entry.get("last_read") != marked_at:
+            return False, None
+        previous = entry.pop("previous")
+        for key in _MARK_FIELDS:
+            if key in previous:
+                entry[key] = previous[key]
+            else:
+                entry.pop(key, None)
+        if entry.get("history", [])[-1:] == [marked_at]:
+            entry["history"].pop()
+        return True, entry.get("last_read")
 
     return update_state(change)
 
@@ -181,9 +233,32 @@ def chapter_array_to_str(array):
 
 def split_matches(text, term):
     """Cut `text` into (piece, is_match) pairs, so search results can mark `term`.
-    Matches the way the search's LIKE does: ignoring case for ASCII letters only."""
-    if not term:
+    Matches as the search does (see fold_text) and cuts the text as it is written."""
+    needle = fold_text(term)
+    if not needle:
         return [(text, False)]
-    pieces = re.split(f"({re.escape(term)})", text, flags=re.IGNORECASE | re.ASCII)
-    # With a capturing group, the matches are the odd-numbered pieces.
-    return [(piece, index % 2 == 1) for index, piece in enumerate(pieces) if piece]
+    # Folding can change the length ("ß" becomes "ss"), so note which character of
+    # `text` each folded one came from.
+    folded, source = [], []
+    for index, char in enumerate(text):
+        for plain in fold_text(char):
+            folded.append(plain)
+            source.append(index)
+    folded = "".join(folded)
+
+    pieces, done = [], 0
+    at = folded.find(needle)
+    while at != -1:
+        after = at + len(needle)
+        # Up to the next character that survives folding, so a separate accent stays with its letter.
+        end = max(source[after] if after < len(folded) else len(text), source[after - 1] + 1)
+        start = max(source[at], done)
+        if start < end:  # Two matches can fall inside one character, such as "s" in "ß".
+            if done < start:
+                pieces.append((text[done:start], False))
+            pieces.append((text[start:end], True))
+            done = end
+        at = folded.find(needle, after)
+    if done < len(text):
+        pieces.append((text[done:], False))
+    return pieces

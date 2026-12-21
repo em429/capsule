@@ -193,6 +193,23 @@ async function smoke() {
     check(Boolean(readState()[noteId]?.last_read), 'read timestamp written to state file');
     await page.screenshot({ path: join(paths.shots, '03-book.png'), fullPage: true });
 
+    // 4b. A mark can be undone for a few seconds, then the offer goes away.
+    const otherCard = page.locator('.highlight', { hasText: 'Favorited highlight' });
+    const otherRead = otherCard.locator('.last-read-btn');
+    const otherId = await otherRead.getAttribute('data-annotation-id');
+    await otherRead.click();
+    await otherCard.locator('.undo-read-btn').waitFor();
+    check(await otherRead.isDisabled(), 'a second tap cannot count as a second read');
+    await shot('15-undo.png');
+    await otherCard.locator('.undo-read-btn').click();
+    await otherCard.locator('.last-read', { hasText: 'mark as read' }).waitFor();
+    check(!readState()[otherId].last_read, 'undo takes the mark back');
+    check((await otherRead.isEnabled()) && (await otherCard.locator('.undo-read-btn').count()) === 0, 'the button works again after undo');
+    await otherRead.click();
+    await otherCard.locator('.undo-read-btn').waitFor();
+    await otherCard.locator('.undo-read-btn').waitFor({ state: 'detached', timeout: 15000 });
+    check((await otherRead.isEnabled()) && Boolean(readState()[otherId].last_read), 'the offer to undo expires and the mark stays');
+
     // 5. Front page with favorites + read filters: exactly the one highlight that passes both.
     await page.goto(base + '/');
     await page.click('#filter-menu-button');
@@ -324,6 +341,10 @@ async function smoke() {
     const listed = page.locator('#books-list li:visible');
     check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filters by author name');
     await shot('13-books-by-author.png');
+    await page.fill('#books-search', 'ORKENY');
+    check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filter ignores case and accents');
+    await page.fill('#books-search', 'bóók twö');
+    check((await listed.count()) === 1, 'accents typed by mistake still match');
     await page.goto(base + '/search');
     await page.fill('#search-q', 'örkény');
     await page.check('#search-authors');
@@ -332,7 +353,7 @@ async function smoke() {
     check((await page.locator('.highlight').count()) === 2, 'search matches author names when asked');
     await shot('14-search-by-author.png');
 
-    // 15. Search marks what matched, and a long result list is split into pages of 50.
+    // 16. Search marks what matched, and a long result list is split into pages of 50.
     await page.goto(base + '/freeform');
     const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
     for (let n = 1; n <= 53; n++) {
@@ -342,13 +363,13 @@ async function smoke() {
     }
     await page.goto(base + '/search?q=passage');
     check((await page.locator('.highlight mark').count()) === 50, 'search marks the match on each of 50 results');
-    await shot('15-search-marks.png');
+    await shot('16-search-marks.png');
     await page.click('a[rel="next"]');
     await page.waitForURL(/page=2/);
     check((await page.locator('.highlight').count()) === 3, 'second page holds the rest');
-    await page.screenshot({ path: join(paths.shots, '16-search-page-2.png') });
+    await page.screenshot({ path: join(paths.shots, '17-search-page-2.png') });
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.screenshot({ path: join(paths.shots, '17-search-page-2-dark.png') });
+    await page.screenshot({ path: join(paths.shots, '18-search-page-2-dark.png') });
     await page.emulateMedia({ colorScheme: 'light' });
   } finally {
     await browser.close();

@@ -1,0 +1,234 @@
+"""tools/backup.py and the step in deploy.sh that runs it.
+
+`fly` is a stand-in on PATH: a folder plays the Fly machine's /data and /tmp.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tools import backup
+
+ROOT = Path(__file__).resolve().parent.parent
+
+FAKE_FLY = """#!{python}
+import os, shlex, shutil, subprocess, sys
+
+server = os.environ["FAKE_SERVER"]
+
+def local(path):
+    for top in ("/data", "/tmp"):
+        if path.startswith(top + "/"):
+            return server + path
+    return path
+
+args = sys.argv[1:]
+if os.environ.get("FLY_DOWN"):
+    sys.exit("could not reach the machine")
+if args[:2] == ["ssh", "console"]:
+    command = shlex.split(args[args.index("-C") + 1])
+    command = [sys.executable if part == "/app/.venv/bin/python" else local(part) for part in command]
+    print("Connecting to fdaa::3...", file=sys.stderr)
+    sys.exit(subprocess.run(command).returncode)
+if args[:3] == ["ssh", "sftp", "get"]:
+    source, target = local(args[3]), args[4]
+    if os.path.exists(target):
+        sys.exit("refusing to overwrite " + target)
+    with open(source, "rb") as f:
+        data = f.read()
+    if os.environ.get("CUT_DOWNLOAD"):
+        data = data[: len(data) // 2]
+    with open(target, "wb") as f:
+        f.write(data)
+    sys.exit()
+sys.exit("unexpected fly call: " + " ".join(args))
+"""
+
+
+class TestBackup(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.server = self.tmp / "server"
+        (self.server / "data").mkdir(parents=True)
+        (self.server / "tmp").mkdir()
+        self.dest = self.tmp / "backups"
+
+        fly = self.tmp / "bin" / "fly"
+        fly.parent.mkdir()
+        fly.write_text(FAKE_FLY.replace("{python}", sys.executable))
+        fly.chmod(0o755)
+        patch = mock.patch.dict(os.environ, {
+            "PATH": f"{fly.parent}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_SERVER": str(self.server),
+        })
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def put_state(self, state):
+        (self.server / "data" / "state.json").write_text(json.dumps(state))
+
+    def put_freeform(self, *texts):
+        with contextlib.closing(sqlite3.connect(self.server / "data" / "freeform.db")) as conn, conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS highlights (text TEXT)")
+            conn.executemany("INSERT INTO highlights VALUES (?)", [(t,) for t in texts])
+
+    def run_backup(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = backup.main(["--out", str(self.dest)])
+        return status, out.getvalue(), err.getvalue()
+
+    def copies(self, pattern):
+        return sorted(self.dest.glob(pattern))
+
+    def test_copies_the_state_file_and_the_freeform_database(self):
+        self.put_state({"hl-1": {"favorite": True}})
+        self.put_freeform("from a paper book")
+
+        status, _, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        [state] = self.copies("state-*.json")
+        self.assertEqual(json.loads(state.read_text()), {"hl-1": {"favorite": True}})
+        [freeform] = self.copies("freeform-*.db")
+        with contextlib.closing(sqlite3.connect(freeform)) as conn:
+            self.assertEqual(conn.execute("SELECT text FROM highlights").fetchall(),
+                             [("from a paper book",)])
+        self.assertEqual(list((self.server / "tmp").iterdir()), [], "snapshots left on the server")
+
+    def test_an_unchanged_file_is_not_copied_again(self):
+        self.put_state({"hl-1": {}})
+        self.put_freeform("one")
+        self.run_backup()
+
+        status, out, _ = self.run_backup()
+
+        self.assertEqual(status, 0)
+        self.assertEqual(len(self.copies("state-*.json")), 1)
+        self.assertEqual(len(self.copies("freeform-*.db")), 1)
+        self.assertIn("unchanged", out)
+
+    def test_a_changed_file_gets_a_new_copy_and_keeps_the_old_one(self):
+        self.put_state({"hl-1": {}})
+        self.run_backup()
+        self.put_state({"hl-2": {}})
+
+        self.run_backup()
+
+        old, new = self.copies("state-*.json")
+        self.assertEqual(json.loads(old.read_text()), {"hl-1": {}})
+        self.assertEqual(json.loads(new.read_text()), {"hl-2": {}})
+
+    def test_only_the_newest_copies_are_kept(self):
+        with mock.patch.object(backup, "KEEP", 2):
+            for number in range(3):
+                self.put_state({"version": number})
+                self.run_backup()
+
+        self.assertEqual([json.loads(p.read_text())["version"] for p in self.copies("state-*.json")],
+                         [1, 2])
+
+    def test_a_file_not_on_the_server_yet_is_not_an_error(self):
+        self.put_state({})
+
+        status, out, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        self.assertEqual(self.copies("freeform-*.db"), [])
+        self.assertIn("freeform.db: not on the server", out)
+
+    def test_a_cut_off_download_is_discarded(self):
+        self.put_state({"hl-1": {"favorite": True}})
+
+        with mock.patch.dict(os.environ, {"CUT_DOWNLOAD": "1"}):
+            status, _, err = self.run_backup()
+
+        self.assertEqual(status, 1)
+        self.assertEqual(list(self.dest.iterdir()), [])
+        self.assertIn("state.json", err)
+
+    def test_an_unreachable_server_is_reported(self):
+        with mock.patch.dict(os.environ, {"FLY_DOWN": "1"}):
+            status, _, err = self.run_backup()
+
+        self.assertEqual(status, 1)
+        self.assertIn("could not reach the machine", err)
+
+
+class TestDeployRunsBackup(unittest.TestCase):
+    """deploy.sh with fly, sqlite3 and python3 replaced by stubs that log what ran."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.log = self.tmp / "log"
+        shutil.copy(ROOT / "deploy.sh", self.tmp / "deploy.sh")
+        (self.tmp / "metadata.db").write_text("library")
+        self.stub("sqlite3", "exit 0")
+        # sqlite3 leaves the snapshot empty, so the volume "already has" it and nothing is uploaded.
+        empty_sha = hashlib.sha256(b"").hexdigest()
+        self.stub("fly", f"""
+echo "fly $*" >> "$LOG"
+case "$*" in
+  "machine list"*) echo "[]" ;;
+  *sha256sum*) echo "{empty_sha}  -" ;;
+esac
+exit 0""")
+        self.stub("python3", """
+case "$*" in
+  "-c "*) cat > /dev/null ;;
+  "-m tools.backup"*) echo backup >> "$LOG"; exit "${BACKUP_EXIT:-0}" ;;
+esac
+exit 0""")
+
+    def stub(self, name, body):
+        path = self.tmp / "bin" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    def deploy(self, **env):
+        return subprocess.run(
+            ["bash", str(self.tmp / "deploy.sh")], capture_output=True, text=True,
+            env={
+                **os.environ,
+                "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                "CALIBRE_DB": str(self.tmp / "metadata.db"),
+                "CONTEXT_DB": str(self.tmp / "context.db"),
+                "LOG": str(self.log),
+                **env,
+            },
+        )
+
+    def ran(self):
+        return self.log.read_text().splitlines()
+
+    def test_backs_up_before_deploying(self):
+        result = self.deploy()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("backup", self.ran())
+        self.assertLess(self.ran().index("backup"), self.ran().index("fly deploy"))
+
+    def test_a_failed_backup_warns_but_still_deploys(self):
+        result = self.deploy(BACKUP_EXIT="1")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fly deploy", self.ran())
+        self.assertIn("backup failed", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
