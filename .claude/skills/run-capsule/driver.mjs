@@ -16,7 +16,7 @@
 
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -154,6 +154,29 @@ function down() {
   console.log(`down: stopped pid ${pid}`);
 }
 
+// A stand-in for the network between the phone and the server: stop() cuts it off for
+// everything, the service worker included (Playwright's setOffline leaves workers online).
+async function startNetwork(port) {
+  const sockets = new Set();
+  const server = createServer((client) => {
+    const upstream = connect(port, '127.0.0.1');
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('close', () => sockets.delete(socket));
+      socket.on('error', () => socket.destroy());
+    }
+    client.pipe(upstream).pipe(client);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    url: baseFor(server.address().port),
+    stop: () => new Promise((done) => {
+      server.close(() => done());
+      sockets.forEach((socket) => socket.destroy());
+    }),
+  };
+}
+
 function readState() {
   return existsSync(paths.state) ? JSON.parse(readFileSync(paths.state, 'utf8')) : {};
 }
@@ -173,6 +196,7 @@ async function smoke() {
     args: ['--no-sandbox'],
   });
   const problems = [];
+  let network; // closed in "finally": left open, it keeps a failed run from exiting
   try {
     const context = await browser.newContext({
       viewport: { width: 430, height: 900 },
@@ -193,8 +217,6 @@ async function smoke() {
     page.on('response', (r) => {
       if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`);
     });
-    const accept = (d) => d.accept();
-    page.on('dialog', accept); // the favorite button asks with confirm()
     const shot = (name) => page.screenshot({ path: join(paths.shots, name), fullPage: true });
 
     // 1. Front page: three random highlights.
@@ -212,8 +234,24 @@ async function smoke() {
     await page.goto(base + '/book/2');
     const noteCard = page.locator('.highlight', { hasText: 'Highlight with a note' });
     const noteId = await noteCard.locator('.favorite-btn').getAttribute('data-annotation-id');
+    // A tap is enough, with no question first, and tapping again takes it back.
+    const prompts = [];
+    const refuse = async (d) => {
+      prompts.push(d.message());
+      await d.dismiss();
+    };
+    page.on('dialog', refuse);
+    const favoriteIs = (value) =>
+      page.waitForSelector(`.highlight:has-text("Highlight with a note") .favorite-btn[data-is-favorite="${value}"]`);
     await noteCard.locator('.favorite-btn').click();
-    await page.waitForSelector('.highlight:has-text("Highlight with a note") .favorite-btn[data-is-favorite="true"]');
+    check(prompts.length === 0, 'favoriting asks no question');
+    await favoriteIs(true);
+    await noteCard.locator('.favorite-btn').click();
+    await favoriteIs(false);
+    check(readState()[noteId]?.favorite === false, 'tapping the star again unfavorites');
+    await noteCard.locator('.favorite-btn').click();
+    await favoriteIs(true);
+    page.off('dialog', refuse);
     check(readState()[noteId]?.favorite === true, `favorite written to state file (annotation ${noteId})`);
 
     // 4. Mark the same highlight as read.
@@ -362,7 +400,6 @@ async function smoke() {
     const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
     await mistake.locator('a', { hasText: 'edit' }).click();
     await shot('19-freeform-delete.png');
-    page.off('dialog', accept);
     const asked = page.waitForEvent('dialog').then(async (d) => {
       await d.dismiss();
       return d.message();
@@ -371,7 +408,7 @@ async function smoke() {
     check((await asked).includes('cannot be undone'), 'delete asks first');
     const kept = await context.request.get(base + '/freeform');
     check((await kept.text()).includes('Typed by mistake'), 'saying no keeps the highlight');
-    page.on('dialog', accept);
+    page.once('dialog', (d) => d.accept());
     await page.click('text=Delete highlight');
     await page.waitForURL(/\/freeform$/);
     check((await mistake.count()) === 0, 'saying yes deletes the highlight');
@@ -452,7 +489,120 @@ async function smoke() {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.screenshot({ path: join(paths.shots, '18-search-page-2-dark.png') });
     await page.emulateMedia({ colorScheme: 'light' });
+
+    // 17. The navigation marks the current page and fits one line on a small phone,
+    // with the less used links behind "more".
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(base + '/books');
+    const nav = page.locator('nav[data-main-nav]');
+    check((await nav.locator('a[aria-current="page"]').innerText()) === 'books', 'navigation marks the current page');
+    const rows = await nav.locator('a:visible, summary').evaluateAll(
+      (items) => new Set(items.map((item) => Math.round(item.getBoundingClientRect().top))).size,
+    );
+    check(rows === 1, `navigation is one line on a 375px phone (got ${rows})`);
+    const statsLink = nav.getByRole('link', { name: 'stats' });
+    check(!(await statsLink.isVisible()), 'less used links are hidden until asked for');
+    await nav.locator('summary').click();
+    await statsLink.waitFor();
+    await page.screenshot({ path: join(paths.shots, '20-more-menu.png') });
+    await page.click('h2 >> nth=0');
+    check(!(await statsLink.isVisible()), 'a tap elsewhere closes the menu');
+    await nav.locator('summary').click();
+    await page.keyboard.press('Escape');
+    check(!(await statsLink.isVisible()), 'Escape closes the menu');
+    await nav.locator('summary').click();
+    await statsLink.click();
+    await page.waitForURL(/\/stats/);
+    check((await nav.locator('summary[data-current]').count()) === 1, '"more" is marked when the page is inside it');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await nav.locator('summary').click();
+    await page.screenshot({ path: join(paths.shots, '21-more-menu-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // 18. The latest digest is kept on the phone, and opens without a connection.
+    network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
+    const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });
+    const tab = await phone.newPage();
+    tab.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    // Logged in by cookie, as the home-screen app is, so the worker's own requests carry it.
+    await tab.goto(network.url + '/digest/today');
+    await tab.fill('input[name="username"]', authUser);
+    await tab.fill('input[name="password"]', authPassword);
+    await tab.click('form button[type="submit"]');
+    await tab.waitForURL(/\/digest\/today/);
+    const cdp = await phone.newCDPSession(tab);
+    const registrations = [];
+    cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => registrations.push(...e.registrations));
+    await cdp.send('ServiceWorker.enable');
+    await tab.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+    });
+    // Polled from here: waitForFunction would take the promise itself as the answer.
+    const saved = async () => {
+      for (let tries = 0; tries < 100; tries++) {
+        if (await tab.evaluate(async () => Boolean(await caches.match('/offline/digest')))) return true;
+        await tab.waitForTimeout(100);
+      }
+      return false;
+    };
+    check(await saved(), 'installing the worker saves the digest');
+
+    // The notification arriving saves it too, so it is there before it is tapped.
+    const digestDay = Object.keys(JSON.parse(readFileSync(paths.digests, 'utf8'))).sort().at(-1);
+    await tab.evaluate(async () => Promise.all((await caches.keys()).map((key) => caches.delete(key))));
+    const registration = registrations.find((r) => r.scopeURL === network.url + '/');
+    await cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: network.url,
+      registrationId: registration.registrationId,
+      data: JSON.stringify({ title: 'Capsule digest', body: 'Test', url: `/digest/${digestDay}` }),
+    });
+    check(await saved(), 'a push notification saves the digest');
+
+    // Looking at an older day must not replace the saved copy.
+    await tab.goto(network.url + '/digest/today');
+    const todayLabel = await tab.locator('h2').innerText();
+    const onlineCount = await tab.locator('.highlight').count();
+    await tab.goto(network.url + '/digest/2026-01-02');
+    // A subscribed device, as far as the page can tell: headless Chromium can't subscribe for real.
+    await tab.addInitScript(() => {
+      if (!navigator.serviceWorker) return; // the browser's own error page, further down
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+      navigator.serviceWorker.getRegistration = async () => ({
+        pushManager: {
+          getSubscription: async () => {
+            const key = document.getElementById('push-panel').dataset.publicKey.replace(/-/g, '+').replace(/_/g, '/');
+            return {
+              options: { applicationServerKey: Uint8Array.from(atob(key), (c) => c.charCodeAt(0)) },
+              toJSON: () => ({ endpoint: 'https://push.invalid/offline', keys: { p256dh: 'a', auth: 'b' } }),
+            };
+          },
+        },
+      });
+    });
+    await network.stop();
+    for (const path of [`/digest/${digestDay}`, '/digest/today']) {
+      await tab.goto(network.url + path);
+      check(
+        (await tab.locator('h2').innerText()) === todayLabel && (await tab.locator('.highlight').count()) === onlineCount,
+        `without a connection ${path} shows the latest digest`,
+      );
+    }
+    await tab.waitForFunction(() => document.querySelector('img').complete);
+    check(
+      await tab.evaluate(() => typeof postHeaders === 'function'
+        && getComputedStyle(document.querySelector('nav')).backgroundColor !== 'rgba(0, 0, 0, 0)'
+        && document.querySelector('img').naturalWidth > 0),
+      'the saved digest has its style, script and picture',
+    );
+    await tab.locator('#push-status', { hasText: 'Daily notifications are on' }).waitFor({ timeout: 5000 });
+    check(true, 'being offline is not reported as a notification failure');
+    await tab.screenshot({ path: join(paths.shots, '22-offline-digest.png'), fullPage: true });
+    const older = await tab.goto(network.url + '/digest/2026-01-02').then(() => 'shown', () => 'failed');
+    check(older === 'failed', 'an older day is not answered with the latest one');
+    await phone.close();
   } finally {
+    await network?.stop();
     await browser.close();
   }
 

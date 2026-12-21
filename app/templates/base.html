@@ -17,22 +17,40 @@
 </head>
 <body class="min-h-screen dark:bg-slate-900 bg-slate-100">
     {% if request.endpoint != 'login' %}
-    <nav class="sticky top-0 text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200">
-        <div class="flex flex-wrap justify-between items-center px-5 space-x-4 max-w-2xl">
-            <div class="flex flex-wrap justify-center items-center gap-x-4 gap-y-1 py-2 sm:justify-end">
-                <a href="{{ url_for('index') }}" class="hover:underline">random</a>
-                <a href="{{ url_for('books_list') }}" class="hover:underline">books</a>
-                <a href="{{ url_for('freeform') }}" class="hover:underline">freeform</a>
-                <a href="{{ url_for('favorites') }}" class="hover:underline">favorites</a>
-                <a href="{{ url_for('archived') }}" class="hover:underline">archived</a>
-                <a href="{{ url_for('due') }}" class="hover:underline">due</a>
-                <a href="/digest/today" class="hover:underline">digest</a>
-                <a href="{{ url_for('highlights_with_notes') }}" class="hover:underline">notes</a>
-                <a href="{{ url_for('search') }}" class="hover:underline">search</a>
-                <a href="{{ url_for('stats') }}" class="hover:underline">stats</a>
-            </div>
+    {# On a phone only the links used every day are in the bar; the rest are behind "more". #}
+    {% set section = nav_section() %}
+    {% set links = [
+        ('index', 'random', url_for('index')),
+        ('books_list', 'books', url_for('books_list')),
+        ('favorites', 'favorites', url_for('favorites')),
+        ('due', 'due', url_for('due')),
+        ('digest', 'digest', url_for('digest', day='today')),
+        ('search', 'search', url_for('search')),
+    ] %}
+    {% set more_links = [
+        ('freeform', 'freeform', url_for('freeform')),
+        ('highlights_with_notes', 'notes', url_for('highlights_with_notes')),
+        ('archived', 'archived', url_for('archived')),
+        ('stats', 'stats', url_for('stats')),
+    ] %}
+    <nav data-main-nav class="sticky top-0 z-10 text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200">
+        <div class="flex flex-wrap justify-between items-center gap-x-2 px-3 py-1 max-w-2xl text-sm sm:justify-start sm:gap-x-4 sm:px-5 sm:text-base">
+            {% for endpoint, label, href in links %}
+            <a href="{{ href }}" class="py-2 underline-offset-4 decoration-2 hover:underline aria-[current=page]:underline aria-[current=page]:text-white"
+               {% if endpoint == section %}aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
 
-            
+            {# Positioned against the bar on a phone, so the menu can't run off the screen. #}
+            <details id="more-menu" class="sm:relative">
+                <summary class="py-2 list-none cursor-pointer underline-offset-4 decoration-2 hover:underline data-[current]:underline data-[current]:text-white [&::-webkit-details-marker]:hidden"
+                         {% if section in more_links | map('first') %}data-current{% endif %}>more ▾</summary>
+                <div class="flex absolute right-2 top-full flex-col py-1 min-w-[10rem] bg-sky-800 rounded-b-md ring-1 ring-sky-600 shadow-lg sm:right-auto sm:left-0 dark:bg-sky-950 dark:ring-sky-800">
+                    {% for endpoint, label, href in more_links %}
+                    <a href="{{ href }}" class="px-4 py-2 underline-offset-4 decoration-2 hover:underline aria-[current=page]:underline aria-[current=page]:text-white"
+                       {% if endpoint == section %}aria-current="page"{% endif %}>{{ label }}</a>
+                    {% endfor %}
+                </div>
+            </details>
         </div>
     </nav>
     {% endif %}

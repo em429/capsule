@@ -69,7 +69,7 @@ Commands:
 | `smoke` | Runs the browser flow against the running server and writes screenshots |
 | `down` | Stops the server started by `up` |
 
-Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; a read mark can be undone, and the offer expires; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added, and deleted after a confirmation; tapping a highlight opens focused view with its context, the arrows keep it open, tapping the passage hides it, one "back" returns, and the timestamp opens the view without it; the books list and search match author names; and search marks what matched and splits long results into pages.
+Each `smoke` pass checks: the front page shows 3 highlights; one tap favorites and a second takes it back, without a question; a favorite and a read mark are written to the state file; a read mark can be undone, and the offer expires; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added, and deleted after a confirmation; tapping a highlight opens focused view with its context, the arrows keep it open, tapping the passage hides it, one "back" returns, and the timestamp opens the view without it; the books list and search match author names; search marks what matched and splits long results into pages; the navigation marks the current page, fits one line on a 375px phone and opens and closes its "more" menu; and the latest digest, saved by the service worker on install and on a push, opens with the server unreachable.
 
 Screenshots go to `.claude/skills/run-capsule/.run/shots/` (gitignored):
 
@@ -77,7 +77,7 @@ Screenshots go to `.claude/skills/run-capsule/.run/shots/` (gitignored):
 ls .claude/skills/run-capsule/.run/shots/
 ```
 
-Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`, `07b-past-digest.png`, `08-archived.png`, `09-freeform.png`, `10-other-items.png`, `11-context.png`, `11b-context-hidden.png`, `12-context-dark.png`, `13-books-by-author.png`, `14-search-by-author.png`, `15-undo.png`, `16-search-marks.png`, `17-search-page-2.png`, `18-search-page-2-dark.png`, `19-freeform-delete.png`. Open one with the Read tool to check the page actually rendered.
+Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`, `07b-past-digest.png`, `08-archived.png`, `09-freeform.png`, `10-other-items.png`, `11-context.png`, `11b-context-hidden.png`, `12-context-dark.png`, `13-books-by-author.png`, `14-search-by-author.png`, `15-undo.png`, `16-search-marks.png`, `17-search-page-2.png`, `18-search-page-2-dark.png`, `19-freeform-delete.png`, `20-more-menu.png`, `21-more-menu-dark.png`, `22-offline-digest.png`. Open one with the Read tool to check the page actually rendered.
 
 The same `.run/` folder holds the server log (`server.log`), its port (`server.port`) and the fixture library and state (`metadata.db`, `state.json`). The driver never reads or writes `data/`.
 
@@ -109,7 +109,8 @@ Expected: `Ran 43 tests` and `OK`. The suite builds its own fixture database and
 - **One server per checkout.** Sessions that need one each should work in separate worktrees.
 - **Filter changes reload the page** after a `fetch`. Wait for the expected DOM state (the driver uses `waitForFunction`), don't assert right after the click.
 - **Front page is random.** The driver checks with filters that have exactly one match, so it is deterministic.
-- **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.
+- **Deleting a freeform highlight calls `confirm()`.** Playwright dismisses dialogs unless a handler accepts them.
+- **`setOffline` leaves service workers online,** and `waitForFunction` doesn't wait for a promise. The offline step shuts a proxy instead, and polls the cache from Node.
 - **Tailwind output is gitignored.** A fresh checkout looks unstyled until the CSS is built. `up` does this for you.
 - **`run.py` binds `127.0.0.1` with the debugger off.** `HOST=0.0.0.0` exposes it to the network, and `FLASK_DEBUG=1` turns on the debugger. Use either only on a trusted network.
 - **Every route needs a login.** `up` starts the test server with `AUTH_USERNAME=capsule` and `AUTH_PASSWORD=run-capsule`. These are throwaway values for the test server only, not your Fly secret. The browser context sends them as an `Authorization` header, and the smoke run checks that an anonymous request gets 401. `curl` against the test server needs `-u capsule:run-capsule`.

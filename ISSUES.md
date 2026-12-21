@@ -47,6 +47,10 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] log every read time, for a future reading history and streak view
 - [x] search results mark the matched words, and long result lists are split into pages of 50
 - [x] context view merged into focused view: opened from the timestamp it shows the highlight alone, opened by clicking the text it shows it in context. The arrows keep the context open, and tapping the marked passage hides it
+- [x] favorite with one tap, without an "Are you sure?" prompt
+- [x] read times shown as how long ago ("3 weeks ago"), with the date on hover
+- [x] the navigation bar marks the current page and keeps the less used links in a "more" menu
+- [x] the latest digest is kept on the phone, so the notification opens without a connection
 
 ## Feature ideas
 
@@ -70,10 +74,3 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
 - **Export to Markdown**: one book, the favorites, or a search result.
 - **Capture from the phone's share sheet**: a link that opens the freeform form already filled in, used by an iOS Shortcut.
-
-### Small comforts
-
-- **Favorite without the "Are you sure?" prompt.** Tapping again already undoes it.
-- **Show read times as "3 weeks ago"** instead of a date and time to the second.
-- **Mark the current page in the navigation bar**, and move the less used links into a "more" menu so it takes less of a phone screen.
-- **Offline digest**: keep the latest digest on the phone so the notification still opens without a connection.

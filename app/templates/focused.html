@@ -22,9 +22,9 @@
   {% if review.last_read is none %}
     <p>Never read. It has the highest pick weight.</p>
   {% else %}
-    <p>
+    <p title="{{ review.last_read | exact_time }}">
       Marked read {{ review.reads }} time{{ '' if review.reads == 1 else 's' }}.
-      Last on {{ review.last_read | to_datetime('%Y-%m-%d') }}.
+      Last read {{ review.last_read | time_ago }}.
     </p>
     <p>
       {% if review.days_until_due > 0 %}

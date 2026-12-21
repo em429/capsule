@@ -31,13 +31,15 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, fold_text, forget_state, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
+from app.utils import digest_today, exact_time, fold_text, forget_state, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
 
 SEARCH_PAGE_SIZE = 50
 
 app = Flask(__name__)
 app.config.from_object(Config)
 app.jinja_env.filters["to_datetime"] = to_datetime
+app.jinja_env.filters["time_ago"] = time_ago
+app.jinja_env.filters["exact_time"] = exact_time
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
 app.jinja_env.filters["split_matches"] = split_matches
 
@@ -60,6 +62,22 @@ def has_context(book_id):
 
 
 app.jinja_env.globals["has_context"] = has_context
+
+
+# Pages listed under another page's navigation link.
+NAV_SECTIONS = {"book_annotations": "books_list", "freeform_edit": "freeform"}
+
+
+def nav_section():
+    """The endpoint of the navigation link to mark on this page, or None."""
+    if request.endpoint == "focused_view":
+        if request.args.get("archived", type=int):
+            return "archived"
+        return "books_list" if request.args.get("book_id", type=int) else None
+    return NAV_SECTIONS.get(request.endpoint, request.endpoint)
+
+
+app.jinja_env.globals["nav_section"] = nav_section
 
 
 def _credentials_ok(given_user, given_pass):
@@ -199,7 +217,8 @@ def update_last_read_route(annotation_id):
     return jsonify({
         "success": True,
         "new_timestamp": new_timestamp,
-        "display": to_datetime(new_timestamp),
+        "display": time_ago(new_timestamp),
+        "title": exact_time(new_timestamp),
     })
 
 
@@ -216,7 +235,8 @@ def undo_last_read_route(annotation_id):
     return jsonify({
         "success": True,
         "last_read": last_read,
-        "display": to_datetime(last_read) if last_read else None,
+        "display": time_ago(last_read) if last_read else None,
+        "title": exact_time(last_read) if last_read else None,
     })
 
 
@@ -489,7 +509,7 @@ def digest(day):
         return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
     previous_day, next_day = get_adjacent_digest_days(resolved, today)
-    return render_template(
+    page = render_template(
         "digest.html",
         day_label=day_label,
         previous_link=_digest_link(previous_day, today),
@@ -497,6 +517,8 @@ def digest(day):
         annotations=annotations,
         push_public_key=push.public_key(),
     )
+    # The service worker reads this to keep the latest digest for when there is no connection.
+    return page, {"X-Digest-Day": resolved}
 
 
 @app.route("/sw.js", methods=["GET"])

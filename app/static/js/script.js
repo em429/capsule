@@ -9,6 +9,13 @@ function reportSaveFailure(error) {
     alert('Could not save that change. Reload the page and try again.');
 }
 
+// The read button's text and hover date, from the server's answer. Both are null when unread.
+function showReadTime(btn, data) {
+    btn.querySelector('.last-read').textContent = data.display || 'mark as read';
+    if (data.title) btn.title = data.title;
+    else btn.removeAttribute('title');
+}
+
 // How long a "mark as read" can be taken back from the page.
 const UNDO_MILLISECONDS = 10000;
 
@@ -35,13 +42,21 @@ function offerUndo(btn, markedAt) {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 return response.json();
             })
-            .then(data => {
-                btn.querySelector('.last-read').textContent = data.display || 'mark as read';
-            })
+            .then(data => showReadTime(btn, data))
             .catch(reportSaveFailure)
             .finally(close);
     });
     btn.after(undo);
+}
+
+// The "more" menu in the navigation bar. <details> opens and closes it from its own
+// button; a tap elsewhere or Escape closes it too. pointerdown, because iOS doesn't send
+// clicks on plain text up to the document.
+const moreMenu = document.getElementById('more-menu');
+if (moreMenu) {
+    const closeUnless = (keepOpen) => { if (!keepOpen) moreMenu.open = false; };
+    document.addEventListener('pointerdown', (event) => closeUnless(moreMenu.contains(event.target)));
+    document.addEventListener('keydown', (event) => closeUnless(event.key !== 'Escape'));
 }
 
 // A form with data-confirm asks before it is sent. For what can't be undone.
@@ -54,22 +69,19 @@ document.addEventListener('submit', function(e) {
 document.addEventListener('click', function(e) {
     if (e.target.closest('.favorite-btn')) {
         const btn = e.target.closest('.favorite-btn');
-        const annotationId = btn.dataset.annotationId;
-        const isFavorite = btn.dataset.isFavorite === 'true';
 
-        if (confirm("Are you sure you want to " + (isFavorite ? "unfavorite" : "favorite") + " this annotation?")) {
-            fetch(`/toggle_favorite/${annotationId}`, { method: 'POST', headers: postHeaders() })
-                .then(response => {
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    return response.json();
-                })
-                .then(data => {
-                    // Use the stored state from the server, not the state this page had when it loaded.
-                    btn.dataset.isFavorite = data.is_favorite ? 'true' : 'false';
-                    btn.querySelector('svg').style.fill = data.is_favorite ? 'currentColor' : 'none';
-                })
-                .catch(reportSaveFailure);
-        }
+        // No confirm(): pressing the button again undoes it.
+        fetch(`/toggle_favorite/${btn.dataset.annotationId}`, { method: 'POST', headers: postHeaders() })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(data => {
+                // Use the stored state from the server, not the state this page had when it loaded.
+                btn.dataset.isFavorite = data.is_favorite ? 'true' : 'false';
+                btn.querySelector('svg').style.fill = data.is_favorite ? 'currentColor' : 'none';
+            })
+            .catch(reportSaveFailure);
     }
 
     // No confirm(): the card only dims, and pressing the button again undoes it.
@@ -98,8 +110,8 @@ document.addEventListener('click', function(e) {
                 return response.json();
             })
             .then(data => {
-                // `display` is formatted by the server with the same helper as the page, so the time zone matches.
-                btn.querySelector('.last-read').textContent = data.display;
+                // Formatted by the server with the same helpers as the page, so they agree.
+                showReadTime(btn, data);
                 offerUndo(btn, data.new_timestamp);
             })
             .catch(error => {
@@ -401,8 +413,10 @@ function setUpPush(panel) {
     const subscription = await currentSubscription();
     if (subscription && Notification.permission === 'granted'
         && sameKey(subscription, keyBytes(panel.dataset.publicKey))) {
-      // Re-send it, in case the server lost its copy.
-      await post('/push/subscribe', subscription.toJSON());
+      // Re-send it, in case the server lost its copy. That fails without a connection,
+      // on the saved digest, and the notifications are on all the same.
+      await post('/push/subscribe', subscription.toJSON())
+        .catch(error => console.warn('Could not re-send the subscription:', error));
       show(true, 'Daily notifications are on for this device.');
     } else {
       show(false, 'Get a notification with your digest every day.');

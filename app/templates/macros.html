@@ -189,9 +189,10 @@
   class="px-1 text-sm font-light whitespace-nowrap rounded bg-slate-200 dark:bg-sky-950 last-read-btn text-slate-400/70 dark:text-sky-800"
   data-annotation-id="{{ annotation.id }}"
   data-last-read="{{ annotation.last_read }}"
+  {% if annotation.last_read %}title="{{ annotation.last_read | exact_time }}"{% endif %}
 >
   {% if annotation.last_read %}
-    <span class="last-read">{{ annotation.last_read | to_datetime('%Y-%m-%d %H:%M:%S') }}</span>
+    <span class="last-read">{{ annotation.last_read | time_ago }}</span>
   {% else %}
     <span class="last-read">mark as read</span>
   {% endif %}

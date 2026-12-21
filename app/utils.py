@@ -17,6 +17,32 @@ def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
 
 
+def exact_time(value):
+    """The date and time behind a relative one, shown on hover."""
+    return to_datetime(value, "%Y-%m-%d %H:%M")
+
+
+def time_ago(value, now=None):
+    """How long ago the epoch time `value` was, such as "3 weeks ago"."""
+    seconds = (datetime.now().timestamp() if now is None else now) - value
+    if seconds < 60:
+        return "just now"
+    days = int(seconds // 86400)
+    if days >= 365:
+        number, unit = days // 365, "year"
+    elif days >= 30:
+        number, unit = min(days // 30, 11), "month"  # 360 days is not yet a year
+    elif days >= 7:
+        number, unit = days // 7, "week"
+    elif days >= 1:
+        number, unit = days, "day"
+    elif seconds >= 3600:
+        number, unit = int(seconds // 3600), "hour"
+    else:
+        number, unit = int(seconds // 60), "minute"
+    return f"{number} {unit}{'' if number == 1 else 's'} ago"
+
+
 # Letters that Unicode doesn't split into a plain letter and an accent. script.js has the same list.
 _PLAIN_LETTERS = (("ł", "l"), ("ø", "o"), ("đ", "d"), ("æ", "ae"), ("œ", "oe"))
 # The accents themselves, once NFKD has split them off. A regex, because search folds

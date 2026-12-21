@@ -47,7 +47,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import is_favorite, load_digests, load_state, read_count, to_datetime, toggle_favorite, update_last_read, split_matches
+from app.utils import is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
 import random
 
 def _uid(row_id):
@@ -307,7 +307,8 @@ class TestRoutes(CapsuleTestCase):
         response = self.client.post(
             f"/update_last_read/{NOTE_ID}", headers=self.csrf_headers())
         data = json.loads(response.data)
-        self.assertEqual(data["display"], to_datetime(data["new_timestamp"]))
+        self.assertEqual(data["display"], "just now")
+        self.assertEqual(data["title"], to_datetime(data["new_timestamp"], "%Y-%m-%d %H:%M"))
 
     def test_requires_login(self):
         self.client.environ_base.pop("HTTP_AUTHORIZATION")
@@ -965,7 +966,7 @@ class TestUndoRead(CapsuleTestCase):
         response = self.undo(self.mark())
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"success": True, "last_read": None, "display": None})
+        self.assertEqual(response.get_json(), {"success": True, "last_read": None, "display": None, "title": None})
         self.assertEqual(self.entry(), {"favorite": False, "last_read": None, "history": []})
 
     def test_undo_restores_the_earlier_time_count_and_interval(self):
@@ -978,7 +979,8 @@ class TestUndoRead(CapsuleTestCase):
         response = self.undo(marked_at)
 
         self.assertEqual(response.get_json()["last_read"], before["last_read"])
-        self.assertEqual(response.get_json()["display"], to_datetime(before["last_read"]))
+        self.assertEqual(response.get_json()["display"], "1 week ago")
+        self.assertEqual(response.get_json()["title"], to_datetime(before["last_read"], "%Y-%m-%d %H:%M"))
         # The old read time stays in the history: that reading did happen.
         self.assertEqual(self.entry(), {**before, "history": [before["last_read"]]})
 
@@ -1329,8 +1331,96 @@ class TestDigest(CapsuleTestCase):
         for path in ("/digest/today", f"/digest/{paris_today().isoformat()}"):
             self.assertEqual(self.day_links(path), {"prev": "/digest/2026-01-05"}, path)
 
+    def test_digest_page_names_its_day_for_the_offline_copy(self):
+        # The service worker reads this to keep the latest digest, not the last one looked at.
+        self.store_digest_days("2026-01-02")
+        today = paris_today().isoformat()
+        for path, day in (("/digest/today", today), (f"/digest/{today}", today), ("/digest/2026-01-02", "2026-01-02")):
+            self.assertEqual(self.client.get(path).headers.get("X-Digest-Day"), day, path)
+
     def test_only_digest_has_no_day_links(self):
         self.assertEqual(self.day_links("/digest/today"), {})
+
+
+class TestTimeAgo(unittest.TestCase):
+    def test_rounds_down_to_the_largest_whole_unit(self):
+        now, minute, hour, day = 1_800_000_000.0, 60, 3600, 86400
+        cases = [
+            (0, "just now"), (59, "just now"),
+            (minute, "1 minute ago"), (hour - 1, "59 minutes ago"),
+            (hour, "1 hour ago"), (day - 1, "23 hours ago"),
+            (day, "1 day ago"), (7 * day - 1, "6 days ago"),
+            (7 * day, "1 week ago"), (21 * day, "3 weeks ago"), (30 * day - 1, "4 weeks ago"),
+            (30 * day, "1 month ago"), (364 * day, "11 months ago"),
+            (365 * day, "1 year ago"), (800 * day, "2 years ago"),
+        ]
+        for seconds, words in cases:
+            self.assertEqual(time_ago(now - seconds, now=now), words, seconds)
+
+    def test_a_time_slightly_in_the_future_is_just_now(self):
+        self.assertEqual(time_ago(1_800_000_030.0, now=1_800_000_000.0), "just now")
+
+
+class TestReadTimeOnPages(CapsuleTestCase):
+    def setUp(self):
+        super().setUp()
+        self.read_at = time.time() - 22 * 86400
+        with open(self.state_path, "w") as f:
+            json.dump({NOTE_ID: {"favorite": False, "last_read": self.read_at}}, f)
+
+    def test_card_says_how_long_ago_and_keeps_the_date_for_hovering(self):
+        page = self.client.get(f"/book/{BOOK_TWO}").get_data(as_text=True)
+        self.assertIn('<span class="last-read">3 weeks ago</span>', page)
+        self.assertIn(f'title="{to_datetime(self.read_at, "%Y-%m-%d %H:%M")}"', page)
+        self.assertNotIn(to_datetime(self.read_at), page)
+
+    def test_unread_card_has_no_date_to_hover(self):
+        page = self.client.get(f"/book/{BOOK_ONE}").get_data(as_text=True)
+        self.assertIn("mark as read", page)
+        self.assertNotRegex(page, r'class="[^"]*last-read-btn[^>]*title=')
+
+    def test_focused_view_says_how_long_ago(self):
+        page = self.client.get(f"/focus/{NOTE_ID}?book_id={BOOK_TWO}", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Last read 3 weeks ago.", " ".join(page.split()))
+
+
+class TestNavigation(CapsuleTestCase):
+    PRIMARY = ["/", "/books", "/favorites", "/due", "/digest/today", "/search"]
+    MORE = ["/freeform", "/highlights_with_notes", "/archived", "/stats"]
+
+    def page(self, path):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, path)
+        nav = re.search(r"<nav[^>]*data-main-nav.*?</nav>", response.get_data(as_text=True), re.S)
+        return nav.group(0)
+
+    def current(self, path):
+        links = re.findall(r'<a [^>]*aria-current="page"[^>]*>', self.page(path))
+        return [re.search(r'href="([^"]+)"', link).group(1) for link in links]
+
+    def test_marks_the_link_to_the_current_page_and_no_other(self):
+        for path in self.PRIMARY + self.MORE:
+            self.assertEqual(self.current(path), [path], path)
+
+    def test_pages_within_a_section_mark_that_section(self):
+        self.assertEqual(self.current(f"/book/{BOOK_TWO}"), ["/books"])
+        self.assertEqual(self.current(f"/focused?book_id={BOOK_TWO}"), ["/books"])
+        self.assertEqual(self.current(f"/focused?book_id={BOOK_TWO}&archived=1"), ["/archived"])
+        self.assertEqual(self.current("/search?q=note"), ["/search"])
+        self.assertEqual(self.current("/books?show=other"), ["/books"])
+
+    def test_focused_view_of_all_books_marks_nothing(self):
+        self.assertEqual(self.current("/focused"), [])
+
+    def test_less_used_links_are_behind_more(self):
+        nav = self.page("/")
+        menu = re.search(r"<details.*?</details>", nav, re.S).group(0)
+        self.assertEqual(re.findall(r'<a [^>]*href="([^"]+)"', menu), self.MORE)
+        self.assertEqual(re.findall(r'<a [^>]*href="([^"]+)"', nav.replace(menu, "")), self.PRIMARY)
+
+    def test_more_is_marked_when_the_current_page_is_inside_it(self):
+        self.assertIn("data-current", re.search(r"<summary[^>]*>", self.page("/stats")).group(0))
+        self.assertNotIn("data-current", re.search(r"<summary[^>]*>", self.page("/books")).group(0))
 
 
 class TestLogin(CapsuleTestCase):
