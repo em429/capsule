@@ -297,6 +297,10 @@ async function smoke() {
     const listed = page.locator('#books-list li:visible');
     check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filters by author name');
     await shot('13-books-by-author.png');
+    await page.fill('#books-search', 'ORKENY');
+    check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filter ignores case and accents');
+    await page.fill('#books-search', 'bóók twö');
+    check((await listed.count()) === 1, 'accents typed by mistake still match');
     await page.goto(base + '/search');
     await page.fill('#search-q', 'örkény');
     await page.check('#search-authors');

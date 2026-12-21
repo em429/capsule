@@ -17,6 +17,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Show notes attached to highlights, and browse all highlights that have notes.
+- Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.

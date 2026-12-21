@@ -32,6 +32,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
+- [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter
 
 
 ## Feature ideas
@@ -50,7 +51,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ### Finding and connecting
 
-- **Search that ignores case and accents.** `örkény` doesn't find `Örkény` in highlight text or notes today, and `orkeny` finds neither.
 - **Mark the matched words in search results**, and load long result lists in pages.
 - **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
 - **Sort a book page by position in the book**, with chapter headings, as an alternative to the order the highlights were made in.

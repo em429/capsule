@@ -2,7 +2,9 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import tempfile
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -13,6 +15,24 @@ from app.review import default_interval_days, next_interval_days
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
+
+
+# Letters that Unicode doesn't split into a plain letter and an accent. script.js has the same list.
+_PLAIN_LETTERS = (("ł", "l"), ("ø", "o"), ("đ", "d"), ("æ", "ae"), ("œ", "oe"))
+# The accents themselves, once NFKD has split them off. A regex, because search folds
+# every highlight and looking at them one character at a time is several times slower.
+_ACCENTS = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
+
+
+def fold_text(text):
+    """text without case or accents, so that "Orkeny" and "örkény" both find "Örkény"."""
+    text = (text or "").casefold()
+    if text.isascii():
+        return text
+    text = _ACCENTS.sub("", unicodedata.normalize("NFKD", text))
+    for letter, plain in _PLAIN_LETTERS:
+        text = text.replace(letter, plain)
+    return text
 
 
 def digest_today():

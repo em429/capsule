@@ -487,6 +487,46 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn('data-author=""', page)
         self.assertIn('placeholder="Search books or authors"', page)
 
+    def search(self, **params):
+        return self.client.get("/search", query_string=params).get_data(as_text=True)
+
+    def add_accented_highlight(self):
+        with app.app_context():
+            add_highlight("book", "Tóték és Łódź", "Az Őrnagy és a margóvágó", notes="Gyönyörű jegyzet")
+
+    def test_search_matches_accented_text_whatever_the_case_or_accents(self):
+        self.add_accented_highlight()
+        for query in ("őrnagy", "ŐRNAGY", "ornagy", "Orna", "margovago"):
+            with self.subTest(query=query):
+                self.assertIn("margóvágó", self.search(q=query))
+
+    def test_search_matches_accented_notes_without_accents(self):
+        self.add_accented_highlight()
+        self.assertIn("margóvágó", self.search(q="gyonyoru"))
+
+    def test_search_with_accents_finds_unaccented_text(self):
+        self.assertIn("Third book highlight", self.search(q="thírd bóók"))
+
+    def test_search_authors_match_without_accents(self):
+        page = self.search(q="Orkeny", authors="1")
+        self.assertIn("2 results", page)
+        self.assertIn("Favorited highlight", page)
+
+    def test_search_book_title_matches_without_accents(self):
+        self.add_accented_highlight()
+        # "Ł" has no accent to strip off in Unicode, so it needs its own handling.
+        page = self.search(book="totek es lodz")
+        self.assertIn("margóvágó", page)
+        self.assertNotIn("Third book highlight", page)
+
+    def test_search_prefers_the_exact_book_title_over_an_accent_free_match(self):
+        with app.app_context():
+            add_highlight("book", "Resume", "about going on")
+            add_highlight("book", "Résumé", "about a career")
+        page = self.search(book="Résumé")
+        self.assertIn("about a career", page)
+        self.assertNotIn("about going on", page)
+
     def test_search_applies_filters(self):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
