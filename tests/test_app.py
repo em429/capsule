@@ -1658,6 +1658,28 @@ class TestHighlightWithoutPosition(CapsuleTestCase):
                 self.assertNotIn(b"calibre://", response.data, url)
 
 
+class TestDeletedRowsFromOtherUsers(CapsuleTestCase):
+    """Calibre keeps a row per user, and a deletion leaves a row without text under the
+    highlight's annot_id, next to another user's copy that still has it."""
+
+    def test_cards_show_the_text_of_the_surviving_copy(self):
+        path = os.path.join(self._tmpdir.name, "tombstone.db")
+        create_database(path, with_rows=False)
+        with sqlite3.connect(path) as conn:
+            conn.executemany(
+                "INSERT INTO annotations (id, annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (1, "both", BOOK_ONE, 1.0, _annot_data("Still in the desktop viewer")),
+                    (2, "both", BOOK_ONE, 2.0, json.dumps({"removed": True, "type": "highlight", "uuid": "both"})),
+                ],
+            )
+        with database_at(path):
+            # These two load their cards by id, unlike the book and search pages.
+            for url in ("/due", "/digest/today"):
+                response = self.get_unmarked(url)
+                self.assertIn(b"Still in the desktop viewer", response.data, url)
+
+
 class TestRowIdMigration(CapsuleTestCase):
     """State and digests written before highlights were keyed by annot_id."""
 
