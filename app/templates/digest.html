@@ -3,7 +3,14 @@
 {% block title %}Digest{% endblock %}
 {% block content %}
 <div class="ml-2">
-  <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">{{ day_label }}</h2>
+  <h2 class="mb-2 text-2xl font-bold text-sky-700 dark:text-sky-400">{{ day_label }}</h2>
+
+  {% if previous_link or next_link %}
+  <nav aria-label="Other days" class="flex justify-between gap-4 mb-4 text-sm text-sky-700 dark:text-sky-400">
+    {% if previous_link %}<a rel="prev" href="{{ previous_link.url }}" class="py-2 hover:underline">&larr; {{ previous_link.label }}</a>{% endif %}
+    {% if next_link %}<a rel="next" href="{{ next_link.url }}" class="py-2 ml-auto hover:underline">{{ next_link.label }} &rarr;</a>{% endif %}
+  </nav>
+  {% endif %}
 
   <div class="space-y-4">
     {% for annotation in annotations %}

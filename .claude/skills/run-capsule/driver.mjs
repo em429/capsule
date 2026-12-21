@@ -253,6 +253,19 @@ async function smoke() {
     check(scope === base + '/', 'digest page offers notifications and the service worker is active');
     await shot('07-digest.png');
 
+    // 9b. Day links: store a past day, step back to it from today, then return.
+    const digests = JSON.parse(readFileSync(paths.digests, 'utf8'));
+    const [todayIds] = Object.values(digests);
+    writeFileSync(paths.digests, JSON.stringify({ ...digests, '2026-01-02': todayIds }));
+    await page.reload();
+    await page.click('a[rel="prev"]');
+    await page.waitForURL(/\/digest\/2026-01-02/);
+    check((await page.locator('a[rel="prev"]').count()) === 0, 'oldest digest has no previous link');
+    await shot('07b-past-digest.png');
+    await page.click('a[rel="next"]');
+    await page.waitForURL(/\/digest\/today/);
+    check((await page.locator('a[rel="next"]').count()) === 0, "day links go back and forth; today has no next link");
+
     // 10. Archive a highlight: it leaves the book page, shows on the archived page, and can be restored.
     await page.goto(base + '/book/2');
     await noteCard.locator('.archive-btn').click();

@@ -627,6 +627,15 @@ def get_digest_annotations(day, create):
     return _get_annotations_by_ids(ids)
 
 
+def get_adjacent_digest_days(day, today):
+    """(previous, next) days to link from `day`'s digest, None where there is none.
+    Only stored days can be opened, plus today, whose digest is created on request."""
+    days = sorted(set(load_digests()) | {today})
+    earlier = [d for d in days if d < day]
+    later = [d for d in days if day < d <= today]
+    return (earlier[-1] if earlier else None, later[0] if later else None)
+
+
 def get_or_create_digest(day, now=None):
     """Highlight ids for `day`. The first call for a day picks and stores them, so later
     calls return the same three even after marks change the weights. A pick that has

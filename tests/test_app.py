@@ -2,6 +2,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import time
 from zoneinfo import ZoneInfo
 import sqlite3
@@ -1058,6 +1059,34 @@ class TestDigest(CapsuleTestCase):
         response = self.client.get("/digest/today")
         self.assertNotIn(b"prevHighlight", response.data)
 
+    def store_digest_days(self, *days):
+        with open(self.digest_path, "w") as f:
+            json.dump({day: [NOTE_ID] for day in days}, f)
+
+    def day_links(self, path):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, path)
+        return dict(re.findall(r'<a rel="(prev|next)" href="([^"]+)"', response.get_data(as_text=True)))
+
+    def test_past_day_links_to_the_nearest_stored_days(self):
+        self.store_digest_days("2026-01-09", "2026-01-02", "2026-01-05")  # not in date order
+        self.assertEqual(
+            self.day_links("/digest/2026-01-05"),
+            {"prev": "/digest/2026-01-02", "next": "/digest/2026-01-09"},
+        )
+
+    def test_oldest_day_has_no_previous_link_and_newest_past_day_leads_to_today(self):
+        self.store_digest_days("2026-01-02")  # today's digest is not stored
+        self.assertEqual(self.day_links("/digest/2026-01-02"), {"next": "/digest/today"})
+
+    def test_todays_digest_links_back_but_not_forward(self):
+        self.store_digest_days("2026-01-02", "2026-01-05", "2999-01-01")
+        for path in ("/digest/today", f"/digest/{paris_today().isoformat()}"):
+            self.assertEqual(self.day_links(path), {"prev": "/digest/2026-01-05"}, path)
+
+    def test_only_digest_has_no_day_links(self):
+        self.assertEqual(self.day_links("/digest/today"), {})
+
 
 class TestLogin(CapsuleTestCase):
     def anonymous(self):
@@ -1335,6 +1364,18 @@ class TestFreeform(CapsuleTestCase):
         with app.app_context():
             self.assertEqual(get_review_stats()["total"], 7)
             self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
+
+    def test_adding_keeps_the_type_and_title_for_the_next_passage(self):
+        self.csrf_headers()
+        page = self.client.post("/freeform", follow_redirects=True, data={
+            "csrf_token": "test-csrf-token", "kind": "other", "title": "Salt & Pepper #2",
+            "text": "From paper", "notes": "margin",
+        }).get_data(as_text=True)
+        form = page.split('<form method="post" action="/freeform"')[1].split("</form>")[0]
+        self.assertIn('<option value="other" selected>', form)
+        self.assertIn('value="Salt &amp; Pepper #2"', form)
+        self.assertNotIn("From paper", form)
+        self.assertNotIn("margin", form)
 
     def test_a_source_shows_where_the_chapter_name_would(self):
         with app.app_context():
