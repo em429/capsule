@@ -13,6 +13,8 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
 
+- **9 highlights are lost, and might be recoverable.** A cleanup of synced duplicates in Calibre on 2023-03-27 also deleted 9 highlights from one book that had no desktop copy. Their textless removal markers are still in the library, and no copy of the text was found in book files or the viewer cache. The one source not yet checked is a `metadata.db` from before that date, such as a Time Machine backup. The book and ids are in `data/lost-web-only-highlights.md` (not committed).
+
 ## Feature roadmap
 
 - [x] ability to favorite highlights, favorites page
