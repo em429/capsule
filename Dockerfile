@@ -8,8 +8,9 @@ COPY app/templates app/templates
 COPY app/static app/static
 RUN npm run build-css:prod
 
-# Stage 2: Python dependencies in a virtualenv.
-FROM python:3.12.6 AS builder
+# Stage 2: Python dependencies in a virtualenv. Every pinned package ships a wheel,
+# so the slim image is enough (no compiler needed).
+FROM python:3.12.6-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -18,7 +19,9 @@ WORKDIR /app
 
 RUN python -m venv .venv
 COPY requirements.txt ./
-RUN .venv/bin/pip install -r requirements.txt
+# pip is only needed for the install, so remove it from the venv that gets copied.
+RUN .venv/bin/pip install -r requirements.txt \
+    && .venv/bin/python -m pip uninstall -y pip
 
 # Stage 3: the runtime image.
 FROM python:3.12.6-slim
@@ -29,7 +32,10 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY --from=builder /app/.venv .venv/
-COPY . .
+# Copy only what the app imports at runtime. If you add a top-level file or folder
+# the app needs, add it here too (see CLAUDE.md).
+COPY app app
+COPY config.py ./
 COPY --from=css /build/app/static/css/output.css app/static/css/output.css
 
 EXPOSE 8080

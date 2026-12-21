@@ -25,7 +25,8 @@ AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db pyt
 # Tests: builds its own fixture database and temp state file; no real library needed
 python3 -m unittest discover -s tests
 
-# Deploy (Fly.io app `capsul`): snapshots metadata.db to the volume, then fly deploy
+# Deploy (Fly.io app `capsul`): starts the machine if stopped, snapshots metadata.db,
+# uploads it only when the volume's copy differs (SHA-256), and runs fly deploy in parallel
 CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ```
 
@@ -73,4 +74,5 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
 - Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
+- **Docker copies only what the app needs.** The Dockerfile's runtime stage copies `app/` and `config.py` (plus the built CSS) and nothing else. If an edit adds a top-level file or folder the app reads at runtime, add it to that `COPY` in the same change, or the deployed image will be missing it.
 - Keep changes focused. Don't refactor unrelated templates or CSS while fixing one thing.
