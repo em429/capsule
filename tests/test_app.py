@@ -328,7 +328,8 @@ class TestRoutes(CapsuleTestCase):
         saved = app.config["AUTH_PASSWORD"]
         app.config["AUTH_PASSWORD"] = None
         try:
-            self.assertEqual(self.client.get("/").status_code, 503)
+            with self.assertLogs(app.logger, "ERROR"):
+                self.assertEqual(self.client.get("/").status_code, 503)
         finally:
             app.config["AUTH_PASSWORD"] = saved
 
@@ -1065,13 +1066,16 @@ class PushTestCase(CapsuleTestCase):
 
     def test_failed_send_is_retried(self):
         self.post("/push/subscribe", SUBSCRIPTION)
-        self.assertEqual(self.send_at(9, side_effect=OSError("offline")).call_count, 1)
+        with self.assertLogs(app.logger, "ERROR"):
+            sender = self.send_at(9, side_effect=OSError("offline"))
+        self.assertEqual(sender.call_count, 1)
         self.assertEqual(self.send_at(10).call_count, 1)
 
     def test_gone_subscription_is_removed(self):
         self.post("/push/subscribe", SUBSCRIPTION)
         gone = WebPushException("gone", response=mock.Mock(status_code=410))
-        self.send_at(9, side_effect=gone)
+        with self.assertLogs(app.logger, "WARNING"):
+            self.send_at(9, side_effect=gone)
         with app.app_context():
             self.assertIsNone(get_subscription(SUBSCRIPTION["endpoint"]))
 
