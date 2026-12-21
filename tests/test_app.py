@@ -23,6 +23,7 @@ from app.models import (
     years_before,
     review_weight,
     get_review_stats,
+    get_due_annotations,
     _weighted_pick_ids,
 )
 from app.review import (
@@ -170,6 +171,24 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b'id="books-list"', response.data)
         self.assertNotIn(b"All books with highlights", response.data)
 
+    def test_due_page_route(self):
+        response = self.client.get("/due")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Due for review", response.data)
+
+    def test_due_count_matches_stats_and_drops_after_marking_read(self):
+        # Unread highlights are due, so the due list starts with the whole library.
+        with app.app_context():
+            total, annotations = get_due_annotations()
+            self.assertGreater(total, 0)
+            self.assertEqual(total, get_review_stats()["due"])
+            self.assertEqual(annotations[0]["last_read"], None)
+
+        self.client.post(f"/update_last_read/{annotations[0]['id']}", headers=self.csrf_headers())
+        with app.app_context():
+            total_after, _ = get_due_annotations()
+        self.assertEqual(total_after, total - 1)
+
     def test_web_app_manifest_is_served_and_linked(self):
         response = self.client.get("/")
         self.assertIn(b'rel="manifest"', response.data)
@@ -177,11 +196,13 @@ class TestRoutes(CapsuleTestCase):
         response = self.client.get("/static/manifest.webmanifest")
         self.assertEqual(response.status_code, 200)
         manifest = json.loads(response.data)
+        response.close()
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual({icon["sizes"] for icon in manifest["icons"]}, {"192x192", "512x512"})
         for icon in manifest["icons"]:
             icon_response = self.client.get(icon["src"])
             self.assertEqual(icon_response.status_code, 200)
+            icon_response.close()
 
     def test_book_annotations_route(self):
         response = self.client.get(f"/book/{BOOK_TWO}")

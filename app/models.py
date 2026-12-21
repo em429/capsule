@@ -16,6 +16,7 @@ from app.utils import chapter_array_to_str, load_state, read_count, read_flags, 
 
 
 RANDOM_PICK_COUNT = 3
+DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
 
 
 def get_db_connection():
@@ -387,6 +388,35 @@ def get_flashback_annotations(favorite_filter=None, read_filter=None):
             return {"years_ago": years_ago, "books": flashback_books}
 
     return {"years_ago": years_order[0], "books": []}
+
+
+def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=DUE_PAGE_LIMIT):
+    """Highlights due for review (weight 1.0 or more), most overdue first.
+    Returns (total_due, annotations): the total is after filters, and annotations
+    holds at most `limit` of them. Due means the same as the stats page's count."""
+    now = time.time() if now is None else now
+    state = load_state()
+    rows = _fetch(
+        """
+        SELECT a.id
+        FROM annotations a
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != '';
+        """
+    )
+
+    due = []
+    for row in rows:
+        annotation_id = row["id"]
+        is_fav, last_read = read_flags(state, annotation_id)
+        if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
+            continue
+        weight = review_weight(last_read, read_interval(state, annotation_id), now)
+        if weight >= 1.0:
+            due.append((weight, annotation_id))
+
+    due.sort(key=lambda item: item[0], reverse=True)
+    top_ids = [annotation_id for _, annotation_id in due[:limit]]
+    return len(due), _get_annotations_by_ids(top_ids)
 
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):

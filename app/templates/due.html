@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from 'macros.html' import highlight_component %}
+{% block title %}Due for Review{% endblock %}
+{% block content %}
+<div class="ml-2">
+  <h2 class="mb-2 text-2xl font-bold text-sky-700 dark:text-sky-400">Due for review</h2>
+  {% if total_due > annotations|length %}
+  <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">{{ total_due }} due. Showing the {{ limit }} most overdue.</p>
+  {% elif total_due %}
+  <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">{{ total_due }} due, most overdue first.</p>
+  {% endif %}
+
+  <div class="space-y-4">
+    {% for annotation in annotations %}
+    <div>{{ highlight_component(annotation) }}</div>
+    {% else %}
+    <p class="text-slate-700 dark:text-slate-300">Nothing is due right now.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

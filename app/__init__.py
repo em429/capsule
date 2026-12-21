@@ -15,6 +15,8 @@ from app.models import (
     search_annotations,
     get_review_stats,
     get_review_info,
+    get_due_annotations,
+    DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
 from app.utils import toggle_favorite, to_datetime, generate_calibre_url, update_last_read
@@ -184,6 +186,18 @@ def highlights_with_notes():
     favorite_filter, read_filter = get_filter_params()
     annotations = get_highlights_with_notes(favorite_filter, read_filter)
     return render_template("highlights_with_notes.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
+
+
+@app.route("/due", methods=["GET"])
+def due():
+    favorite_filter, read_filter = get_filter_params()
+    total_due, annotations = get_due_annotations(favorite_filter, read_filter)
+    return render_template(
+        "due.html",
+        annotations=annotations,
+        total_due=total_due,
+        limit=DUE_PAGE_LIMIT,
+    )
 
 
 @app.route("/stats", methods=["GET"])
