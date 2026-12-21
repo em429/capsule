@@ -26,8 +26,8 @@
   </div>
   {% endif %}
 
-  <div class="flex justify-between items-center">
-    <div class="flex items-center space-x-3">
+  <div class="flex flex-wrap justify-between items-center gap-x-3 gap-y-2">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <!-- favorite button-->
       {{ toggle_favorite(annotation) }}
 
@@ -41,7 +41,7 @@
     <!-- timestamp -->
     <a
       href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id) }}"
-      class="float-left mr-2 text-sm font-light text-slate-400/70 dark:text-sky-900"
+      class="ml-auto mr-2 shrink-0 whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900"
     >
       {{ annotation.timestamp | float | to_datetime() }}
     </a>
@@ -95,7 +95,7 @@
 
 {% macro last_read(annotation) %}
 <button
-  class="px-1 text-sm font-light rounded bg-slate-200 dark:bg-sky-950 last-read-btn text-slate-400/70 dark:text-sky-800"
+  class="px-1 text-sm font-light whitespace-nowrap rounded bg-slate-200 dark:bg-sky-950 last-read-btn text-slate-400/70 dark:text-sky-800"
   data-annotation-id="{{ annotation.id }}"
   data-last-read="{{ annotation.last_read }}"
 >
