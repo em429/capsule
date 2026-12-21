@@ -346,16 +346,24 @@ def _has_position(annotation):
     return annotation["spine_index"] is not None and annotation["start_cfi"] is not None
 
 
+def book_order(annotation):
+    """Sort key for the order of the book. Highlights without a position come last, and
+    the time they were made decides between equals."""
+    if not _has_position(annotation):
+        return (1, (), annotation["timestamp"])
+    position = context.position_key(annotation["spine_index"], annotation["start_cfi"])
+    return (0, position, annotation["timestamp"])
+
+
 def group_by_position(annotations):
     """(heading, annotations) pairs in the order of the book, one per chapter, or None
-    if nothing has a position. `annotations` come in the order they were made, which
-    decides ties and the order of those without a position, listed last."""
-    placed = [a for a in annotations if _has_position(a)]
+    if nothing has a position. Those without one are listed last."""
+    ordered = sorted(annotations, key=book_order)
+    placed = [a for a in ordered if _has_position(a)]
     if not placed:
         return None
-    placed.sort(key=lambda a: context.position_key(a["spine_index"], a["start_cfi"]))
     groups = [(name, list(run)) for name, run in groupby(placed, key=lambda a: a["chapter_name"])]
-    unplaced = [a for a in annotations if not _has_position(a)]
+    unplaced = ordered[len(placed):]
     if unplaced:
         groups.append(("No position in the book", unplaced))
     # A heading covers everything down to the next one, so a highlight outside any

@@ -2002,6 +2002,56 @@ class TestBookPositionOrder(CapsuleTestCase):
                 "# Opening", "ninth-char", "# Part Two Ending", "late",
             ])
 
+    def focused(self, query):
+        """The highlight on screen, its place in the list, and where the arrows lead."""
+        page = self.get_unmarked(f"/focused?{query}").get_data(as_text=True)
+        arrows = [
+            parse_qs(urlsplit(unescape(re.search(rf'<a[^>]*?href="([^"]*)"[^>]*?id="{name}-link"', page).group(1))).query)
+            ["annotation_id"][0]
+            for name in ("first", "prev", "next", "last")
+        ]
+        # The card comes first on the page; related highlights can follow.
+        shown = re.search(r"Passage ([\w-]+)\.", page).group(1)
+        return shown, " / ".join(re.search(r"<span>(\d+) / (\d+)</span>", page).groups()), arrows
+
+    def test_focused_view_of_a_book_steps_in_book_order(self):
+        with self.book_of(self.MADE):
+            self.assertEqual(
+                self.focused(f"book_id={BOOK_ONE}"),
+                ("ninth-char", "1 / 6", ["ninth-char", "ninth-char", "tenth-char", "imported-later"]),
+            )
+            self.assertEqual(
+                self.focused(f"book_id={BOOK_ONE}&annotation_id=tenth-node"),
+                ("tenth-node", "3 / 6", ["ninth-char", "tenth-char", "late", "imported-later"]),
+            )
+            walked = [self.focused(f"book_id={BOOK_ONE}&index={i}")[0] for i in range(6)]
+            self.assertEqual(walked, self.IN_BOOK)
+
+    def test_focused_view_puts_a_filtered_out_highlight_at_its_place_in_the_book(self):
+        with open(self.state_path, "w") as f:
+            json.dump({name: {"favorite": True, "last_read": None} for name in ("ninth-char", "late", "imported-later")}, f)
+        with self.book_of(self.MADE):
+            self.apply_filters("favorites", "off")
+            for name, place, before, after in (
+                ("tenth-node", "2 / 4", "ninth-char", "late"),
+                ("imported", "3 / 4", "late", "imported-later"),
+            ):
+                shown, at, arrows = self.focused(f"book_id={BOOK_ONE}&annotation_id={name}")
+                self.assertEqual((shown, at, arrows[1:3]), (name, place, [before, after]))
+
+    def test_archived_focused_view_of_a_book_steps_in_book_order(self):
+        with open(self.state_path, "w") as f:
+            json.dump({name: {"favorite": False, "last_read": None, "archived": True}
+                       for name in ("late", "tenth-char", "imported")}, f)
+        with self.book_of(self.MADE):
+            walked = [self.focused(f"book_id={BOOK_ONE}&archived=1&index={i}")[0] for i in range(3)]
+            self.assertEqual(walked, ["tenth-char", "late", "imported"])
+
+    def test_focused_view_of_all_books_stays_newest_first(self):
+        with self.book_of(self.MADE):
+            walked = [self.focused(f"index={i}")[0] for i in range(6)]
+            self.assertEqual(walked, [name for name, *_ in reversed(self.MADE)])
+
 
 class TestDeletedRowsFromOtherUsers(CapsuleTestCase):
     """Calibre keeps a row per user, and a deletion leaves a row without text under the

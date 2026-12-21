@@ -229,12 +229,13 @@ class TestExtractAndView(unittest.TestCase):
 
     def test_arrows_keep_the_context_open(self):
         self.extract()
-        _, html = self.get(in_context("imported"))
+        # In book order "imported", which has no position, comes after the others.
+        _, html = self.get(in_context("second-copy"))
         self.assertEqual(link(html, "next-link"),
-                         {"book_id": "1", "annotation_id": "second-copy", "context": "1"})
+                         {"book_id": "1", "annotation_id": "imported", "context": "1"})
         self.assertEqual(link(html, "prev-link"),
-                         {"book_id": "1", "annotation_id": "plain", "context": "1"})
-        _, html = self.get("/focused?book_id=1&annotation_id=imported")
+                         {"book_id": "1", "annotation_id": "missing", "context": "1"})
+        _, html = self.get("/focused?book_id=1&annotation_id=second-copy")
         self.assertNotIn("context", link(html, "next-link"))
 
     def test_show_more_widens_the_excerpt(self):

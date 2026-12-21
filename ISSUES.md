@@ -58,6 +58,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] related highlights under the focused view: passages from other books that share unusual words with this one
 - [x] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 - [x] a book page can be sorted by position in the book, with chapter headings
+- [x] focused view of a single book steps through it in book order
 
 
 ## Feature ideas

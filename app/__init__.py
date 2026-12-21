@@ -12,6 +12,7 @@ from app.models import (
     get_random_annotations,
     get_books_with_annotations,
     get_book_annotations,
+    book_order,
     group_by_position,
     get_favorited_annotations,
     get_archived_annotations,
@@ -328,12 +329,12 @@ def freeform_delete(highlight_id):
     return redirect(url_for("freeform"))
 
 
-def _position(annotations, requested, newest_first):
-    """Where `requested` belongs in a list ordered by the time highlights were made."""
-    when = requested["timestamp"]
-    if newest_first:
-        return sum(a["timestamp"] > when for a in annotations)
-    return sum(a["timestamp"] <= when for a in annotations)
+def _position(annotations, requested, one_book):
+    """Where `requested` belongs in the list focused view steps through: the order of
+    the book for one book, newest first for all of them."""
+    if one_book:
+        return sum(book_order(a) <= book_order(requested) for a in annotations)
+    return sum(a["timestamp"] > requested["timestamp"] for a in annotations)
 
 
 def _excerpt(annotation, more):
@@ -388,6 +389,9 @@ def focused_view():
     else:
         annotations = get_all_annotations(favorite_filter, read_filter)
         book_title = "All Books"
+    # One book is stepped through as it reads; all books, newest first.
+    if book_id:
+        annotations = sorted(annotations, key=book_order)
 
     if annotation_id:
         index = next((i for i, a in enumerate(annotations) if a["id"] == annotation_id), None)
@@ -396,8 +400,7 @@ def focused_view():
             requested = get_highlight_source(annotation_id)
             if requested is None:
                 abort(404)
-            # All Books lists newest first, a single book oldest first.
-            index = _position(annotations, requested, newest_first=not book_id)
+            index = _position(annotations, requested, one_book=bool(book_id))
             annotations = [*annotations[:index], requested, *annotations[index:]]
 
     if not annotations:
