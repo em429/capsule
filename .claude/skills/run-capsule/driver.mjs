@@ -204,6 +204,10 @@ async function smoke() {
       (await page.locator('.highlight', { hasText: 'Highlight with a note' }).count()) === 1,
       'front page under filters returns the one favorite that is also read',
     );
+    check(
+      (await page.locator('#filter-notice').innerText()).includes('read only · favorites only'),
+      'front page says which filters are on',
+    );
     await shot('04-filtered-random.png');
 
     // 6. Focused view applies the same filters.
@@ -211,18 +215,28 @@ async function smoke() {
     check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'focused view shows 1 / 1 under filters');
     await shot('05-focused-filtered.png');
 
+    // "clear" turns the filters off and stays on the highlight being read.
+    const focusedText = await page.locator('.highlight').innerText();
+    await Promise.all([page.waitForURL(/annotation_id=/), page.click('#clear-filters')]);
+    check(
+      (await page.locator('.highlight').innerText()) === focusedText &&
+        (await page.locator('#filter-notice').count()) === 0,
+      'clearing from focused view keeps the highlight and removes the notice',
+    );
+    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+    await context.request.post(base + '/apply_filters', {
+      form: { read_filter: 'read', favorite_filter: 'favorites' },
+      headers: { 'X-CSRFToken': csrf },
+    });
+
     // 7. A book with nothing matching shows the empty state, not a 500.
     await page.goto(base + '/focused?book_id=3');
     check((await page.getByText('No highlights to show').count()) > 0, 'empty focused view shows a message');
     await shot('06-focused-empty.png');
 
-    // 8. Reset filters and check the book shows everything again.
-    // POST with the CSRF token the page embeds in its <meta> tag.
-    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-    await context.request.post(base + '/apply_filters', {
-      form: { read_filter: 'off', favorite_filter: 'off' },
-      headers: { 'X-CSRFToken': csrf },
-    });
+    // 8. "clear" resets the filters, and the book shows everything again.
+    await page.click('#clear-filters');
+    await page.locator('#next-link').waitFor();
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
 

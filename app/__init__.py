@@ -242,12 +242,14 @@ def _freeform_page(template, values, error):
 @app.route("/freeform", methods=["GET", "POST"])
 def freeform():
     if request.method == "GET":
-        return _freeform_page("freeform.html", {}, None)
+        kept = {name: request.args.get(name, "") for name in ("kind", "title")}
+        return _freeform_page("freeform.html", kept, None)
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform.html", values, error)
     freeform_store.add_highlight(**values)
-    return redirect(url_for("freeform"))
+    # Keep the type and title filled in, for the next passage from the same source.
+    return redirect(url_for("freeform", kind=values["kind"], title=values["title"]))
 
 
 @app.route("/freeform/<highlight_id>/edit", methods=["GET", "POST"])

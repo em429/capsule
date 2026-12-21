@@ -99,6 +99,12 @@ function toggleChapterName(element) {
     chapterName.classList.toggle('hidden');
 }
 
+// Clears both filters from the "unread only · clear" line.
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('#clear-filters');
+    if (btn) applyFilters('off', 'off', btn.dataset.next);
+});
+
 // Filter dropdown
 //////////////////
 // Not every page has the filter menu (see base.html), so each element is checked before use.
@@ -128,7 +134,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-function applyFilters(readFilter, favoriteFilter) {
+// Reloads the page afterwards, or goes to nextUrl if given.
+function applyFilters(readFilter, favoriteFilter, nextUrl) {
     const params = new URLSearchParams();
     params.append('read_filter', readFilter);
     params.append('favorite_filter', favoriteFilter);
@@ -136,7 +143,8 @@ function applyFilters(readFilter, favoriteFilter) {
     fetch('/apply_filters', { method: 'POST', headers: postHeaders(), body: params })
         .then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            location.reload();
+            if (nextUrl) location.assign(nextUrl);
+            else location.reload();
         })
         .catch(reportSaveFailure);
 }

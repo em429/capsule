@@ -542,6 +542,66 @@ class TestRoutes(CapsuleTestCase):
         self.apply_filters("off", "off")
 
 
+class TestFilterNotice(CapsuleTestCase):
+    FILTERED_PAGES = (
+        "/", f"/book/{BOOK_TWO}", "/highlights_with_notes", "/due",
+        "/search?q=highlight", "/focused", f"/focused?book_id={BOOK_TWO}", "/books",
+    )
+
+    def page(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.get_data(as_text=True)
+
+    def test_no_notice_while_filters_are_off(self):
+        for url in self.FILTERED_PAGES:
+            self.assertNotIn('id="filter-notice"', self.page(url), url)
+
+    def test_filtered_pages_name_the_filters_and_offer_to_clear(self):
+        for values, label in (
+            (("off", "unread"), "unread only"),
+            (("off", "read"), "read only"),
+            (("favorites", "off"), "favorites only"),
+            (("non_favorites", "off"), "non-favorites only"),
+            (("non_favorites", "unread"), "unread only · non-favorites only"),
+        ):
+            self.apply_filters(*values)
+            for url in self.FILTERED_PAGES:
+                html = self.page(url)
+                self.assertIn(f"<span>{label}</span>", html, url)
+                self.assertIn('id="clear-filters"', html, url)
+
+    def test_notice_shows_when_the_filters_hide_everything(self):
+        # Nothing is favorited, so each of these pages comes up empty.
+        self.apply_filters("favorites", "off")
+        for url in self.FILTERED_PAGES:
+            html = self.page(url)
+            self.assertNotIn("Highlight with a note", html.split('id="books-list"')[0], url)
+            self.assertIn('id="filter-notice"', html, url)
+
+    def test_books_page_says_the_filters_apply_to_flashback(self):
+        self.apply_filters("off", "unread")
+        self.assertIn("Flashback: <span>unread only</span>", self.page("/books"))
+
+    def test_unfiltered_views_have_no_notice(self):
+        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
+        self.apply_filters("favorites", "unread")
+        for url in (
+            "/favorites", "/archived", "/freeform", "/stats", "/digest/today",
+            "/search", "/search?book=No+such+book", "/focused?archived=1",
+            f"/focused?archived=1&book_id={BOOK_ONE}", f"/context/{NOTE_ID}",
+        ):
+            self.assertNotIn('id="filter-notice"', self.page(url), url)
+
+    def test_clearing_from_focused_view_stays_on_the_highlight(self):
+        self.apply_filters("off", "unread")
+        html = self.page(f"/focused?book_id={BOOK_TWO}&index=1")
+        current = FAVORITE_ID if "Favorited highlight" in html else NOTE_ID
+        self.assertIn(
+            f'data-next="/focused?book_id={BOOK_TWO}&amp;annotation_id={current}"', html
+        )
+
+
 class TestQueries(CapsuleTestCase):
     def test_get_random_annotations(self):
         with app.app_context():
@@ -1294,6 +1354,18 @@ class TestFreeform(CapsuleTestCase):
         with app.app_context():
             self.assertEqual(get_review_stats()["total"], 7)
             self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
+
+    def test_adding_keeps_the_type_and_title_for_the_next_passage(self):
+        self.csrf_headers()
+        page = self.client.post("/freeform", follow_redirects=True, data={
+            "csrf_token": "test-csrf-token", "kind": "other", "title": "Salt & Pepper #2",
+            "text": "From paper", "notes": "margin",
+        }).get_data(as_text=True)
+        form = page.split('<form method="post" action="/freeform"')[1].split("</form>")[0]
+        self.assertIn('<option value="other" selected>', form)
+        self.assertIn('value="Salt &amp; Pepper #2"', form)
+        self.assertNotIn("From paper", form)
+        self.assertNotIn("margin", form)
 
     def test_a_source_shows_where_the_chapter_name_would(self):
         with app.app_context():

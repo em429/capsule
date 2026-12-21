@@ -2,12 +2,14 @@
 
 {% block title %}{{ book_data.book_title }}{% endblock %}
 
+{% from 'macros.html' import filter_notice %}
 {% block content %}
 <div class="flex items-baseline space-x-2">
     <h1 class="mb-6 ml-2 text-3xl font-bold text-sky-900 dark:text-sky-400">
         {{ book_data.book_title }}</h1>
 
 </div>
+{{ filter_notice() }}
 <div class="space-y-4">
     {% for annotation in book_data.annotations %}
     <div class="">

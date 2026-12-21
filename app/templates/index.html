@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Random{% endblock %}
+{% from 'macros.html' import filter_notice %}
 {% block content %}
+{{ filter_notice() }}
 <div class="space-y-6">
   {% for annotation in annotations %}
     {{highlight_component(annotation)}}
