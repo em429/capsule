@@ -34,8 +34,10 @@
       <!-- archive button -->
       {{ toggle_archived(annotation) }}
 
-      <!-- open in epub-viewer button -->
-      {{ open_in_epub_viewer(annotation) }}
+      <!-- open in epub-viewer button, only for highlights with a position in the book -->
+      {% if annotation.spine_index is not none and annotation.start_cfi is not none %}
+        {{ open_in_epub_viewer(annotation) }}
+      {% endif %}
 
       <!-- last read timestamp -->
       {{ last_read(annotation) }}

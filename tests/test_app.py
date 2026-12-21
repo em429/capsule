@@ -1131,6 +1131,25 @@ class TestArchive(CapsuleTestCase):
         self.assertIn(b"No archived highlights", page)
 
 
+class TestHighlightWithoutPosition(CapsuleTestCase):
+    """Imported highlights have no spine_index or CFI, so there is nothing to open."""
+
+    def test_pages_render_without_a_viewer_link(self):
+        path = os.path.join(self._tmpdir.name, "positionless.db")
+        create_database(path, with_rows=False)
+        with sqlite3.connect(path) as conn:
+            conn.execute(
+                "INSERT INTO annotations (annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
+                ("imported", BOOK_ONE, 1.0, json.dumps({"highlighted_text": "No position here"})),
+            )
+        with database_at(path):
+            for url in ("/", f"/book/{BOOK_ONE}", "/focused", "/search?q=position", "/due", "/digest/today"):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200, url)
+                self.assertIn(b"No position here", response.data, url)
+                self.assertNotIn(b"calibre://", response.data, url)
+
+
 class TestRowIdMigration(CapsuleTestCase):
     """State and digests written before highlights were keyed by annot_id."""
 
