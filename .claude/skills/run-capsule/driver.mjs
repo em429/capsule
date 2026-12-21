@@ -290,6 +290,20 @@ async function smoke() {
     await page.click('#context-back');
     await page.waitForURL(/\/book\/2/);
     check(true, 'back returns to the list');
+
+    // 14. Author names: the books list filters on them as you type, and search matches them on request.
+    await page.goto(base + '/books');
+    await page.fill('#books-search', 'örkény');
+    const listed = page.locator('#books-list li:visible');
+    check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filters by author name');
+    await shot('13-books-by-author.png');
+    await page.goto(base + '/search');
+    await page.fill('#search-q', 'örkény');
+    await page.check('#search-authors');
+    await page.click('form button[type="submit"]');
+    await page.waitForURL(/authors=1/);
+    check((await page.locator('.highlight').count()) === 2, 'search matches author names when asked');
+    await shot('14-search-by-author.png');
   } finally {
     await browser.close();
   }

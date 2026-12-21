@@ -504,6 +504,7 @@ def search():
     favorite_filter, read_filter = get_filter_params()
     query = request.args.get("q", "").strip()[:200]
     book_title = request.args.get("book", "").strip()[:200]
+    match_authors = request.args.get("authors") == "1"
 
     books = get_books_with_annotations()
     book_id = None
@@ -518,12 +519,13 @@ def search():
     book_not_found = bool(book_title) and book_id is None
     results = []
     if searched and not book_not_found:
-        results = search_annotations(query, book_id, favorite_filter, read_filter)
+        results = search_annotations(query, book_id, favorite_filter, read_filter, match_authors)
 
     return render_template(
         "search.html",
         query=query,
         book_title=book_title,
+        match_authors=match_authors,
         books=books,
         searched=searched,
         book_not_found=book_not_found,

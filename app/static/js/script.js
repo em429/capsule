@@ -157,7 +157,7 @@ if (booksSearch) {
     const query = booksSearch.value.trim().toLowerCase();
     let shown = 0;
     document.querySelectorAll('#books-list li').forEach(item => {
-      const match = item.dataset.title.includes(query);
+      const match = item.dataset.title.includes(query) || item.dataset.author.includes(query);
       item.classList.toggle('hidden', !match);
       if (match) shown++;
     });
