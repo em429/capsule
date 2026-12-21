@@ -1,0 +1,71 @@
+{# The streak and the calendar of reading days on the stats page. One hue, darker for more
+   reads; in dark mode the ramp runs the other way. Both ramps are checked for even steps. #}
+{% set shades = [
+  'bg-slate-200 dark:bg-slate-700',
+  'bg-sky-400 dark:bg-sky-700',
+  'bg-sky-600 dark:bg-sky-500',
+  'bg-sky-800 dark:bg-sky-300',
+  'bg-sky-950 dark:bg-sky-100',
+] %}
+<h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">Reading history</h2>
+
+<div class="grid grid-cols-2 gap-3 mb-3">
+  <div class="{{ card }}">
+    <p class="{{ label }}">Current streak</p>
+    <p class="{{ value }}" id="streak">{{ history.streak }} day{{ '' if history.streak == 1 else 's' }}</p>
+    {% if history.streak and not history.today %}<p class="{{ label }}">Read one today to keep it</p>{% endif %}
+  </div>
+  <div class="{{ card }}"><p class="{{ label }}">Read today</p><p class="{{ value }}">{{ history.today }}</p></div>
+</div>
+
+<div class="{{ card }} mb-8">
+  <div class="flex gap-1 text-[10px] leading-none text-slate-500 dark:text-sky-300">
+    {# Names every other weekday, beside its row. #}
+    <div class="grid grid-rows-7 gap-[2px] pt-4" aria-hidden="true">
+      {% for name in ['Mon', '', 'Wed', '', 'Fri', '', ''] %}<span class="self-center">{{ name }}</span>{% endfor %}
+    </div>
+    <div class="flex-1 min-w-0">
+      <div class="grid grid-flow-col auto-cols-fr gap-[2px] h-4" aria-hidden="true">
+        {% for month in history.months %}<span class="min-w-0 whitespace-nowrap">{{ month }}</span>{% endfor %}
+      </div>
+      <div id="reading-calendar" class="grid grid-flow-col grid-rows-7 auto-cols-fr gap-[2px]"
+           role="img" aria-label="Calendar of reading days, last {{ history.weeks | length }} weeks">
+        {% for week in history.weeks %}
+          {% for cell in week %}
+            {% if cell %}
+            <span class="aspect-square rounded-sm {{ shades[cell.level] }}" data-day="{{ cell.day.isoformat() }}" data-level="{{ cell.level }}"
+                  title="{{ cell.day.strftime('%a %d %b %Y') }}: {{ cell.count }} read"></span>
+            {% else %}
+            <span></span>
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap justify-between items-center gap-2 mt-3 text-xs text-slate-500 dark:text-sky-300">
+    <p id="calendar-readout" role="status">Tap a day to see its count.</p>
+    <p class="flex items-center gap-1">
+      {% for name in ['0', '1', '2–4', '5–9', '10+'] %}
+      <span class="inline-block size-3 rounded-sm {{ shades[loop.index0] }}" aria-hidden="true"></span><span class="mr-1">{{ name }}</span>
+      {% endfor %}
+    </p>
+  </div>
+
+  {% if history.read_days %}
+  <details class="mt-3 text-sm text-slate-600 dark:text-sky-200">
+    <summary class="cursor-pointer">Days read in these weeks: {{ history.read_days | length }}</summary>
+    <table class="mt-2">
+      <thead><tr class="text-left"><th class="pr-6 font-semibold">Day</th><th class="font-semibold">Read</th></tr></thead>
+      <tbody>
+        {% for cell in history.read_days %}
+        <tr><td class="pr-6">{{ cell.day.strftime('%a %d %b %Y') }}</td><td class="tabular-nums">{{ cell.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+
+  <p class="mt-3 text-xs text-slate-500 dark:text-sky-300">For reads made before every mark was logged, only each highlight's latest one is counted.</p>
+</div>

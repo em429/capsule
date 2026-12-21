@@ -23,6 +23,7 @@ from app.models import (
     get_highlights_with_notes,
     search_annotations,
     get_review_stats,
+    get_reading_history,
     get_review_info,
     get_due_annotations,
     count_due,
@@ -658,6 +659,7 @@ def stats():
     return render_template(
         "stats.html",
         stats=get_review_stats(),
+        history=get_reading_history(),
         base_interval=BASE_INTERVAL_DAYS,
         max_interval=MAX_INTERVAL_DAYS,
         unread_weight=UNREAD_WEIGHT,

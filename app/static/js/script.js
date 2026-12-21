@@ -345,6 +345,18 @@ if (document.querySelector('[data-step]')) {
   });
 }
 
+// Reading calendar (stats page)
+////////////////////////////////
+// A phone has no hover to show a day's title, so a tap (or pointing at it) writes it below.
+const calendar = document.getElementById('reading-calendar');
+if (calendar) {
+  const readout = document.getElementById('calendar-readout');
+  ['pointerover', 'click'].forEach((type) => calendar.addEventListener(type, (event) => {
+    const day = event.target.closest('[data-day]');
+    if (day) readout.textContent = day.title;
+  }));
+}
+
 // Highlight navigation buttons
 ///////////////////////////////
 

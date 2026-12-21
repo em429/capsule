@@ -9,10 +9,11 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from itertools import groupby
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from flask import current_app
 
-from app import context, related
+from app import context, history, related
 from app.review import SECONDS_PER_DAY, review_weight
 from app.utils import (
     archived_ids_json,
@@ -264,6 +265,23 @@ def get_review_stats(now=None):
     )
     stats["marks_per_read"] = stats["marks"] / stats["read"] if stats["read"] else 0.0
     return stats
+
+
+def get_reading_history(now=None):
+    """The streak and calendar on the stats page. Read straight from the state file:
+    reading an archived highlight, or one since removed from Calibre, still counts."""
+    zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
+    today = datetime.fromtimestamp(time.time() if now is None else now, zone).date()
+    days = history.read_days(load_state(), zone)
+    weeks = history.calendar_weeks(days, today)
+    shown = [cell for week in weeks for cell in week if cell]
+    return {
+        "streak": history.streak(days, today),
+        "today": days.get(today, 0),
+        "weeks": weeks,
+        "months": history.month_labels(weeks),
+        "read_days": [cell for cell in reversed(shown) if cell["count"]],
+    }
 
 
 def get_books_with_annotations():

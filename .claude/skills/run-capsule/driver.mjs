@@ -686,6 +686,28 @@ async function smoke() {
     check(true, 'swiping moves through a review session');
     await touch.close();
 
+    // 19e. The stats page shows the streak and a calendar of reading days.
+    const past = readState();
+    past['made-up'] = {
+      history: [1, 3, 7, 12].flatMap((reads, i) => Array(reads).fill(Date.now() / 1000 - (i * 9 + 3) * 86400)),
+    };
+    writeFileSync(paths.state, JSON.stringify(past));
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(base + '/stats');
+    check((await page.locator('#streak').innerText()) === '1 day', 'reading today makes a streak of one day');
+    const todayCell = page.locator('#reading-calendar [data-day]').last();
+    check((await todayCell.getAttribute('data-level')) !== '0', 'today is filled in on the calendar');
+    await todayCell.click();
+    check(/: \d+ read$/.test(await page.locator('#calendar-readout').innerText()), 'tapping a day shows its count');
+    check(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'the calendar fits a 375px phone',
+    );
+    await page.screenshot({ path: join(paths.shots, '34-history.png'), fullPage: true });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '35-history-dark.png'), fullPage: true });
+    await page.emulateMedia({ colorScheme: 'light' });
+
     // 20. The latest digest is kept on the phone, and opens without a connection.
     network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
     const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });

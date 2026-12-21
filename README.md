@@ -24,6 +24,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows your filters, and lives in the page address, so reloading keeps the same set.
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
+- The stats page shows your current streak and a calendar of the days you read over the last 26 weeks.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
 
 ### Requirements
@@ -258,6 +259,7 @@ config.py               settings from environment variables
 app/__init__.py         routes
 app/models.py           SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
+app/history.py          reading days, the streak and the calendar
 app/freeform.py         highlights that aren't in Calibre
 app/context.py          finds a highlight in its book's text
 tools/                  book text extraction, backups, one-time Readwise import

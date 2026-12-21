@@ -60,13 +60,13 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] review session: up to 10 due highlights one at a time, with "read, next", skip and a count, started from the due page
 - [x] swipe left or right to move between highlights in focused view and review sessions; on a computer the arrows move and f, r, a favorite, mark read and archive
 - [x] focused view of a book resumes where you stopped stepping through it
+- [x] reading history on the stats page: the current streak and a 26-week calendar of reading days
 - [ ] ability to edit existing notes, and add new notes -- should new notes be stored in calibre or no?
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
 ## Feature ideas
 
 ### Reviewing
-- **Review history and streak.** Show a calendar of reading days and the current streak on the stats page. Every mark is already logged (`history` in the state file); from before the log, only each highlight's last read is known.
 - feature to surface highlights / books relevant to my current life. how will the app know about my current life goals / problems to solve? open to ideas on how to tackle this. pls give different approahes, with cons and pros.
 
 ### Writing and sharing

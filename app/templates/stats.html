@@ -21,6 +21,8 @@
   <div class="{{ card }}"><p class="{{ label }}">Marks per read highlight</p><p class="{{ value }}">{{ '%.1f' | format(s.marks_per_read) }}</p></div>
 </div>
 
+{% include "components/reading_history.html" %}
+
 <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">Time since last read</h2>
 <div class="mb-8 space-y-2">
   {% for name, count in s.buckets %}
