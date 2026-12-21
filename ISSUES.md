@@ -9,6 +9,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - **The offline digest is not confirmed to work on a phone.** The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
+- look into filtering in flashbacks, and anywhere else where the filter is not changeable but remains from another pages filters, flashbacks being an example of this
 
 ## Feature roadmap
 
