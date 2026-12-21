@@ -40,6 +40,9 @@ MIN_OVERLAP = 40     # Shorter shared passages don't make two highlights near-du
 # The owner's choices. Prospero and stock or options trading are not imported:
 EXCLUDED_DOCUMENT_TAGS = {"prospero", "trading"}
 EXCLUDED_NAMES = re.compile(r"prospero|kailas|trading|trader|stock market|\boptions\b", re.I)  # title or author
+# These go straight to an "other item" category, without being asked about. The first part is
+# looked for in the title or author, ignoring case, accents, spaces and punctuation.
+AUTOMATIC_CATEGORIES = (("lindynewsletter", "Lindy Newsletter"), ("kiszamolo", "Kiszamolo"))
 
 
 # Reading the export
@@ -65,8 +68,10 @@ def _is_excluded(row):
 
 def automatic_answer(title, author):
     """The match for a title that is filed without asking, or None."""
-    if "lindynewsletter" in re.sub(r"\s", "", f"{title} {author}").casefold():
-        return {"to": "freeform", "kind": "other", "title": "Lindy Newsletter"}
+    name = _plain(f"{title} {author}").replace(" ", "")
+    for marker, category in AUTOMATIC_CATEGORIES:
+        if marker in name:
+            return {"to": "freeform", "kind": "other", "title": category}
     return None
 
 

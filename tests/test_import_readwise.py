@@ -124,6 +124,12 @@ class ImportTestCase(unittest.TestCase):
         self.assertEqual([(i["kind"], i["title"]) for i in plan["seed"]["freeform"]],
                          [(expected["kind"], expected["title"])] * 2)
 
+    def test_kiszamolo_is_filed_automatically_with_or_without_accents(self):
+        expected = {"to": "freeform", "kind": "other", "title": "Kiszamolo"}
+        self.assertEqual(rw.automatic_answer("Zsugori vagy takar\u00e9kos?", "Kiszamolo"), expected)
+        self.assertEqual(rw.automatic_answer("Kisz\u00e1mol\u00f3 Akad\u00e9mia 1", "Kisz\u00e1mol\u00f3"), expected)
+        self.assertIsNone(rw.automatic_answer("Dune", "Frank Herbert"))
+
     def test_candidates_match_subtitled_title_and_asin(self):
         score, book_id = rw.candidates("Dune: Deluxe Edition", "Frank Herbert", set(), self.library)[0]
         self.assertEqual(book_id, 1)
