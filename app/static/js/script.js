@@ -31,6 +31,20 @@ document.addEventListener('click', function(e) {
         }
     }
 
+    // No confirm(): the card only dims, and pressing the button again undoes it.
+    // The highlight leaves (or returns to) the lists on the next page load.
+    if (e.target.closest('.archive-btn')) {
+        const btn = e.target.closest('.archive-btn');
+
+        fetch(`/toggle_archived/${btn.dataset.annotationId}`, { method: 'POST', headers: postHeaders() })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(data => showArchived(btn, data.is_archived))
+            .catch(reportSaveFailure);
+    }
+
     if (e.target.closest('.last-read-btn')) {
         const btn = e.target.closest('.last-read-btn');
         const annotationId = btn.dataset.annotationId;
@@ -47,6 +61,23 @@ document.addEventListener('click', function(e) {
             .catch(reportSaveFailure);
     }
 });
+
+// Dim a card whose state no longer matches the page it is on: archived on a normal
+// page, or unarchived on the archived page.
+function showArchived(btn, isArchived) {
+    btn.dataset.isArchived = isArchived ? 'true' : 'false';
+    btn.title = isArchived ? 'Unarchive' : 'Archive';
+    btn.setAttribute('aria-label', btn.title);
+    const onArchivedPage = window.location.pathname === '/archived';
+    btn.closest('.highlight').classList.toggle('opacity-50', isArchived !== onArchivedPage);
+
+    // Focused view: archiving removes this highlight from the list, so the next one
+    // takes its index. Without this, "next" would skip one.
+    const nextLink = document.getElementById('next-link');
+    if (nextLink) {
+        nextLink.href = isArchived ? nextLink.dataset.archivedHref : nextLink.dataset.href;
+    }
+}
 
 function toggleChapterName(element) {
     const chapterName = element.previousElementSibling;

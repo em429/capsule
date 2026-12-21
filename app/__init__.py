@@ -11,6 +11,7 @@ from app.models import (
     get_books_with_annotations,
     get_book_annotations,
     get_favorited_annotations,
+    get_archived_annotations,
     get_all_annotations,
     get_recent_books,
     get_flashback_annotations,
@@ -23,7 +24,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import digest_today, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -148,6 +149,11 @@ def toggle_favorite_route(annotation_id):
     return jsonify({"success": True, "is_favorite": toggle_favorite(annotation_id)})
 
 
+@app.route("/toggle_archived/<int:annotation_id>", methods=["POST"])
+def toggle_archived_route(annotation_id):
+    return jsonify({"success": True, "is_archived": toggle_archived(annotation_id)})
+
+
 @app.route("/update_last_read/<int:annotation_id>", methods=["POST"])
 def update_last_read_route(annotation_id):
     new_timestamp = update_last_read(annotation_id)
@@ -165,6 +171,11 @@ def favorites():
     return render_template(
         "favorites.html", favorited_annotations=favorited_annotations
     )
+
+
+@app.route("/archived", methods=["GET"])
+def archived():
+    return render_template("archived.html", archived_annotations=get_archived_annotations())
 
 
 @app.route("/focused", methods=["GET"])

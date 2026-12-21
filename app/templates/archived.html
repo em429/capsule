@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from 'macros.html' import highlight_component %}
+{% block title %}Archived{% endblock %}
+{% block content %}
+<div class="space-y-12">
+  {% for book_id, book_data in archived_annotations.items() %}
+  <div class="book-section">
+    <h2 class="mb-4 ml-2 text-2xl font-semibold text-sky-600 dark:text-sky-400">
+      <a href="{{ url_for('book_annotations', book_id=book_id) }}" class="hover:underline">
+        {{ book_data.book_title }}</a
+      >
+    </h2>
+    <div class="space-y-4">
+      {% for annotation in book_data.annotations %}
+      <div>{{ highlight_component(annotation, show_title=False) }}</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <p class="text-slate-700 dark:text-slate-300">No archived highlights.</p>
+  {% endfor %}
+</div>
+{% endblock %}

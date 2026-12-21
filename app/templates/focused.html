@@ -52,6 +52,8 @@
     </div>
     <a
       href="{{ url_for('focused_view', book_id=book_id, index=index+1) }}"
+      data-href="{{ url_for('focused_view', book_id=book_id, index=index+1) }}"
+      data-archived-href="{{ url_for('focused_view', book_id=book_id, index=index) }}"
       class="flex justify-center items-center w-20 h-10 font-bold dark:border-sky-600"
       id="next-link"
     >
