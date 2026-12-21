@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import json
 import os
 import time
@@ -14,6 +15,7 @@ from unittest import mock
 from pywebpush import WebPushException
 
 from app import app
+from app.freeform import add_highlight
 from app.push import get_subscription, public_key, send_digest_if_due
 from app.models import (
     get_random_annotations,
@@ -1162,6 +1164,30 @@ class TestFreeform(CapsuleTestCase):
         with app.app_context():
             self.assertEqual(get_review_stats()["total"], 7)
             self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
+
+    def test_a_source_shows_where_the_chapter_name_would(self):
+        with app.app_context():
+            add_highlight("other", "Essays", "Filed", highlight_id="ff-src", source="On Gambling")
+        for url in ("/freeform", "/focused?book_id=" + str(self.only_collection()[0])):
+            self.assertIn(b"On Gambling", self.client.get(url).data, url)
+
+    def test_a_file_from_before_sources_still_loads_and_gains_the_column(self):
+        with contextlib.closing(sqlite3.connect(self.freeform_path)) as conn, conn:
+            conn.executescript("""
+                DROP TABLE IF EXISTS highlights; DROP TABLE IF EXISTS collections;
+                CREATE TABLE collections (id INTEGER PRIMARY KEY, kind TEXT NOT NULL,
+                                          title TEXT NOT NULL, UNIQUE (kind, title));
+                CREATE TABLE highlights (id TEXT PRIMARY KEY, collection_id INTEGER NOT NULL,
+                                         text TEXT NOT NULL, notes TEXT, timestamp REAL NOT NULL);
+                INSERT INTO collections VALUES (1, 'other', 'Essays');
+                INSERT INTO highlights VALUES ('ff-old', 1, 'Old one', NULL, 1.0);
+            """)
+        self.assertIn(b"Old one", self.client.get("/freeform").data)
+        with app.app_context():
+            add_highlight("other", "Essays", "New one", source="On Gambling")
+        page = self.client.get("/freeform").data
+        for part in (b"Old one", b"New one", b"On Gambling"):
+            self.assertIn(part, page)
 
     def test_favorite_and_archive_work_on_freeform_highlights(self):
         self.add()

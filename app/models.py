@@ -71,9 +71,13 @@ def _create_views(conn):
     if os.path.exists(freeform):
         conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
         books += " UNION ALL SELECT -id, title, kind FROM freeform.collections"
-        annotations += """
+        # A highlight's source takes the chapter's place. A file that hasn't been
+        # written to since the column was added doesn't have it yet.
+        columns = [row[1] for row in conn.execute("PRAGMA freeform.table_info(highlights)")]
+        source = "iif(source IS NULL, NULL, json_array(source))" if "source" in columns else "NULL"
+        annotations += f"""
             UNION ALL
-            SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, NULL
+            SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, {source}
             FROM freeform.highlights
             """
 
@@ -414,7 +418,7 @@ def get_freeform_annotations():
     state = load_state()
     rows = _fetch(
         f"""
-        SELECT a.id, a.highlighted_text, a.notes, a.timestamp,
+        SELECT a.id, a.highlighted_text, a.notes, a.chapter_array, a.timestamp,
                b.id as book_id, b.title as book_title, b.kind
         FROM all_annotations a
         JOIN all_books b ON a.book = b.id
@@ -441,7 +445,7 @@ def get_freeform_annotations():
                 "spine_index": None,
                 "start_cfi": None,
                 "timestamp": row["timestamp"],
-                "chapter_name": "",
+                "chapter_name": chapter_array_to_str(row["chapter_array"]),
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": False,

@@ -5,6 +5,7 @@ deploy.sh never touches. Highlights are grouped into collections by (kind, title
 models.py reads them through its views, where a collection is a "book" whose id is
 the collection id negated.
 """
+import contextlib
 import os
 import sqlite3
 import time
@@ -27,7 +28,8 @@ CREATE TABLE IF NOT EXISTS highlights (
     collection_id INTEGER NOT NULL REFERENCES collections(id),
     text TEXT NOT NULL,
     notes TEXT,
-    timestamp REAL NOT NULL
+    timestamp REAL NOT NULL,
+    source TEXT  -- the article a highlight came from, when the collection is a category
 );
 """
 
@@ -38,6 +40,10 @@ def _connect():
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    # Files made before highlights had a source lack the column.
+    if "source" not in [row["name"] for row in conn.execute("PRAGMA table_info(highlights)")]:
+        with contextlib.suppress(sqlite3.OperationalError):  # another worker just added it
+            conn.execute("ALTER TABLE highlights ADD COLUMN source TEXT")
     return conn
 
 
@@ -48,15 +54,15 @@ def _collection_id(conn, kind, title):
     ).fetchone()["id"]
 
 
-def add_highlight(kind, title, text, notes=None, timestamp=None, highlight_id=None):
+def add_highlight(kind, title, text, notes=None, timestamp=None, highlight_id=None, source=None):
     """Store a highlight and return its id. An id that already exists is left alone."""
     highlight_id = highlight_id or f"ff-{uuid.uuid4().hex}"
     with closing(_connect()) as conn, conn:
         conn.execute(
-            "INSERT OR IGNORE INTO highlights (id, collection_id, text, notes, timestamp)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO highlights (id, collection_id, text, notes, timestamp, source)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
             (highlight_id, _collection_id(conn, kind, title), text, notes or None,
-             time.time() if timestamp is None else timestamp),
+             time.time() if timestamp is None else timestamp, source),
         )
     return highlight_id
 

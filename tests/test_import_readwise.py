@@ -130,6 +130,30 @@ class ImportTestCase(unittest.TestCase):
         self.assertEqual(rw.automatic_answer("Kisz\u00e1mol\u00f3 Akad\u00e9mia 1", "Kisz\u00e1mol\u00f3"), expected)
         self.assertIsNone(rw.automatic_answer("Dune", "Frank Herbert"))
 
+    def test_sites_and_authors_are_filed_automatically(self):
+        cases = {
+            ("Quoting Zach Holman", "Simon Willison's Weblog"): "Simon Willison",
+            ("Claude Artifacts", "simonwillison.net"): "Simon Willison",
+            ("Reader Twitter List: December 01, 2024 PM Edition", "Gromble"): "Twitter",
+            ("Wisereads Vol. 62", "hello@readwise.io (Readwise)"): "Readwise",
+            ("Reader Public Beta Update #9", "Daniel Doyon"): "Readwise",
+            ("The premise trap", "David Heinemeier Hansson (dhh@hey.com)"): "DHH",
+            ("Small Talk is Good", "Paul Skallas"): "Lindy Newsletter",
+            ("Take the Leap - More To That", "Lawrence Yeo"): "More To That",
+        }
+        for (title, author), category in cases.items():
+            self.assertEqual(rw.automatic_answer(title, author)["title"], category, title)
+
+    def test_an_article_filed_under_a_category_keeps_its_title(self):
+        path = self.write_export([
+            {"Highlight": "filed", "Book Title": "On Gambling", "Book Author": "The Lindy Newsletter"},
+            {"Highlight": "own", "Book Title": "Paper Book", "Book Author": "x"},
+        ])
+        saved = {rw.book_key("Paper Book", "x"): {"to": "freeform", "kind": "book", "title": "Paper Book"}}
+        plan = rw.build_plan(rw.read_export(path), self.library, {}, saved)
+        self.assertEqual({i["text"]: i["source"] for i in plan["seed"]["freeform"]},
+                         {"filed": "On Gambling", "own": None})
+
     def test_candidates_match_subtitled_title_and_asin(self):
         score, book_id = rw.candidates("Dune: Deluxe Edition", "Frank Herbert", set(), self.library)[0]
         self.assertEqual(book_id, 1)

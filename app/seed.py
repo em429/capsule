@@ -20,7 +20,7 @@ def apply_seed(path):
     for item in seed["freeform"]:
         add_highlight(
             item["kind"], item["title"], item["text"], item.get("notes"),
-            timestamp=item["timestamp"], highlight_id=item["id"],
+            timestamp=item["timestamp"], highlight_id=item["id"], source=item.get("source"),
         )
 
     def change(state):
