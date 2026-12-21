@@ -80,6 +80,7 @@ All settings are environment variables.
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags and read timestamps. |
+| `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
@@ -93,7 +94,37 @@ All settings are environment variables.
 | `FLASK_DEBUG` | off | Set to `1` to turn on auto-reload and the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 | `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
-User state (favorites, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so Capsule never writes to Calibre.
+User state (favorites, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so the app never writes to Calibre.
+
+### Freeform highlights
+
+The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**.
+
+On Fly that file is the only copy of what you add there, and `deploy.sh` doesn't back it up. Fetch a copy now and then with `fly ssh sftp get /data/freeform.db`.
+
+### Importing from Readwise (one time)
+
+Put your Readwise CSV export at `data/readwise-data.csv`, then run these from the repo root:
+
+```bash
+# 1. For each title, say which Calibre book it is. Saves after every answer; rerun to resume.
+python3 tools/import_readwise.py match --library ~/"Calibre Library"
+# 2. See what would happen (writes nothing)
+python3 tools/import_readwise.py apply --library ~/"Calibre Library"
+# 3. Close Calibre, then import
+python3 tools/import_readwise.py apply --library ~/"Calibre Library" --write
+# 4. Freeform highlights and favorites, for your local data/
+python3 -m app.seed data/readwise_seed.json
+```
+
+Highlights for matched books go into the Calibre library under the annotation user `readwise`, after a backup of `metadata.db` is saved in `data/`. The viewer only rewrites its own user's highlights, so it leaves these alone. Rows tagged `discard` are left out, rows tagged `favorite` become favorites, and passages Calibre already has are not imported again. Tags are otherwise dropped.
+
+To load the same on Fly, after `./deploy.sh` has uploaded the library:
+
+```bash
+fly ssh console -C "sh -c 'cat > /data/readwise_seed.json'" < data/readwise_seed.json
+fly ssh console -C "sh -c 'cd /app && PUSH_SCHEDULER=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
+```
 
 ### Deployment (Fly.io)
 
@@ -164,6 +195,8 @@ config.py               settings from environment variables
 app/__init__.py         routes
 app/models.py           SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
+app/freeform.py         highlights that aren't in Calibre
+tools/                  one-time Readwise import
 app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)

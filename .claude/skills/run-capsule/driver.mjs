@@ -25,6 +25,7 @@ const paths = {
   state: join(runDir, 'state.json'),
   digests: join(runDir, 'digests.json'),
   push: join(runDir, 'push.json'),
+  freeform: join(runDir, 'freeform.db'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
   shots: join(runDir, 'shots'),
@@ -79,6 +80,7 @@ async function up() {
   rmSync(paths.state, { force: true });
   rmSync(paths.digests, { force: true });
   rmSync(paths.push, { force: true });
+  rmSync(paths.freeform, { force: true });
 
   execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
     cwd: repo,
@@ -98,6 +100,7 @@ async function up() {
       HIGHLIGHTS_STATE_FILE: paths.state,
       DIGEST_FILE: paths.digests,
       PUSH_FILE: paths.push,
+      FREEFORM_DB: paths.freeform,
       SECRET_KEY: 'run-capsule',
       AUTH_USERNAME: authUser,
       AUTH_PASSWORD: authPassword,
@@ -253,6 +256,23 @@ async function smoke() {
     await page.locator('.archive-btn').click();
     await page.waitForSelector('.archive-btn[data-is-archived="true"]');
     check((await page.locator('#next-link').getAttribute('href')).includes('index=0'), 'focused next link keeps the index');
+
+    // 12. Add freeform highlights, then find them under Books and Other items.
+    for (const [kind, title] of [['book', 'A Paper Book'], ['other', 'Recipes']]) {
+      await page.goto(base + '/freeform');
+      await page.selectOption('#freeform-kind', kind);
+      await page.fill('#freeform-title', title);
+      await page.fill('#freeform-text', `Typed into the form for ${title}`);
+      await page.click('form button[type="submit"]');
+      await page.locator('.highlight', { hasText: `Typed into the form for ${title}` }).waitFor();
+    }
+    await shot('09-freeform.png');
+    await page.goto(base + '/books');
+    check((await page.locator('#books-list', { hasText: 'A Paper Book' }).count()) === 1, 'freeform book is listed under Books');
+    await page.click('#list >> text=Other items');
+    await page.waitForURL(/show=other/);
+    check((await page.locator('#books-list li').count()) === 1, 'Other items lists only the other collection');
+    await shot('10-other-items.png');
   } finally {
     await browser.close();
   }
