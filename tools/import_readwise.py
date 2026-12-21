@@ -37,6 +37,10 @@ STRONG_SCORE = 0.9   # Enter accepts the first suggestion at or above this.
 MIN_SCORE = 0.45     # Weaker candidates are not suggested.
 MIN_OVERLAP = 40     # Shorter shared passages don't make two highlights near-duplicates.
 
+# The owner's choices. Prospero and stock or options trading are not imported:
+EXCLUDED_DOCUMENT_TAGS = {"prospero", "trading"}
+EXCLUDED_NAMES = re.compile(r"prospero|kailas|trading|trader|stock market|\boptions\b", re.I)  # title or author
+
 
 # Reading the export
 
@@ -52,10 +56,25 @@ def _added_by_readwise(row):
     return bool(row["Amazon Book ID"].strip()) and row["Location Type"].strip() in ("order", "")
 
 
+def _is_excluded(row):
+    """About Prospero or trading. A tag on a single highlight doesn't count, so one tagged
+    passage in a history book stays."""
+    return bool(_tags(row["Document tags"]) & EXCLUDED_DOCUMENT_TAGS
+                or EXCLUDED_NAMES.search(f"{row['Book Title']} {row['Book Author']}"))
+
+
+def automatic_answer(title, author):
+    """The match for a title that is filed without asking, or None."""
+    if "lindynewsletter" in re.sub(r"\s", "", f"{title} {author}").casefold():
+        return {"to": "freeform", "kind": "other", "title": "Lindy Newsletter"}
+    return None
+
+
 def read_export(path):
     """{(title, author): [highlight, ...]}, without discarded or empty highlights, and without
-    the popular ones Readwise added unless you favorited one or wrote a note on it."""
-    books, added = {}, 0
+    the popular ones Readwise added unless you favorited one or wrote a note on it.
+    Prospero and trading are left out altogether."""
+    books, added, excluded = {}, 0, 0
     with open(path, encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             text = row["Highlight"].strip()
@@ -65,6 +84,9 @@ def read_export(path):
                 added += 1
                 continue
             if not text or "discard" in tags:
+                continue
+            if _is_excluded(row):
+                excluded += 1
                 continue
             title = row["Book Title"].strip() or "Untitled"
             author = row["Book Author"].strip()
@@ -81,6 +103,8 @@ def read_export(path):
             })
     if added:
         print(f"Left out {added} popular highlights that Readwise added (none favorited or with a note).")
+    if excluded:
+        print(f"Left out {excluded} highlights about Prospero or trading.")
     return books
 
 
@@ -213,9 +237,11 @@ def match(args):
     export = read_export(args.csv)
     library = read_library(args.library)
     matches = _load_json(args.matches, {})
-    pending = [key for key in export if book_key(*key) not in matches]
+    asked = [key for key in export if not automatic_answer(*key)]
+    pending = [key for key in asked if book_key(*key) not in matches]
     pending.sort(key=lambda key: -len(export[key]))
-    print(f"{len(export)} titles in the export, {len(export) - len(pending)} already answered.")
+    print(f"{len(export)} titles in the export: {len(export) - len(asked)} filed automatically,"
+          f" {len(asked) - len(pending)} already answered.")
     for number, (title, author) in enumerate(pending, start=1):
         try:
             answer = ask(title, author, export[(title, author)], library, f"[{number}/{len(pending)}]")
@@ -284,7 +310,8 @@ def build_plan(export, library, existing, matches):
     counts = dict.fromkeys(("calibre", "freeform", "duplicate", "skipped", "unanswered"), 0)
 
     for (title, author), highlights in export.items():
-        answer = matches.get(book_key(title, author))
+        # The automatic rule wins over an answer saved before it existed.
+        answer = automatic_answer(title, author) or matches.get(book_key(title, author))
         if answer is None or answer["to"] == "skip":
             counts["skipped" if answer else "unanswered"] += len(highlights)
             continue

@@ -78,6 +78,52 @@ class ImportTestCase(unittest.TestCase):
         self.assertEqual([h["text"] for h in highlights], [row[0] for row in rows[2:]])
         self.assertIn("Left out 2 popular highlights", printed.call_args.args[0])
 
+    def write_export(self, rows):
+        path = os.path.join(self.tmp.name, "other.csv")
+        with open(path, "w", newline="") as f:
+            writer = csv.DictWriter(f, COLUMNS)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(row)
+        return path
+
+    def test_prospero_and_trading_are_left_out(self):
+        def row(text, title, author="", document_tags="", tags=""):
+            return {"Highlight": text, "Book Title": title, "Book Author": author,
+                    "Document tags": document_tags, "Tags": tags}
+
+        path = self.write_export([
+            row("a", "Signals", "Prospero_ai"),
+            row("b", "Caveat Emptor", "George Kailas"),
+            row("c", "Options as a strategic investment", "McMillan"),
+            row("d", "Lessons", "Me", document_tags="finance,prospero"),
+            row("e", "Market notes", document_tags="shortlist,trading", tags="favorite"),
+            row("f", "Trading Lessons", "Me"),
+            row("g", "Adoption and Other Stories"),
+            row("h", "Nexus", "Harari", document_tags="history", tags="trading"),
+        ])
+        with mock.patch("builtins.print") as printed:
+            export = rw.read_export(path)
+        self.assertEqual([h["text"] for v in export.values() for h in v], ["g", "h"])
+        self.assertIn("Left out 6 highlights", printed.call_args.args[0])
+
+    def test_lindy_newsletter_is_filed_without_asking(self):
+        path = self.write_export([
+            {"Highlight": "one", "Book Title": "On Gambling", "Book Author": "The Lindy Newsletter"},
+            {"Highlight": "two", "Book Title": "An Empire | The Lindy Newsletter", "Book Author": "x"},
+        ])
+        expected = {"to": "freeform", "kind": "other", "title": "Lindy Newsletter"}
+        matches = os.path.join(self.tmp.name, "matches.json")
+        with mock.patch("builtins.input") as asked, mock.patch("builtins.print"):
+            rw.main(["match", "--library", self.tmp.name, "--csv", path, "--matches", matches])
+        asked.assert_not_called()
+
+        # An answer saved before the rule existed does not override it.
+        saved = {rw.book_key("On Gambling", "The Lindy Newsletter"): {"to": "skip"}}
+        plan = rw.build_plan(rw.read_export(path), self.library, {}, saved)
+        self.assertEqual([(i["kind"], i["title"]) for i in plan["seed"]["freeform"]],
+                         [(expected["kind"], expected["title"])] * 2)
+
     def test_candidates_match_subtitled_title_and_asin(self):
         score, book_id = rw.candidates("Dune: Deluxe Edition", "Frank Herbert", set(), self.library)[0]
         self.assertEqual(book_id, 1)
