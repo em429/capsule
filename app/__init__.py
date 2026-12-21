@@ -6,6 +6,7 @@ from datetime import date
 from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
 from app import push
+from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
     get_books_with_annotations,
@@ -105,6 +106,11 @@ def check_csrf_token():
         abort(403)
 
 
+@app.before_request
+def migrate_state():
+    migrate_row_ids()
+
+
 def get_filter_params():
     favorite_filter = session.get('favorite_filter')
     read_filter = session.get('read_filter')
@@ -142,20 +148,30 @@ def book_annotations(book_id):
     return render_template("book.html", book_data=book_data, favorite_filter=favorite_filter, read_filter=read_filter)
 
 
-@app.route("/toggle_favorite/<int:annotation_id>", methods=["POST"])
+def _reject_row_id(annotation_id):
+    # A page opened before the move to annot_id still posts row ids. Storing one would
+    # let the migration attach it to whichever highlight has that row now.
+    if annotation_id.isdigit():
+        abort(404)
+
+
+@app.route("/toggle_favorite/<annotation_id>", methods=["POST"])
 def toggle_favorite_route(annotation_id):
+    _reject_row_id(annotation_id)
     # Return the state the server actually stored, so a page open in two tabs
     # doesn't flip its button to the wrong value.
     return jsonify({"success": True, "is_favorite": toggle_favorite(annotation_id)})
 
 
-@app.route("/toggle_archived/<int:annotation_id>", methods=["POST"])
+@app.route("/toggle_archived/<annotation_id>", methods=["POST"])
 def toggle_archived_route(annotation_id):
+    _reject_row_id(annotation_id)
     return jsonify({"success": True, "is_archived": toggle_archived(annotation_id)})
 
 
-@app.route("/update_last_read/<int:annotation_id>", methods=["POST"])
+@app.route("/update_last_read/<annotation_id>", methods=["POST"])
 def update_last_read_route(annotation_id):
+    _reject_row_id(annotation_id)
     new_timestamp = update_last_read(annotation_id)
     # Format on the server so the displayed time matches the one rendered into the page.
     return jsonify({
@@ -182,7 +198,7 @@ def archived():
 def focused_view():
     favorite_filter, read_filter = get_filter_params()
     book_id = request.args.get("book_id", type=int)
-    annotation_id = request.args.get("annotation_id", type=int)
+    annotation_id = request.args.get("annotation_id")
     index = request.args.get("index", 0, type=int)
     # archived=1 (from the archived page) steps through archived highlights only,
     # unfiltered, like that page. None keeps it out of the URLs otherwise.
@@ -234,7 +250,7 @@ def focused_view():
     )
 
 
-@app.route("/focus/<int:annotation_id>", methods=["GET"])
+@app.route("/focus/<annotation_id>", methods=["GET"])
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
     archived = request.args.get("archived", type=int)

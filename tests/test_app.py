@@ -39,22 +39,28 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import is_favorite, load_state, read_count, to_datetime, toggle_favorite, update_last_read
+from app.utils import is_favorite, load_digests, load_state, read_count, to_datetime, toggle_favorite, update_last_read
 import random
+
+def _uid(row_id):
+    """The fixture's annot_id for a row. Highlights are known to the app by this."""
+    return f"hl-{row_id}"
+
 
 # Fixture library (mirrors the Calibre tables the app queries).
 BOOK_ONE, BOOK_TWO, BOOK_THREE = 1, 2, 3
-FLASHBACK_IDS = (1, 2, 3)      # one highlight per flashback year, all in BOOK_ONE
-NOTE_ID = 4                    # has a note, BOOK_TWO
-FAVORITE_ID = 5                # the only highlight favorited in some tests
-THIRD_BOOK_ID = 6
-EMPTY_TEXT_ID = 7              # highlighted_text is '' and must never appear
+FLASHBACK_IDS = tuple(map(_uid, (1, 2, 3))) # one highlight per flashback year, all in BOOK_ONE
+NOTE_ID = _uid(4)              # has a note, BOOK_TWO
+FAVORITE_ID = _uid(5)          # the only highlight favorited in some tests
+THIRD_BOOK_ID = _uid(6)
+EMPTY_TEXT_ID = _uid(7)        # highlighted_text is '' and must never appear
 
 SCHEMA = """
 CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE annotations (
     id INTEGER PRIMARY KEY,
     book INTEGER NOT NULL REFERENCES books(id),
+    annot_id TEXT NOT NULL,
     timestamp REAL NOT NULL,
     annot_data TEXT NOT NULL
 );
@@ -88,14 +94,14 @@ def create_database(path, with_rows=True):
             (1, BOOK_ONE, days_ago(365), _annot_data("Flashback one year ago")),
             (2, BOOK_ONE, days_ago(365 * 2), _annot_data("Flashback two years ago")),
             (3, BOOK_ONE, days_ago(365 * 3), _annot_data("Flashback three years ago")),
-            (NOTE_ID, BOOK_TWO, days_ago(10), _annot_data("Highlight with a note", notes="A note")),
-            (FAVORITE_ID, BOOK_TWO, days_ago(5), _annot_data("Favorited highlight")),
-            (THIRD_BOOK_ID, BOOK_THREE, days_ago(20), _annot_data("Third book highlight")),
-            (EMPTY_TEXT_ID, BOOK_THREE, days_ago(1), _annot_data("")),
+            (4, BOOK_TWO, days_ago(10), _annot_data("Highlight with a note", notes="A note")),
+            (5, BOOK_TWO, days_ago(5), _annot_data("Favorited highlight")),
+            (6, BOOK_THREE, days_ago(20), _annot_data("Third book highlight")),
+            (7, BOOK_THREE, days_ago(1), _annot_data("")),
         ]
         conn.executemany(
-            "INSERT INTO annotations (id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
-            rows,
+            "INSERT INTO annotations (id, annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?, ?)",
+            [(row_id, _uid(row_id), *rest) for row_id, *rest in rows],
         )
     conn.commit()
     conn.close()
@@ -463,16 +469,16 @@ class TestQueries(CapsuleTestCase):
         create_database(large_path, with_rows=False)
         conn = sqlite3.connect(large_path)
         conn.executemany(
-            "INSERT INTO annotations (id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
-            [(i, BOOK_ONE, 1.0, _annot_data(f"Filler {i}")) for i in range(100, 1400)],
+            "INSERT INTO annotations (id, annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?, ?)",
+            [(i, _uid(i), BOOK_ONE, 1.0, _annot_data(f"Filler {i}")) for i in range(100, 1400)],
         )
         conn.commit()
         conn.close()
 
         with database_at(large_path), app.app_context():
-            toggle_favorite(1250)
+            toggle_favorite(_uid(1250))
             annotations = get_random_annotations(favorite_filter=True)
-        self.assertEqual([a["id"] for a in annotations], [1250])
+        self.assertEqual([a["id"] for a in annotations], [_uid(1250)])
 
     def test_random_read_filter(self):
         with app.app_context():
@@ -710,7 +716,7 @@ class TestReview(CapsuleTestCase):
         now = datetime.now().timestamp()
         state = {
             str(i): {"favorite": False, "last_read": now, "read_count": 1}
-            for i in (1, 2, 3, NOTE_ID, FAVORITE_ID)
+            for i in (*FLASHBACK_IDS, NOTE_ID, FAVORITE_ID)
         }
         self.write_state(state)
         random.seed(1234)
@@ -823,17 +829,17 @@ class TestDigest(CapsuleTestCase):
 
     def test_due_highlights_are_picked_before_not_due_ones(self):
         # 1-3 were read just now (not due yet). 4-6 are unread, which counts as due.
-        self.write_state(self.read_just_now(1, 2, 3))
+        self.write_state(self.read_just_now(*FLASHBACK_IDS))
         self.client.get("/digest/today")
         self.assertEqual(set(self.stored_today()), {NOTE_ID, FAVORITE_ID, THIRD_BOOK_ID})
 
     def test_digest_fills_with_not_due_highlights_when_few_are_due(self):
-        self.write_state(self.read_just_now(2, 3, 4, 5, 6))  # only 1 is due
+        self.write_state(self.read_just_now(*map(_uid, (2, 3, 4, 5, 6))))  # only 1 is due
         self.client.get("/digest/today")
         picked = self.stored_today()
         self.assertEqual(len(picked), 3)
         self.assertEqual(len(set(picked)), 3)
-        self.assertIn(1, picked)
+        self.assertIn(_uid(1), picked)
 
     def test_text_version_for_shortcut(self):
         self.client.get("/digest/today")
@@ -850,7 +856,7 @@ class TestDigest(CapsuleTestCase):
 
     def test_stored_past_digest_is_shown_without_creating_one(self):
         with open(self.digest_path, "w") as f:
-            json.dump({"2026-01-02": [1, 2, 3]}, f)
+            json.dump({"2026-01-02": list(FLASHBACK_IDS)}, f)
         response = self.client.get("/digest/2026-01-02")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Flashback one year ago", response.data)
@@ -1088,7 +1094,7 @@ class TestArchive(CapsuleTestCase):
     def test_digest_shrinks_when_there_is_no_replacement(self):
         with app.app_context():
             before = get_or_create_digest("2026-01-01")
-        for annotation_id in {1, 2, 3, 4, 5, 6} - set(before[1:]):
+        for annotation_id in set(map(_uid, range(1, 7))) - set(before[1:]):
             self.archive(annotation_id)
         with app.app_context():
             self.assertEqual(get_or_create_digest("2026-01-01"), before[1:])
@@ -1110,9 +1116,9 @@ class TestArchive(CapsuleTestCase):
         self.assertEqual((stats["total"], stats["archived"]), (5, 1))
 
     def test_archived_timestamp_opens_focused_view_of_archived_only(self):
-        self.archive(1)
-        self.archive(2)
-        link = f"/focus/2?book_id={BOOK_ONE}&amp;archived=1"
+        self.archive(_uid(1))
+        self.archive(_uid(2))
+        link = f"/focus/hl-2?book_id={BOOK_ONE}&amp;archived=1"
         self.assertIn(link.encode(), self.client.get("/archived").data)
         self.apply_filters("favorites", "off")  # filters don't apply here
         page = self.client.get(link.replace("&amp;", "&"), follow_redirects=True).data
@@ -1123,6 +1129,46 @@ class TestArchive(CapsuleTestCase):
     def test_archived_focused_view_with_nothing_archived(self):
         page = self.client.get(f"/focused?book_id={BOOK_ONE}&archived=1").data
         self.assertIn(b"No archived highlights", page)
+
+
+class TestRowIdMigration(CapsuleTestCase):
+    """State and digests written before highlights were keyed by annot_id."""
+
+    def write_old_files(self):
+        with open(self.state_path, "w") as f:
+            json.dump({"5": {"favorite": True, "last_read": None},
+                       "999": {"favorite": True, "last_read": 1.0}}, f)
+        with open(self.digest_path, "w") as f:
+            json.dump({"2026-01-02": [4, 999, 6]}, f)
+
+    def tearDown(self):
+        backup = self.state_path + ".before-annot-id"
+        if os.path.exists(backup):
+            os.remove(backup)
+
+    def test_row_ids_become_annot_ids_and_unmatched_keys_are_kept(self):
+        self.write_old_files()
+        self.assertIn(b"Favorited highlight", self.client.get("/favorites").data)
+        with app.app_context():
+            self.assertEqual(set(load_state()), {FAVORITE_ID, "row:999"})
+            self.assertEqual(load_digests()["2026-01-02"], [NOTE_ID, THIRD_BOOK_ID])
+        with open(self.state_path + ".before-annot-id") as f:
+            self.assertIn("999", json.load(f))
+
+    def test_state_follows_a_highlight_when_calibre_renumbers_its_row(self):
+        self.client.post(f"/toggle_favorite/{FAVORITE_ID}", headers=self.csrf_headers())
+        renumbered = os.path.join(self._tmpdir.name, "renumbered.db")
+        create_database(renumbered)
+        with sqlite3.connect(renumbered) as conn:
+            conn.execute("UPDATE annotations SET id = id + 100")
+        with database_at(renumbered):
+            self.assertIn(b"Favorited highlight", self.client.get("/favorites").data)
+
+    def test_posting_a_row_id_is_refused(self):
+        response = self.client.post("/toggle_favorite/5", headers=self.csrf_headers())
+        self.assertEqual(response.status_code, 404)
+        with app.app_context():
+            self.assertEqual(load_state(), {})
 
 
 if __name__ == "__main__":
