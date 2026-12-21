@@ -201,6 +201,14 @@
 </button>
 {% endmacro %}
 
+{# The keys script.js answers to where highlights are shown one at a time. Only shown
+   with a mouse or trackpad, a fair sign of a keyboard. #}
+{% macro key_hint() %}
+<p class="hidden mb-3 text-xs text-center text-slate-400 dark:text-slate-500 [@media(hover:hover)_and_(pointer:fine)]:block">
+  Keys: ← → move · f favorite · r read · a archive
+</p>
+{% endmacro %}
+
 {# Says which session filters are hiding highlights, on the views they apply to.
    clear_url is where to go after clearing; without it the page just reloads. #}
 {% macro filter_notice(prefix='', clear_url=None) %}

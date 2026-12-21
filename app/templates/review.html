@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Review{% endblock %}
-{% from 'macros.html' import filter_notice %}
+{% from 'macros.html' import filter_notice, key_hint %}
 {% block content %}
 
 {# Clearing the filters draws a new session, since they only decide what is drawn. #}
@@ -12,6 +12,7 @@
 
 {% if annotation %}
 <div class="pb-4">{{ highlight_component(annotation, mark_button=False) }}</div>
+{{ key_hint() }}
 
 {% if annotation.is_due %}
 <button type="button" id="read-next" data-annotation-id="{{ annotation.id }}" data-next="{{ next_url }}"

@@ -293,6 +293,58 @@ if (sessionUndo) {
   }
 }
 
+// One highlight at a time: focused view and review sessions
+////////////////////////////////////////////////////////////
+// Their links to the neighbouring highlights carry data-step, plus data-end where there is
+// nothing further that way. Other pages have none, and ignore these keys and swipes.
+if (document.querySelector('[data-step]')) {
+  const step = (direction) => {
+    const link = document.querySelector(`[data-step="${direction}"]:not([data-end])`);
+    if (link) link.click();
+  };
+
+  const ARROWS = { ArrowLeft: 'prev', ArrowRight: 'next' };
+  // What each letter presses. A review session has "read, next" instead of the card's button.
+  const ACTIONS = { f: '.favorite-btn', r: '#read-next, .last-read-btn', a: '.archive-btn' };
+
+  document.addEventListener('keydown', (event) => {
+    // With a modifier the key is the browser's: ctrl+f finds, alt+left goes back.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest('input, textarea, select')) return;
+    if (ARROWS[event.key]) {
+      event.preventDefault();
+      step(ARROWS[event.key]);
+      return;
+    }
+    const selector = ACTIONS[event.key.toLowerCase()];
+    // Holding a key down must not toggle over and over.
+    if (selector && !event.repeat) document.querySelector(selector)?.click();
+  });
+
+  const SWIPE_PIXELS = 60;
+  const SWIPE_MILLISECONDS = 800; // slower than this is a long press or a text selection
+  const EDGE_PIXELS = 30;         // touches from the edge are the phone's own back and forward
+  let start = null;
+
+  document.addEventListener('touchstart', (event) => {
+    const { clientX: x, clientY: y } = event.touches[0];
+    const usable = event.touches.length === 1 && x > EDGE_PIXELS && x < window.innerWidth - EDGE_PIXELS;
+    start = usable ? { x, y, time: event.timeStamp } : null;
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { start = null; });
+  document.addEventListener('touchend', (event) => {
+    if (!start) return;
+    const x = event.changedTouches[0].clientX - start.x;
+    const y = event.changedTouches[0].clientY - start.y;
+    const quick = event.timeStamp - start.time <= SWIPE_MILLISECONDS;
+    start = null;
+    // Zoomed in, a sideways drag pans the page; with text selected, it moves the selection.
+    const busy = window.visualViewport?.scale > 1.01 || window.getSelection().toString();
+    if (busy || !quick || Math.abs(x) < SWIPE_PIXELS || Math.abs(x) < 2 * Math.abs(y)) return;
+    step(x < 0 ? 'next' : 'prev');
+  });
+}
+
 // Highlight navigation buttons
 ///////////////////////////////
 

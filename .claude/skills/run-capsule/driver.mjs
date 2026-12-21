@@ -579,6 +579,108 @@ async function smoke() {
     await page.waitForURL(/\/book\/2$/);
     check((await headings.count()) === 0, 'back to date order');
 
+    // 19b. Focused view on a computer: f, r and a act on the highlight, the arrows move.
+    await page.goto(base + '/focused?book_id=2&index=0');
+    const keyed = await page.locator('.favorite-btn').getAttribute('data-annotation-id');
+    const wasFavorite = Boolean(readState()[keyed]?.favorite);
+    await page.keyboard.press('f');
+    await page.waitForSelector(`.favorite-btn[data-is-favorite="${!wasFavorite}"]`, { timeout: 5000 });
+    await page.keyboard.press('f');
+    await page.waitForSelector(`.favorite-btn[data-is-favorite="${wasFavorite}"]`, { timeout: 5000 });
+    check(true, 'f favorites and unfavorites');
+    await page.keyboard.press('a');
+    await page.waitForSelector('.archive-btn[data-is-archived="true"]', { timeout: 5000 });
+    await page.keyboard.press('a');
+    await page.waitForSelector('.archive-btn[data-is-archived="false"]', { timeout: 5000 });
+    check(true, 'a archives and restores');
+    // With a modifier the key belongs to the browser.
+    await page.keyboard.press('Control+f');
+    await page.waitForTimeout(300);
+    check(Boolean(readState()[keyed]?.favorite) === wasFavorite, 'ctrl+f is left to the browser');
+    await page.keyboard.press('r');
+    await page.locator('.undo-read-btn').waitFor({ timeout: 5000 });
+    check(true, 'r marks as read');
+    await page.keyboard.press('ArrowRight');
+    await page.getByText('2 / 2', { exact: true }).waitFor({ timeout: 5000 });
+    check(true, 'the right arrow moves on');
+
+    // 19c. A review session goes through due highlights one at a time.
+    const count = () => page.locator('#session-count').innerText();
+    await page.goto(base + '/due');
+    await page.click('text=Start review session');
+    await page.locator('#session-count').waitFor();
+    check((await count()) === '1 of 10', 'a session starts at 1 of 10');
+    await page.screenshot({ path: join(paths.shots, '30-review.png') });
+    const reviewed = await page.locator('#read-next').getAttribute('data-annotation-id');
+    await page.click('#read-next');
+    await page.locator('#session-count', { hasText: '2 of 10' }).waitFor();
+    check(Boolean(readState()[reviewed]?.last_read), '"read, next" marks and moves on');
+    await page.locator('#session-undo button').waitFor();
+    await page.screenshot({ path: join(paths.shots, '31-review-undo.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '32-review-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.click('#session-undo button');
+    await page.locator('#session-count', { hasText: '1 of 10' }).waitFor();
+    check(!readState()[reviewed].last_read, 'undo takes it back and returns to that highlight');
+    await page.keyboard.press('r');
+    await page.locator('#session-count', { hasText: '2 of 10' }).waitFor({ timeout: 5000 });
+    check(true, 'r is "read, next" in a session');
+    await page.click('a[data-step="prev"]');
+    await page.locator('#session-count', { hasText: '1 of 10' }).waitFor();
+    check((await page.locator('#read-next').count()) === 0, 'going back does not offer to mark again');
+    await page.goto(base + '/due');
+    await page.click('text=Start review session');
+    for (let n = 2; n <= 10; n++) {
+      await page.click('a[data-step="next"]');
+      await page.locator('#session-count', { hasText: `${n} of 10` }).waitFor();
+    }
+    await page.click('a[data-step="next"]');
+    await page.locator('text=Session done').waitFor();
+    check(true, 'skipping past the last one ends the session');
+    await page.screenshot({ path: join(paths.shots, '33-review-done.png') });
+    // Steps replace the history entry, so one "back" leaves the session.
+    await page.goBack();
+    check(new URL(page.url()).pathname === '/due', 'one "back" leaves the session');
+
+    // 19d. On a phone a swipe moves between highlights, in focused view and in a session.
+    const touch = await browser.newContext({
+      viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true,
+      extraHTTPHeaders: { Authorization: `Basic ${Buffer.from(`${authUser}:${authPassword}`).toString('base64')}` },
+    });
+    const finger = await touch.newPage();
+    finger.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    const fingers = await touch.newCDPSession(finger);
+    const swipe = async (fromX, toX, toY = 300) => {
+      await fingers.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fromX, y: 300 }] });
+      for (const part of [0.5, 1]) {
+        await fingers.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: fromX + (toX - fromX) * part, y: 300 + (toY - 300) * part }],
+        });
+      }
+      await fingers.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const at = (label) => finger.getByText(label, { exact: true }).waitFor({ timeout: 5000 });
+    await finger.goto(base + '/focused?book_id=2&index=0');
+    await swipe(300, 80);
+    await at('2 / 2');
+    await swipe(80, 300);
+    await at('1 / 2');
+    check(true, 'swiping left and right moves through focused view');
+    const still = finger.url();
+    await swipe(80, 300); // nothing before the first
+    await swipe(300, 260); // too short
+    await swipe(300, 180, 600); // mostly a scroll
+    await swipe(370, 150); // from the edge, which is the phone's own "back"
+    await finger.waitForTimeout(500);
+    check(finger.url() === still, 'short, steep, edge and past-the-end swipes do nothing');
+    await finger.goto(base + '/review');
+    await swipe(300, 80);
+    await finger.locator('#session-count', { hasText: '2 of 10' }).waitFor({ timeout: 5000 });
+    check(true, 'swiping moves through a review session');
+    await touch.close();
+
     // 20. The latest digest is kept on the phone, and opens without a connection.
     network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
     const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });

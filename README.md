@@ -23,6 +23,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows your filters, and lives in the page address, so reloading keeps the same set.
+- In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
 
 ### Requirements

@@ -139,5 +139,24 @@ class TestReviewSession(SessionTestCase):
         self.assertNotIn('id="nextHighlight"', html)
 
 
+class TestPaging(SessionTestCase):
+    """What script.js needs to page with a swipe or the arrow keys, and to act on a key."""
+
+    def link(self, html, name):
+        return re.search(rf'<a[^>]*?data-step="{name}"[^>]*>', html).group(0)
+
+    def test_focused_view_names_its_neighbours_and_marks_the_ends(self):
+        first = self.client.get("/focused?book_id=1&index=0").get_data(as_text=True)
+        self.assertIn("data-end", self.link(first, "prev"))
+        self.assertNotIn("data-end", self.link(first, "next"))
+        last = self.client.get("/focused?book_id=1&index=2").get_data(as_text=True)
+        self.assertIn("data-end", self.link(last, "next"))
+        self.assertNotIn("data-end", self.link(last, "prev"))
+
+    def test_the_keys_are_listed_where_they_work(self):
+        self.assertIn("f favorite", self.client.get("/focused").get_data(as_text=True))
+        self.assertIn("f favorite", self.step(self.start(), 0))
+
+
 if __name__ == "__main__":
     unittest.main()
