@@ -1,7 +1,6 @@
 # Issues and roadmap
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
-- [ ] is it possible to make the docker image slimmer, and the fly deploy faster? review deploy.sh and all relevant files.
 
 
 ## Feature roadmap
