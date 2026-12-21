@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from 'macros.html' import highlight_component %}
 {% block title %}Due{% endblock %}
+{% from 'macros.html' import filter_notice %}
 {% block content %}
 <div class="ml-2">
   <h2 class="mb-2 text-2xl font-bold text-sky-700 dark:text-sky-400">Due for review</h2>
+  {{ filter_notice() }}
   {% if total_due > annotations|length %}
   <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">{{ total_due }} due. Showing the {{ limit }} most overdue.</p>
   {% elif total_due %}

@@ -19,7 +19,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
-- Mark highlights as read, and filter by read / unread and favorite / non-favorite. A mark can be undone for ten seconds. Every read time is logged.
+- Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it. A mark can be undone for ten seconds. Every read time is logged.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
 

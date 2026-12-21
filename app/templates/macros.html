@@ -148,3 +148,22 @@
   {% endif %}
 </button>
 {% endmacro %}
+
+{# Says which session filters are hiding highlights, on the views they apply to.
+   clear_url is where to go after clearing; without it the page just reloads. #}
+{% macro filter_notice(prefix='', clear_url=None) %}
+  {% set active = [] %}
+  {% if session.get('read_filter') is not none %}
+    {% set _ = active.append('read only' if session.get('read_filter') else 'unread only') %}
+  {% endif %}
+  {% if session.get('favorite_filter') is not none %}
+    {% set _ = active.append('favorites only' if session.get('favorite_filter') else 'non-favorites only') %}
+  {% endif %}
+  {% if active %}
+  <p id="filter-notice" class="mb-4 ml-2 text-sm text-slate-500 dark:text-sky-300">
+    {{ prefix }}<span>{{ active | join(' · ') }}</span> ·
+    <button type="button" id="clear-filters" class="underline hover:text-sky-700 dark:hover:text-sky-100"
+      {% if clear_url %}data-next="{{ clear_url }}"{% endif %}>clear</button>
+  </p>
+  {% endif %}
+{% endmacro %}
