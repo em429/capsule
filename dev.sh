@@ -21,11 +21,14 @@ if [[ ! -x venv/bin/python ]]; then
   echo "==> Creating venv"
   python3 -m venv venv
 fi
-# The stamp file records the last successful install. Reinstall when requirements.txt is newer.
-PIP_STAMP="venv/.requirements-installed"
+# Install with "python -m pip", not venv/bin/pip: if the venv was re-created with a newer python3,
+# the two can point at different Python versions and packages land where the app can't import them.
+# The stamp file records the last successful install. It lives in that Python's site-packages, so
+# switching versions reinstalls. Also reinstall when requirements.txt is newer.
+PIP_STAMP="$(venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/.requirements-installed"
 if [[ ! -f "$PIP_STAMP" || requirements.txt -nt "$PIP_STAMP" ]]; then
   echo "==> Installing Python packages"
-  venv/bin/pip install -q -r requirements.txt
+  venv/bin/python -m pip install -q -r requirements.txt
   touch "$PIP_STAMP"
 fi
 
