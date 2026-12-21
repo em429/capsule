@@ -2,7 +2,6 @@
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
-- [ ] All page titles should be: 'Capsule | $current_page_name'
 
 ## Feature roadmap
 

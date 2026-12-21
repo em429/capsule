@@ -171,6 +171,12 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b'id="books-list"', response.data)
         self.assertNotIn(b"All books with highlights", response.data)
 
+    def test_page_titles_use_capsule_prefix(self):
+        self.assertIn(b"<title>Capsule | Books</title>", self.client.get("/books").data)
+        self.assertIn(b"<title>Capsule | Stats</title>", self.client.get("/stats").data)
+        self.assertIn(b"<title>Capsule | Due</title>", self.client.get("/due").data)
+        self.assertIn(b"<title>Capsule | Book Two</title>", self.client.get(f"/book/{BOOK_TWO}").data)
+
     def test_due_page_route(self):
         response = self.client.get("/due")
         self.assertEqual(response.status_code, 200)
