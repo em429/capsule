@@ -11,7 +11,7 @@ The owner is the sole user. Don't add multi-user setup: no accounts, roles, sign
 ## Commands
 
 ```bash
-# One-command dev server: sets up venv/npm if needed, builds CSS (watching), runs Flask with auto-reload
+# One-command dev server: sets up venv/npm if needed, builds CSS (watching), runs Flask with auto-reload, starts an ngrok tunnel (NGROK=0 to skip; debugger off while tunnelled)
 AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db ./dev.sh
 
 # Setup by hand (venv lives in ./venv and is gitignored)

@@ -33,7 +33,14 @@ The quickest way is one command. It creates the venv and installs the Python and
 AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db ./dev.sh
 ```
 
-If you leave out `AUTH_PASSWORD`, the script asks for it. `BOOKS_DB_PATH` defaults to `data/metadata.db`. While it runs, Flask restarts on Python and template changes, and Tailwind rebuilds the CSS on every change. Reload the browser tab to see JS or CSS changes. Ctrl+C stops both.
+If you leave out `AUTH_PASSWORD`, the script asks for it. `BOOKS_DB_PATH` defaults to `data/metadata.db`. While it runs, Flask restarts on Python and template changes, and Tailwind rebuilds the CSS on every change. Reload the browser tab to see JS or CSS changes. Ctrl+C stops everything.
+
+It also starts an [ngrok](https://ngrok.com) tunnel and prints a public `https://…` URL, so you can open the dev server on your phone without deploying. Set it up once:
+
+1. Install ngrok (`brew install ngrok`, or the download from ngrok.com).
+2. Sign up at ngrok.com, copy your authtoken from the dashboard, and run `ngrok config add-authtoken <token>`.
+
+If ngrok isn't installed or has no authtoken, the script warns and runs locally only. Set `NGROK=0` to skip the tunnel. While the tunnel is up, the Werkzeug debugger is turned off (auto-reload stays on), because the debugger must not be reachable from the internet. The URL is public, but every page still asks for the login.
 
 The steps below do the same thing by hand.
 
@@ -75,7 +82,8 @@ All settings are environment variables.
 | `AUTH_PASSWORD` | none | Password for the login prompt on every page. If unset, Capsule refuses every request (503). Use a long random value. |
 | `AUTH_USERNAME` | `capsule` | Username for the login prompt. |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
-| `FLASK_DEBUG` | off | Set to `1` to turn on the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
+| `FLASK_DEBUG` | off | Set to `1` to turn on auto-reload and the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
+| `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
 User state (favorites and read timestamps) is kept in the state file, not in your Calibre database, so Capsule never writes to Calibre.
 
