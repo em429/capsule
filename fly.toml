@@ -26,3 +26,4 @@ primary_region = 'fra'
 [env]
   BOOKS_DB_PATH = "/data/metadata.db"
   HIGHLIGHTS_STATE_FILE = "/data/state.json"
+  DIGEST_FILE = "/data/digests.json"

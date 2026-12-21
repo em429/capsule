@@ -18,6 +18,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
+- Optional daily digest: three highlights per day at `/digest/today`, which an iOS Shortcut can show as a morning notification. See [Daily digest](#daily-digest-optional).
 
 ### Requirements
 
@@ -61,6 +62,8 @@ All settings are environment variables.
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites and read timestamps. |
+| `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
+| `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
 | `AUTH_PASSWORD` | none | Password for the login prompt on every page. If unset, Capsule refuses every request (503). Use a long random value. |
 | `AUTH_USERNAME` | `capsule` | Username for the login prompt. |
@@ -79,6 +82,43 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
+### Daily digest (optional)
+
+Each day Capsule picks three highlights and shows them at `/digest/today`. An iOS Shortcut can fetch them each morning and show them as a notification. Nothing is sent by the server, so this needs no push service and no email.
+
+How the three are chosen:
+
+- Due highlights first, weighted the same way as the random picks. Unread highlights count as due.
+- If fewer than three are due, the rest come from read highlights that aren't due yet.
+- Digests ignore the read and favorite filters, because the Shortcut can't set them.
+- The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. Opening a digest never marks anything read.
+- "Today" is the date in `DIGEST_TIMEZONE`.
+
+Routes (all need the login):
+
+- `/digest/today`: the page, with the full highlight cards.
+- `/digest/today.txt`: plain text for the Shortcut.
+- `/digest/2026-12-21` and `/digest/2026-12-21.txt`: a past day's stored digest. Days with no stored digest, and future days, return 404.
+
+#### Set up the Shortcut (iPhone)
+
+The Shortcut stores your login password, so keep the phone locked with a passcode and don't share the Shortcut.
+
+1. Open the **Shortcuts** app and tap **+** to create a shortcut. Name it **Capsule digest**.
+2. Add a **Text** action with `capsule:YOUR_PASSWORD` (your `AUTH_USERNAME` and `AUTH_PASSWORD`, separated by a colon).
+3. Add a **Base64 Encode** action after it. Its input is the Text result. Leave it set to encode.
+4. Add a **Text** action containing `Basic ` (with a trailing space) followed by the **Base64 Encode** result. Tap the variable chip to insert it.
+5. Add a **Get Contents of URL** action:
+   - URL: `https://capsul.fly.dev/digest/today.txt`
+   - Tap **Show More**, then **Headers**, and add a header named `Authorization` whose value is the Text result from step 4.
+6. Add a **Show Notification** action. Set the body to the **Contents of URL** result. Set the title to "Capsule".
+7. Test it by tapping the shortcut. You should see a notification with three highlights. A "Login required" message means the header is wrong. Check that the username and password match your Fly secrets.
+8. Go to the **Automation** tab, tap **+**, and choose **Time of Day**. Set 8:00 AM, Daily, and select the shortcut. Choose **Run Immediately** and turn off **Notify When Run**, so it doesn't ask each morning. Allow notifications for Shortcuts in Settings if they're off.
+
+The text is built on the server, so the date is correct even if your phone is in another time zone. If the notification is truncated, open `/digest/today` in Safari instead, which shows the full cards.
+
+To enable the digest on Fly.io, `fly.toml` already sets `DIGEST_FILE=/data/digests.json` so it survives deploys. Nothing else is needed.
+
 ### Project layout
 
 ```
@@ -86,7 +126,7 @@ run.py                  dev entrypoint
 config.py               settings from environment variables
 app/__init__.py         routes
 app/models.py           SQL queries and filtering
-app/utils.py            favorites / read state, Calibre URLs, template helpers
+app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)
 app/static/css/         Tailwind input (input.css) and generated output.css

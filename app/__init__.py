@@ -1,5 +1,7 @@
 import hmac
+import re
 import secrets
+from datetime import date
 
 from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
@@ -16,10 +18,11 @@ from app.models import (
     get_review_stats,
     get_review_info,
     get_due_annotations,
+    get_digest_annotations,
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import digest_today, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -197,6 +200,55 @@ def due():
         annotations=annotations,
         total_due=total_due,
         limit=DUE_PAGE_LIMIT,
+    )
+
+
+DIGEST_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _digest_day(text):
+    """Canonical YYYY-MM-DD for "today" or a date in the URL. None if it is neither."""
+    if text == "today":
+        return digest_today()
+    if not DIGEST_DAY.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        return None
+
+
+@app.route("/digest/<day>", methods=["GET"])
+def digest(day):
+    # "/digest/today.txt" and "/digest/2026-12-21.txt" give plain text for the iOS Shortcut.
+    as_text = day.endswith(".txt")
+    if as_text:
+        day = day[:-len(".txt")]
+    resolved = _digest_day(day)
+    if resolved is None:
+        abort(404)
+    # Only today's digest is created on request. Past days show what was stored, and
+    # future days have no digest yet.
+    annotations = get_digest_annotations(resolved, create=resolved == digest_today())
+    if annotations is None:
+        abort(404)
+
+    day_label = date.fromisoformat(resolved).strftime("%A %d %B %Y")
+    if as_text:
+        lines = [day_label, ""]
+        for number, annotation in enumerate(annotations, start=1):
+            lines.append(f"{number}. {annotation['text']}")
+            chapter = f" · {annotation['chapter_name']}" if annotation["chapter_name"] else ""
+            lines.extend([f"   {annotation['book_title']}{chapter}", ""])
+        if not annotations:
+            lines.extend(["No highlights to show yet.", ""])
+        lines.append(url_for("digest", day=resolved, _external=True))
+        return Response("\n".join(lines) + "\n", mimetype="text/plain")
+
+    return render_template(
+        "digest.html",
+        day_label=day_label,
+        annotations=annotations,
     )
 
 

@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from flask import current_app
 
@@ -14,13 +15,27 @@ def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
 
 
-def load_state():
-    """Read the whole state file. Callers that need many entries should call this once."""
+def digest_today():
+    """Today's date as YYYY-MM-DD in the digest time zone."""
+    zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
+    return datetime.now(zone).date().isoformat()
+
+
+def _read_json(path):
     try:
-        with open(current_app.config["STATE_FILE"]) as f:
+        with open(path) as f:
             return json.load(f)
     except FileNotFoundError:
         return {}
+
+
+def load_state():
+    """Read the whole state file. Callers that need many entries should call this once."""
+    return _read_json(current_app.config["STATE_FILE"])
+
+
+def load_digests():
+    return _read_json(current_app.config["DIGEST_FILE"])
 
 
 def read_flags(state, annotation_id):
@@ -65,21 +80,30 @@ def _write_state(path, state):
         raise
 
 
-def update_state(change):
-    """Read, change and rewrite the state file while holding an exclusive lock.
+def _locked_update(path, change):
+    """Read, change and rewrite a JSON file while holding an exclusive lock.
 
-    `change(state)` edits the dict in place and returns a value, which is returned
+    `change(data)` edits the dict in place and returns a value, which is returned
     here. Without the lock, two overlapping requests can each load the old file and
     the second write silently drops the first change.
     """
-    path = current_app.config["STATE_FILE"]
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        state = load_state()
-        result = change(state)
-        _write_state(path, state)
+        data = _read_json(path)
+        result = change(data)
+        _write_state(path, data)
     return result
+
+
+def update_state(change):
+    """Locked read-modify-write of the state file. See _locked_update."""
+    return _locked_update(current_app.config["STATE_FILE"], change)
+
+
+def update_digests(change):
+    """Locked read-modify-write of the digest file. See _locked_update."""
+    return _locked_update(current_app.config["DIGEST_FILE"], change)
 
 
 def is_favorite(annotation_id):

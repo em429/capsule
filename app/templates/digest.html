@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from 'macros.html' import highlight_component %}
+{% block title %}Digest{% endblock %}
+{% block content %}
+<div class="ml-2">
+  <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">{{ day_label }}</h2>
+
+  <div class="space-y-4">
+    {% for annotation in annotations %}
+    <div>{{ highlight_component(annotation) }}</div>
+    {% else %}
+    <p class="text-slate-700 dark:text-slate-300">No highlights to show yet.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

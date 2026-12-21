@@ -12,7 +12,15 @@ from pathlib import Path
 from flask import current_app
 
 from app.review import SECONDS_PER_DAY, review_weight
-from app.utils import chapter_array_to_str, load_state, read_count, read_flags, read_interval
+from app.utils import (
+    chapter_array_to_str,
+    load_digests,
+    load_state,
+    read_count,
+    read_flags,
+    read_interval,
+    update_digests,
+)
 
 
 RANDOM_PICK_COUNT = 3
@@ -59,7 +67,7 @@ def _weighted_pick_ids(favorite_filter, read_filter, count, now):
     each id gets key = u ** (1 / weight) for a uniform u, and the largest keys win.
     One pass over the candidates, filtered before the pick, with the state loaded once."""
     state = load_state()
-    keyed = []
+    candidates = []
     rows = _fetch(
         """
         SELECT a.id
@@ -73,7 +81,14 @@ def _weighted_pick_ids(favorite_filter, read_filter, count, now):
         if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
             continue
         weight = review_weight(last_read, read_interval(state, annotation_id), now)
-        keyed.append((random.random() ** (1 / weight), annotation_id))
+        candidates.append((annotation_id, weight))
+    return _weighted_top(candidates, count)
+
+
+def _weighted_top(candidates, count):
+    """Pick up to `count` ids from (id, weight) pairs, each with probability proportional
+    to its weight (Efraimidis-Spirakis keys: u ** (1 / weight), largest keys win)."""
+    keyed = [(random.random() ** (1 / weight), annotation_id) for annotation_id, weight in candidates]
     return [annotation_id for _, annotation_id in heapq.nlargest(count, keyed)]
 
 
@@ -417,6 +432,55 @@ def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=
     due.sort(key=lambda item: item[0], reverse=True)
     top_ids = [annotation_id for _, annotation_id in due[:limit]]
     return len(due), _get_annotations_by_ids(top_ids)
+
+
+DIGEST_PICK_COUNT = 3
+
+
+def get_digest_annotations(day, create):
+    """Highlights in the digest for `day` (YYYY-MM-DD), or None if there is no digest.
+    With create=True (today only) a missing digest is picked and stored now."""
+    if create:
+        ids = get_or_create_digest(day)
+    else:
+        ids = load_digests().get(day)
+        if ids is None:
+            return None
+    return _get_annotations_by_ids(ids)
+
+
+def get_or_create_digest(day, now=None):
+    """Highlight ids for `day`. The first call for a day picks and stores them, so later
+    calls return the same three even after marks change the weights.
+
+    Due highlights come first, weighted as in random picks. Unread highlights count as
+    due (weight 3.0). If fewer than three are due, the rest come from the not-yet-due
+    read highlights, also weighted."""
+    stored = load_digests().get(day)
+    if stored is not None:
+        return stored
+    now = time.time() if now is None else now
+    state = load_state()
+    due, not_due = [], []
+    for row in _fetch(
+        """
+        SELECT a.id
+        FROM annotations a
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != '';
+        """
+    ):
+        annotation_id = row["id"]
+        _, last_read = read_flags(state, annotation_id)
+        weight = review_weight(last_read, read_interval(state, annotation_id), now)
+        (due if weight >= 1.0 else not_due).append((annotation_id, weight))
+
+    ids = _weighted_top(due, DIGEST_PICK_COUNT)
+    if len(ids) < DIGEST_PICK_COUNT:
+        ids += _weighted_top(not_due, DIGEST_PICK_COUNT - len(ids))
+    if not ids:
+        return []
+    # setdefault keeps the first writer's picks if two requests raced on the same day.
+    return update_digests(lambda digests: digests.setdefault(day, ids))
 
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):

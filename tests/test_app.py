@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import time
+from zoneinfo import ZoneInfo
 import sqlite3
 import tempfile
 import threading
@@ -119,11 +120,13 @@ class CapsuleTestCase(unittest.TestCase):
         cls._tmpdir = tempfile.TemporaryDirectory()
         cls.db_path = os.path.join(cls._tmpdir.name, "metadata.db")
         cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
+        cls.digest_path = os.path.join(cls._tmpdir.name, "digests.json")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "AUTH_PASSWORD")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "AUTH_PASSWORD")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
+            DIGEST_FILE=cls.digest_path,
             AUTH_PASSWORD=TEST_PASSWORD,
             TESTING=True,
         )
@@ -135,8 +138,9 @@ class CapsuleTestCase(unittest.TestCase):
 
     def setUp(self):
         # Every test starts with no favorites or read marks.
-        if os.path.exists(self.state_path):
-            os.remove(self.state_path)
+        for path in (self.state_path, self.digest_path):
+            if os.path.exists(path):
+                os.remove(path)
         self.client = app.test_client()
         self.client.environ_base["HTTP_AUTHORIZATION"] = basic_auth_header(
             app.config["AUTH_USERNAME"], TEST_PASSWORD
@@ -769,6 +773,102 @@ class TestReview(CapsuleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"How random picks work", response.data)
         self.assertIn(b"Never read", response.data)
+
+
+def paris_today():
+    return datetime.now(ZoneInfo("Europe/Paris")).date()
+
+
+class TestDigest(CapsuleTestCase):
+    def write_state(self, entries):
+        with open(self.state_path, "w") as f:
+            json.dump(entries, f)
+
+    def read_just_now(self, *annotation_ids):
+        now = time.time()
+        return {
+            str(i): {"favorite": False, "last_read": now, "read_count": 1, "interval_days": 7}
+            for i in annotation_ids
+        }
+
+    def stored_today(self):
+        with open(self.digest_path) as f:
+            return json.load(f)[paris_today().isoformat()]
+
+    def test_digest_page_has_three_unread_highlights_and_no_empty_one(self):
+        response = self.client.get("/digest/today")
+        self.assertEqual(response.status_code, 200)
+        picked = self.stored_today()
+        self.assertEqual(len(picked), 3)
+        self.assertEqual(len(set(picked)), 3)
+        self.assertNotIn(EMPTY_TEXT_ID, picked)
+
+    def test_digest_is_stable_after_marking_and_opening_does_not_mark(self):
+        self.client.get("/digest/today")
+        before = self.stored_today()
+        marks = self.read_just_now(*before)  # mark all three read
+        self.write_state(marks)
+        response = self.client.get("/digest/today")
+        self.assertEqual(self.stored_today(), before)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/digest/today.txt").status_code, 200)
+        with open(self.state_path) as f:
+            self.assertEqual(json.load(f), marks)  # opening the digest added no marks
+
+    def test_due_highlights_are_picked_before_not_due_ones(self):
+        # 1-3 were read just now (not due yet). 4-6 are unread, which counts as due.
+        self.write_state(self.read_just_now(1, 2, 3))
+        self.client.get("/digest/today")
+        self.assertEqual(set(self.stored_today()), {NOTE_ID, FAVORITE_ID, THIRD_BOOK_ID})
+
+    def test_digest_fills_with_not_due_highlights_when_few_are_due(self):
+        self.write_state(self.read_just_now(2, 3, 4, 5, 6))  # only 1 is due
+        self.client.get("/digest/today")
+        picked = self.stored_today()
+        self.assertEqual(len(picked), 3)
+        self.assertEqual(len(set(picked)), 3)
+        self.assertIn(1, picked)
+
+    def test_text_version_for_shortcut(self):
+        self.client.get("/digest/today")
+        response = self.client.get("/digest/today.txt")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.mimetype.startswith("text/plain"))
+        body = response.get_data(as_text=True)
+        today = paris_today().isoformat()
+        label = paris_today().strftime("%A %d %B %Y")
+        self.assertTrue(body.startswith(f"{label}\n"))
+        self.assertNotIn("Capsule digest", body)
+        self.assertIn("1. ", body)
+        self.assertIn(f"/digest/{today}", body)
+
+    def test_stored_past_digest_is_shown_without_creating_one(self):
+        with open(self.digest_path, "w") as f:
+            json.dump({"2026-01-02": [1, 2, 3]}, f)
+        response = self.client.get("/digest/2026-01-02")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Flashback one year ago", response.data)
+
+    def test_missing_past_future_and_malformed_days_are_404(self):
+        tomorrow = (paris_today() + timedelta(days=1)).isoformat()
+        for path in ("/digest/2000-01-01", f"/digest/{tomorrow}", "/digest/yesterday",
+                     "/digest/2026-13-01", "/digest/2026-1-1", "/digest/2000-01-01.txt"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+
+    def test_empty_digest_says_so(self):
+        with open(self.digest_path, "w") as f:
+            json.dump({paris_today().isoformat(): []}, f)
+        self.assertIn("No highlights to show yet.", self.client.get("/digest/today.txt").get_data(as_text=True))
+        self.assertIn(b"No highlights to show yet.", self.client.get("/digest/today").data)
+
+    def test_digest_requires_login(self):
+        anonymous = app.test_client()
+        self.assertEqual(anonymous.get("/digest/today").status_code, 401)
+        self.assertEqual(anonymous.get("/digest/today.txt").status_code, 401)
+
+    def test_digest_page_has_no_filter_or_navigation_hud(self):
+        response = self.client.get("/digest/today")
+        self.assertNotIn(b"prevHighlight", response.data)
 
 
 if __name__ == "__main__":

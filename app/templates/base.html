@@ -23,6 +23,7 @@
                 <a href="{{ url_for('books_list') }}" class="hover:underline">books</a>
                 <a href="{{ url_for('favorites') }}" class="hover:underline">favorites</a>
                 <a href="{{ url_for('due') }}" class="hover:underline">due</a>
+                <a href="/digest/today" class="hover:underline">digest</a>
                 <a href="{{ url_for('highlights_with_notes') }}" class="hover:underline">notes</a>
                 <a href="{{ url_for('search') }}" class="hover:underline">search</a>
                 <a href="{{ url_for('stats') }}" class="hover:underline">stats</a>
@@ -47,7 +48,7 @@
             />
         </a>
 
-        {% if request.endpoint not in ['focused_view', 'stats', 'books_list'] %}
+        {% if request.endpoint not in ['focused_view', 'stats', 'books_list', 'digest'] %}
         <!-- Navigation HUD. Full-width layer that ignores clicks; the same container width as <main> keeps the buttons at the list's right edge. -->
         <div class="fixed right-0 bottom-0 left-0 pointer-events-none">
             <div class="container px-3 pb-5 max-w-2xl">
