@@ -184,8 +184,19 @@ def focused_view():
     book_id = request.args.get("book_id", type=int)
     annotation_id = request.args.get("annotation_id", type=int)
     index = request.args.get("index", 0, type=int)
+    # archived=1 (from the archived page) steps through archived highlights only,
+    # unfiltered, like that page. None keeps it out of the URLs otherwise.
+    archived = 1 if request.args.get("archived", type=int) else None
 
-    if book_id:
+    if archived:
+        books = get_archived_annotations()
+        if book_id:
+            book = books.get(book_id, {"book_title": "this book", "annotations": []})
+            annotations, book_title = book["annotations"], book["book_title"]
+        else:
+            annotations = [a for book in books.values() for a in book["annotations"]]
+            book_title = "All Books"
+    elif book_id:
         book_data = get_book_annotations(book_id, favorite_filter, read_filter)
         if book_data is None:
             abort(404)
@@ -196,7 +207,7 @@ def focused_view():
         book_title = "All Books"
 
     if not annotations:
-        return render_template("focused_empty.html", book_title=book_title)
+        return render_template("focused_empty.html", book_title=book_title, archived=archived)
 
     total = len(annotations)
 
@@ -219,14 +230,16 @@ def focused_view():
         total=total,
         book_id=book_id,
         book_title=book_title,
+        archived=archived,
     )
 
 
 @app.route("/focus/<int:annotation_id>", methods=["GET"])
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
+    archived = request.args.get("archived", type=int)
     return redirect(
-        url_for("focused_view", book_id=book_id, annotation_id=annotation_id)
+        url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived)
     )
 
 

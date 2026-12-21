@@ -239,6 +239,10 @@ async function smoke() {
     await page.goto(base + '/archived');
     check((await page.locator('.highlight').count()) === 1, 'archived page lists the archived highlight');
     await shot('08-archived.png');
+    await page.locator('.highlight a[href^="/focus/"]').click();
+    await page.waitForURL(/focused.*archived=1|archived=1.*focused/);
+    check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'archived timestamp opens focused view');
+    await page.goto(base + '/archived');
     await page.locator('.archive-btn').click();
     await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="false"]');
     await page.goto(base + '/book/2');
