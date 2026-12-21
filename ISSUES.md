@@ -55,7 +55,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] read times shown as how long ago ("3 weeks ago"), with the date on hover
 - [x] the navigation bar marks the current page and keeps the less used links in a "more" menu
 - [x] the latest digest is kept on the phone, so the notification opens without a connection
-- [ ] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
+- [x] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 
 
 ## Feature ideas

@@ -519,6 +519,23 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '21-more-menu-dark.png') });
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // Stats cards lead to the pages behind their numbers, and favorites says how many there are.
+    await page.goto(base + '/stats');
+    await page.screenshot({ path: join(paths.shots, '23-stats-links.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '24-stats-links-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    for (const [label, path] of [['Highlights', '/books'], ['Due for review', '/due'], ['Archived', '/archived'], ['Favorites', '/favorites']]) {
+      await page.goto(base + '/stats');
+      await page.click(`main a:has-text("${label} →")`);
+      await page.waitForURL(base + path);
+    }
+    check(
+      /^\d+ highlights? favorited across /.test(await page.locator('#favorites-summary').innerText()),
+      'stats cards open their pages, and favorites counts what it lists',
+    );
+    await page.screenshot({ path: join(paths.shots, '25-favorites-summary.png') });
+
     // 18. The latest digest is kept on the phone, and opens without a connection.
     network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
     const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });

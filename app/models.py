@@ -345,7 +345,7 @@ def get_favorited_annotations():
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
-           a.timestamp, b.id as book_id, b.title as book_title
+           a.timestamp, b.id as book_id, b.title as book_title, b.kind
     FROM all_annotations a
     JOIN all_books b ON a.book = b.id
     WHERE a.highlighted_text != ''
@@ -366,6 +366,7 @@ def get_favorited_annotations():
         if book_id not in favorited_annotations:
             favorited_annotations[book_id] = {
                 "book_title": row["book_title"],
+                "kind": row["kind"],
                 "annotations": [],
             }
         favorited_annotations[book_id]["annotations"].append(
