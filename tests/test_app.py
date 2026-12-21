@@ -170,6 +170,19 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b'id="books-list"', response.data)
         self.assertNotIn(b"All books with highlights", response.data)
 
+    def test_web_app_manifest_is_served_and_linked(self):
+        response = self.client.get("/")
+        self.assertIn(b'rel="manifest"', response.data)
+        self.assertIn(b"manifest.webmanifest", response.data)
+        response = self.client.get("/static/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+        manifest = json.loads(response.data)
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual({icon["sizes"] for icon in manifest["icons"]}, {"192x192", "512x512"})
+        for icon in manifest["icons"]:
+            icon_response = self.client.get(icon["src"])
+            self.assertEqual(icon_response.status_code, 200)
+
     def test_book_annotations_route(self):
         response = self.client.get(f"/book/{BOOK_TWO}")
         self.assertEqual(response.status_code, 200)
