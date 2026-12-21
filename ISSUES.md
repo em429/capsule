@@ -36,7 +36,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] previous and next day links on the digest page, stepping through the days that have a stored digest
-- [x] search that ignores case and accents: `orkeny` finds `Örkény` in highlight text, notes, author names and book titles, on the search page and in the books page filter
 - [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
 - [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
