@@ -299,11 +299,14 @@ async function smoke() {
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 2, 'unarchiving restores the highlight');
 
-    // 11. Focused view: after archiving, "next" stays on the same index so nothing is skipped.
+    // 11. Focused view: after archiving, "next" still leads to the following highlight.
     await page.goto(base + '/focused?book_id=1&index=0');
+    const following = await page.locator('#next-link').getAttribute('href');
     await page.locator('.archive-btn').click();
     await page.waitForSelector('.archive-btn[data-is-archived="true"]');
-    check((await page.locator('#next-link').getAttribute('href')).includes('index=0'), 'focused next link keeps the index');
+    await page.click('#next-link');
+    await page.waitForURL(base + following);
+    check((await page.getByText('1 / 2', { exact: true }).count()) > 0, 'next after archiving skips nothing');
 
     // 12. Add freeform highlights, then find them under Books and Other items.
     for (const [kind, title] of [['book', 'A Paper Book'], ['other', 'Recipes']]) {
@@ -345,19 +348,45 @@ async function smoke() {
     await page.waitForURL(/\/freeform$/);
     check((await mistake.count()) === 0, 'saying yes deletes the highlight');
 
-    // 13. Tap a highlight's text to see it in the book, then go back.
+    // 13. Tap a highlight's text to see it in the book: focused view with the surrounding text.
+    const marked = () => page.locator('[data-excerpt] mark').innerText();
     await page.goto(base + '/book/2');
     await page.click('[data-context-url] >> text=Highlight with a note');
-    await page.waitForURL(/\/context\//);
-    check((await page.locator('mark').innerText()) === 'Highlight with a note', 'context view marks the highlight');
-    check((await page.locator('text=A paragraph between the two highlights.').count()) === 1, 'context view shows the surrounding text');
+    await page.waitForURL(/\/focused\?.*context=1/);
+    check((await marked()) === 'Highlight with a note', 'focused view marks the highlight in its context');
+    check((await page.locator('text=A paragraph between the two highlights.').count()) === 1, 'context shows the surrounding text');
+    check((await page.getByText('1 / 2', { exact: true }).count()) > 0, 'context has the focused view counter');
     await shot('11-context.png');
     await page.emulateMedia({ colorScheme: 'dark' });
     await shot('12-context-dark.png');
     await page.emulateMedia({ colorScheme: 'light' });
+
+    // The arrows, by tap or key, step through the book with the context still open.
+    await page.click('#next-link');
+    await page.waitForURL(/context=1/);
+    await page.locator('[data-excerpt] mark', { hasText: 'Favorited highlight' }).waitFor();
+    check(true, 'next arrow keeps the context open');
+    await page.keyboard.press('ArrowLeft');
+    await page.locator('[data-excerpt] mark', { hasText: 'Highlight with a note' }).waitFor();
+    check(true, 'arrow key keeps the context open');
+
+    // Tapping the marked passage hides the surrounding text, and tapping again shows it.
+    await page.click('[data-excerpt] mark');
+    await page.waitForURL((url) => !url.search.includes('context='));
+    check((await page.locator('[data-excerpt]').count()) === 0, 'tapping the passage hides the context');
+    await shot('11b-context-hidden.png');
+    await page.click('[data-context-url] >> text=Highlight with a note');
+    await page.waitForURL(/context=1/);
+
+    // One "back" returns to the list, however much was done inside the view.
     await page.click('#context-back');
     await page.waitForURL(/\/book\/2/);
-    check(true, 'back returns to the list');
+    check(true, 'back returns to the list in one step');
+
+    // The timestamp opens the same view without the context.
+    await page.locator('.highlight', { hasText: 'Highlight with a note' }).locator('a[href^="/focus/"]').click();
+    await page.waitForURL(/\/focused/);
+    check((await page.locator('[data-excerpt]').count()) === 0, 'timestamp opens focused view without context');
 
     // 14. Author names: the books list filters on them as you type, and search matches them on request.
     await page.goto(base + '/books');

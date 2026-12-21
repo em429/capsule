@@ -659,6 +659,70 @@ class TestRoutes(CapsuleTestCase):
         self.assertNotIn(b'rel="next"', response.data)
 
 
+class TestRequestedHighlight(CapsuleTestCase):
+    """Focused view shows the highlight it is asked for by id, and its arrows step from it."""
+
+    def favorite(self, *annotation_ids):
+        """Favorite these, then filter to favorites, which hides every other highlight."""
+        with app.app_context():
+            for annotation_id in annotation_ids:
+                toggle_favorite(annotation_id)
+        self.apply_filters("favorites", "off")
+
+    def open(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.get_data(as_text=True)
+
+    def arrows(self, html):
+        """The highlight each arrow link leads to."""
+        targets = []
+        for name in ("first", "prev", "next", "last"):
+            href = re.search(rf'<a[^>]*?href="([^"]*)"[^>]*?id="{name}-link"', html).group(1)
+            query = parse_qs(urlsplit(unescape(href)).query)
+            targets.append(query["annotation_id"][0])
+        return targets
+
+    def test_arrows_lead_to_neighbouring_highlights_by_id(self):
+        html = self.open(f"/focused?book_id={BOOK_ONE}&index=1")
+        self.assertEqual(self.arrows(html), [_uid(3), _uid(3), _uid(1), _uid(1)])
+
+    def test_arrows_stop_at_the_ends(self):
+        html = self.open(f"/focused?book_id={BOOK_ONE}&index=0")
+        self.assertEqual(self.arrows(html)[1], _uid(3))
+        html = self.open(f"/focused?book_id={BOOK_ONE}&index=2")
+        self.assertEqual(self.arrows(html)[2], _uid(1))
+
+    def test_highlight_hidden_by_filters_is_shown_in_its_place_in_the_book(self):
+        self.favorite(_uid(3), _uid(1))
+        html = self.open(f"/focused?book_id={BOOK_ONE}&annotation_id={_uid(2)}")
+        self.assertIn("Flashback two years ago", html)
+        self.assertIn("2 / 3", html)
+        self.assertEqual(self.arrows(html), [_uid(3), _uid(3), _uid(1), _uid(1)])
+
+    def test_hidden_highlight_is_placed_newest_first_across_all_books(self):
+        self.favorite(FAVORITE_ID, _uid(1))
+        html = self.open(f"/focused?annotation_id={NOTE_ID}")
+        self.assertIn("2 / 3", html)
+        self.assertEqual(self.arrows(html)[1:3], [FAVORITE_ID, _uid(1)])
+
+    def test_highlight_is_shown_even_when_the_filters_hide_all_others(self):
+        self.apply_filters("favorites", "off")
+        html = self.open(f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}")
+        self.assertIn("Highlight with a note", html)
+        self.assertIn("1 / 1", html)
+
+    def test_archived_highlight_is_shown_when_asked_for_by_id(self):
+        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
+        html = self.open(f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}")
+        self.assertIn("Highlight with a note", html)
+        self.assertIn("1 / 2", html)
+
+    def test_unknown_highlight_is_404(self):
+        response = self.client.get(f"/focused?book_id={BOOK_TWO}&annotation_id=nope")
+        self.assertEqual(response.status_code, 404)
+
+
 class TestFilterNotice(CapsuleTestCase):
     FILTERED_PAGES = (
         "/", f"/book/{BOOK_TWO}", "/highlights_with_notes", "/due",
@@ -706,7 +770,7 @@ class TestFilterNotice(CapsuleTestCase):
         for url in (
             "/favorites", "/archived", "/freeform", "/stats", "/digest/today",
             "/search", "/search?book=No+such+book", "/focused?archived=1",
-            f"/focused?archived=1&book_id={BOOK_ONE}", f"/context/{NOTE_ID}",
+            f"/focused?archived=1&book_id={BOOK_ONE}",
         ):
             self.assertNotIn('id="filter-notice"', self.page(url), url)
 

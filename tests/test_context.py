@@ -5,9 +5,13 @@ import json
 import os
 import sqlite3
 import tempfile
+import re
 import unittest
 import zipfile
 from contextlib import closing
+from html import unescape
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from app import app, context
 from app.freeform import add_highlight
@@ -80,12 +84,29 @@ def write_library(folder, highlights=HIGHLIGHTS):
             INSERT INTO books VALUES (1, 'Lighthouse', 'Author/Book');
             INSERT INTO data VALUES (1, 1, 'EPUB', 'Book - Author');
         """)
-        for annot_id, text, spine_index, start_cfi in highlights:
+        for number, (annot_id, text, spine_index, start_cfi) in enumerate(highlights):
             annot = {"highlighted_text": text, "spine_index": spine_index, "start_cfi": start_cfi}
             conn.execute(
                 "INSERT INTO annotations (book, format, annot_type, annot_id, timestamp, annot_data)"
-                " VALUES (1, 'EPUB', 'highlight', ?, 1000, ?)", (annot_id, json.dumps(annot)))
+                " VALUES (1, 'EPUB', 'highlight', ?, ?, ?)", (annot_id, 1000 + number, json.dumps(annot)))
     return db_path
+
+
+def query(url):
+    return {key: values[0] for key, values in parse_qs(urlsplit(unescape(url)).query).items()}
+
+
+def text_links(html):
+    """Where tapping a highlight's text leads, one per element that can be tapped."""
+    return [query(url) for url in re.findall(r'data-context-url="([^"]*)"', html)]
+
+
+def link(html, element_id):
+    return query(re.search(rf'<a[^>]*?href="([^"]*)"[^>]*?id="{element_id}"', html).group(1))
+
+
+def in_context(annotation_id):
+    return f"/focused?book_id=1&annotation_id={annotation_id}&context=1"
 
 
 def digest(path):
@@ -184,22 +205,58 @@ class TestExtractAndView(unittest.TestCase):
         with closing(sqlite3.connect(self.out)) as conn:
             self.assertEqual(context.stored_books(conn), set())
 
-    def test_context_page_marks_the_passage(self):
+    def test_focused_view_in_context_marks_the_passage(self):
         self.extract()
-        status, html = self.get("/context/plain")
+        status, html = self.get(in_context("plain"))
         self.assertEqual(status, 200)
         self.assertRegex(html, r"<mark[^>]*>The harbour was quiet</mark>")
         self.assertIn("The gulls left at noon.", html)
+        self.assertIn("1 / 4", html)
+
+    def test_plain_focused_view_offers_the_context(self):
+        self.extract()
+        _, html = self.get("/focused?book_id=1&annotation_id=plain")
+        self.assertNotIn("<mark", html)
+        self.assertNotIn("The gulls left at noon.", html)
+        self.assertNotIn('id="context-back"', html)
+        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain", "context": "1"}])
+
+    def test_tapping_the_marked_passage_hides_the_context(self):
+        self.extract()
+        _, html = self.get(in_context("plain"))
+        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain"}])
+        self.assertIn('id="context-back"', html)
+
+    def test_arrows_keep_the_context_open(self):
+        self.extract()
+        _, html = self.get(in_context("imported"))
+        self.assertEqual(link(html, "next-link"),
+                         {"book_id": "1", "annotation_id": "second-copy", "context": "1"})
+        self.assertEqual(link(html, "prev-link"),
+                         {"book_id": "1", "annotation_id": "plain", "context": "1"})
+        _, html = self.get("/focused?book_id=1&annotation_id=imported")
+        self.assertNotIn("context", link(html, "next-link"))
+
+    def test_show_more_widens_the_excerpt(self):
+        self.extract()
+        with mock.patch.object(context, "CONTEXT_CHARS", 5):
+            _, html = self.get(in_context("plain"))
+            self.assertNotIn("The gulls left at noon.", html)
+            self.assertEqual(link(html, "context-more"),
+                             {"book_id": "1", "annotation_id": "plain", "context": "1", "more": "1"})
+            _, html = self.get(in_context("plain") + "&more=1")
+        self.assertIn("The gulls left at noon.", html)
+        self.assertNotIn('id="context-more"', html)
 
     def test_highlight_without_position_is_found_by_text(self):
         self.extract()
-        status, html = self.get("/context/imported")
+        status, html = self.get(in_context("imported"))
         self.assertEqual(status, 200)
         self.assertIn("<mark", html)
 
     def test_passage_not_in_the_book_says_so_and_shows_the_highlight(self):
         self.extract()
-        status, html = self.get("/context/missing")
+        status, html = self.get(in_context("missing"))
         self.assertEqual(status, 200)
         self.assertIn("Couldn&#39;t find this passage", html)
         self.assertIn("does not contain anywhere", html)
@@ -207,25 +264,34 @@ class TestExtractAndView(unittest.TestCase):
     def test_before_extraction_cards_do_not_link_and_page_explains(self):
         _, card = self.get("/focused?annotation_id=plain")
         self.assertNotIn("data-context-url", card)
-        status, html = self.get("/context/plain")
+        status, html = self.get(in_context("plain"))
         self.assertEqual(status, 200)
         self.assertIn("extracted yet", html)
 
-    def test_cards_link_to_context_once_extracted(self):
+    def test_cards_in_lists_open_focused_view_in_context(self):
         self.extract()
-        _, card = self.get("/focused?annotation_id=plain")
-        self.assertIn('data-context-url="/context/plain"', card)
+        _, html = self.get("/book/1")
+        self.assertIn({"book_id": "1", "annotation_id": "plain", "context": "1"}, text_links(html))
+
+    def test_archived_card_opens_in_context_among_archived(self):
+        self.extract()
+        with self.client.session_transaction() as session:
+            session["csrf_token"] = "token"
+        self.client.post("/toggle_archived/plain", headers={"X-CSRFToken": "token"})
+        _, html = self.get("/archived")
+        self.assertEqual(text_links(html),
+                         [{"book_id": "1", "annotation_id": "plain", "context": "1", "archived": "1"}])
 
     def test_freeform_highlight_has_no_context(self):
         with app.app_context():
             highlight_id = add_highlight("book", "Paper book", "Copied from paper")
-        status, html = self.get(f"/context/{highlight_id}")
+        status, html = self.get(f"/focused?annotation_id={highlight_id}&context=1")
         self.assertEqual(status, 200)
         self.assertIn("only available for highlights from books in your Calibre library", html)
+        self.assertIn("Copied from paper", html)
 
-    def test_unknown_highlight_is_404_and_login_is_required(self):
-        self.assertEqual(self.get("/context/nope")[0], 404)
-        self.assertEqual(app.test_client().get("/context/plain").status_code, 401)
+    def test_context_needs_a_login(self):
+        self.assertEqual(app.test_client().get(in_context("plain")).status_code, 401)
 
 
 if __name__ == "__main__":
