@@ -42,7 +42,17 @@ EXCLUDED_DOCUMENT_TAGS = {"prospero", "trading"}
 EXCLUDED_NAMES = re.compile(r"prospero|kailas|trading|trader|stock market|\boptions\b", re.I)  # title or author
 # These go straight to an "other item" category, without being asked about. The first part is
 # looked for in the title or author, ignoring case, accents, spaces and punctuation.
-AUTOMATIC_CATEGORIES = (("lindynewsletter", "Lindy Newsletter"), ("kiszamolo", "Kiszamolo"))
+AUTOMATIC_CATEGORIES = (
+    ("lindynewsletter", "Lindy Newsletter"),
+    ("paulskallas", "Lindy Newsletter"),
+    ("kiszamolo", "Kiszamolo"),
+    ("simonwillison", "Simon Willison"),
+    ("readertwitterlist", "Twitter"),
+    ("readwise", "Readwise"),
+    ("readerpublicbeta", "Readwise"),
+    ("davidheinemeierhansson", "DHH"),
+    ("moretothat", "More To That"),
+)
 
 
 # Reading the export
@@ -323,8 +333,11 @@ def build_plan(export, library, existing, matches):
         for h in highlights:
             if answer["to"] == "freeform":
                 new_id = f"ff-rw-{h['hash']}"
+                # An article filed under a category keeps its own title, shown on tap.
+                own_title = answer["kind"] == "other" and answer["title"] != title
                 freeform.append({
                     "id": new_id, "kind": answer["kind"], "title": answer["title"],
+                    "source": title if own_title else None,
                     "text": h["text"], "notes": h["notes"] or None,
                     "timestamp": h["moment"].timestamp(),
                 })
