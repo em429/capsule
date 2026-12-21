@@ -7,3 +7,4 @@ node_modules
 state.json
 *.BAK
 data/
+.claude/skills/run-capsule/.run/

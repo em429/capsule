@@ -3,7 +3,7 @@ name: run-capsule
 description: Build, run, start, test, drive and screenshot the Capsule Flask app. Use when asked to run capsule, start the app, build the CSS, run its tests, take a screenshot of its pages, or click through the running app.
 ---
 
-Capsule is a Flask web app. The agent path is a browser driver: `driver.mjs` builds the CSS, writes a fixture Calibre library, starts Flask on port 5055 with temp data, drives Chromium through a real flow, saves screenshots, and stops the server.
+Capsule is a Flask web app. The agent path is a browser driver: `driver.mjs` builds the CSS, writes a fixture Calibre library, starts Flask on a free port with temp data, drives Chromium through a real flow, saves screenshots, and stops the server.
 
 All paths below are relative to the repo root (`/Users/qirpi/AOR/Programs/capsule`).
 
@@ -64,22 +64,22 @@ Commands:
 
 | command | what it does |
 |---|---|
-| `run` | `up`, then `smoke`, then `down` (always stops the server) |
-| `up` | Builds CSS, writes a fresh fixture library, starts Flask on `http://127.0.0.1:5055` |
+| `run` | `up`, then `smoke`, then `down` (stops the server it started, even if `smoke` fails) |
+| `up` | Builds CSS, writes a fresh fixture library, starts Flask on a free port and prints the address. Refuses if this checkout already has a server running |
 | `smoke` | Runs the browser flow against the running server and writes screenshots |
 | `down` | Stops the server started by `up` |
 
 Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; a read mark can be undone, and the offer expires; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added, and deleted after a confirmation; tapping a highlight opens it in context and back returns; the books list and search match author names; and search marks what matched and splits long results into pages.
 
-Screenshots go to `/tmp/capsule-run/shots/`:
+Screenshots go to `.claude/skills/run-capsule/.run/shots/` (gitignored):
 
 ```bash
-ls /tmp/capsule-run/shots/
+ls .claude/skills/run-capsule/.run/shots/
 ```
 
 Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`, `07b-past-digest.png`, `08-archived.png`, `09-freeform.png`, `10-other-items.png`, `11-context.png`, `12-context-dark.png`, `13-books-by-author.png`, `14-search-by-author.png`, `15-undo.png`, `16-search-marks.png`, `17-search-page-2.png`, `18-search-page-2-dark.png`, `19-freeform-delete.png`. Open one with the Read tool to check the page actually rendered.
 
-Server log: `/tmp/capsule-run/server.log`. Fixture library and state: `/tmp/capsule-run/metadata.db` and `/tmp/capsule-run/state.json`. The driver never reads or writes `data/`.
+The same `.run/` folder holds the server log (`server.log`), its port (`server.port`) and the fixture library and state (`metadata.db`, `state.json`). The driver never reads or writes `data/`.
 
 To drive something the driver doesn't cover, add a step to `smoke` in `driver.mjs` (it uses Playwright's `page` API) rather than writing a new script.
 
@@ -105,7 +105,8 @@ Expected: `Ran 43 tests` and `OK`. The suite builds its own fixture database and
 
 ## Gotchas
 
-- **Port 5055, not 5000.** The driver uses 5055 so it can run next to a dev server on 5000. `run.py` defaults to 5000.
+- **The port changes on every `up`.** It is any free port, so sessions in different worktrees can run at once and a dev server on 5000 is left alone. Read it from `up`'s output or `.run/server.port`; set `CAPSULE_PORT` to force one.
+- **One server per checkout.** Sessions that need one each should work in separate worktrees.
 - **Filter changes reload the page** after a `fetch`. Wait for the expected DOM state (the driver uses `waitForFunction`), don't assert right after the click.
 - **Front page is random.** The driver checks with filters that have exactly one match, so it is deterministic.
 - **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.

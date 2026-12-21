@@ -3,23 +3,27 @@
 // Flask on its own port with temp data, and runs a headless browser flow
 // against it. Never touches the real data/ directory.
 //
+// Sessions in different checkouts don't share anything: each keeps its files in
+// .run/ beside this script, and each server gets its own free port.
+//
 //   node .claude/skills/run-capsule/driver.mjs run     # up + smoke + down
 //   node .claude/skills/run-capsule/driver.mjs up      # start server, leave running
 //   node .claude/skills/run-capsule/driver.mjs smoke   # run the flow against a running server
 //   node .claude/skills/run-capsule/driver.mjs down    # stop the server
 //
-// Env (all optional): CAPSULE_PORT (default 5055), CAPSULE_CHROME (browser path;
+// Env (all optional): CAPSULE_PORT (default: any free port), CAPSULE_CHROME (browser path;
 // defaults to /usr/local/bin/chromium when present, else Playwright's own build).
 
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
-const runDir = '/tmp/capsule-run';
+const runDir = join(here, '.run');
 const paths = {
   db: join(runDir, 'metadata.db'),
   state: join(runDir, 'state.json'),
@@ -29,10 +33,11 @@ const paths = {
   context: join(runDir, 'context.db'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
+  port: join(runDir, 'server.port'),
   shots: join(runDir, 'shots'),
 };
-const port = process.env.CAPSULE_PORT || '5055';
-const base = `http://127.0.0.1:${port}`;
+const baseFor = (port) => `http://127.0.0.1:${port}`;
+let base; // the running server's address, set by up() and smoke()
 // Throwaway login for the test server only. Never the real AUTH_PASSWORD.
 const authUser = 'capsule';
 const authPassword = 'run-capsule';
@@ -51,6 +56,18 @@ function serverPid() {
     rmSync(paths.pid, { force: true });
     return null;
   }
+}
+
+// Returns `wanted` if nothing is listening there, or any free port when it is 0.
+function freePort(wanted) {
+  return new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once('error', () => fail(new Error(`port ${wanted} is in use; unset CAPSULE_PORT to pick a free one`)));
+    probe.listen(wanted, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
 }
 
 async function waitForServer(timeoutMs = 30000) {
@@ -76,6 +93,10 @@ async function up() {
   const tailwind = join(repo, 'node_modules', '.bin', 'tailwindcss');
   if (!existsSync(tailwind)) throw new Error('node_modules missing. Run: npm install (repo root)');
 
+  // Checked first: a server already on the port would answer in place of ours.
+  const port = await freePort(Number(process.env.CAPSULE_PORT || 0));
+  base = baseFor(port);
+
   mkdirSync(paths.shots, { recursive: true });
   rmSync(paths.db, { force: true });
   rmSync(paths.state, { force: true });
@@ -91,7 +112,7 @@ async function up() {
   execFileSync(python, [join(here, 'make_fixture.py'), paths.db, paths.context], { cwd: repo, stdio: 'inherit' });
 
   const log = openSync(paths.log, 'w');
-  const child = spawn(python, ['-m', 'flask', 'run', '--host', '127.0.0.1', '--port', port], {
+  const child = spawn(python, ['-m', 'flask', 'run', '--host', '127.0.0.1', '--port', String(port)], {
     cwd: repo,
     detached: true,
     stdio: ['ignore', log, log],
@@ -111,7 +132,13 @@ async function up() {
   });
   child.unref();
   writeFileSync(paths.pid, String(child.pid));
-  await waitForServer();
+  writeFileSync(paths.port, String(port));
+  try {
+    await waitForServer();
+  } catch (err) {
+    down();
+    throw err;
+  }
   console.log(`up: Capsule on ${base} (pid ${child.pid}, log ${paths.log})`);
 }
 
@@ -133,6 +160,7 @@ function readState() {
 
 async function smoke() {
   if (!serverPid()) throw new Error('server is not running; run "up" first');
+  base = baseFor(readFileSync(paths.port, 'utf8'));
 
   const check = (cond, label) => {
     if (!cond) throw new Error(`FAILED: ${label}`);
@@ -411,8 +439,9 @@ const commands = {
   down: async () => down(),
   smoke,
   run: async () => {
+    // Outside the try: if up() refuses, the running server is not ours to stop.
+    await up();
     try {
-      await up();
       await smoke();
     } finally {
       down();
