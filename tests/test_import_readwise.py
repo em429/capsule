@@ -56,6 +56,26 @@ class ImportTestCase(unittest.TestCase):
     def test_export_groups_by_title_and_drops_discarded(self):
         self.assertEqual([len(h) for h in self.export.values()], [2, 1])
 
+    def test_popular_highlights_added_by_readwise_are_left_out(self):
+        path = os.path.join(self.tmp.name, "popular.csv")
+        rows = [  # (text, Amazon Book ID, Location Type)
+            ("Popular with others", "B000TEST00", "order"),
+            ("First of a popular batch", "B000TEST00", ""),
+            ("Mine, from a Kindle", "B000TEST00", "location"),
+            ("Mine, from Reader", "", "offset"),
+            ("Mine, ordered, no Amazon book", "", "order"),
+        ]
+        with open(path, "w", newline="") as f:
+            writer = csv.DictWriter(f, COLUMNS)
+            writer.writeheader()
+            for text, asin, location_type in rows:
+                writer.writerow({"Highlight": text, "Book Title": "Dune", "Amazon Book ID": asin,
+                                 "Location Type": location_type})
+        with mock.patch("builtins.print") as printed:
+            (highlights,) = rw.read_export(path).values()
+        self.assertEqual([h["text"] for h in highlights], [text for text, _, _ in rows[2:]])
+        self.assertIn("Left out 2 popular highlights", printed.call_args.args[0])
+
     def test_candidates_match_subtitled_title_and_asin(self):
         score, book_id = rw.candidates("Dune: Deluxe Edition", "Frank Herbert", set(), self.library)[0]
         self.assertEqual(book_id, 1)

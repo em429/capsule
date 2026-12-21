@@ -44,11 +44,23 @@ def _tags(value):
     return {tag.strip().casefold() for tag in (value or "").split(",") if tag.strip()}
 
 
+def _added_by_readwise(row):
+    """A "supplemental" highlight: one popular with other readers, which Readwise adds to a
+    book in batches of ten. The CSV has no source column. In the owner's export these are
+    exactly the rows with an Amazon Book ID and an "order" location (blank for the first of
+    a batch). Highlights synced from a Kindle have a "location" one instead."""
+    return bool(row["Amazon Book ID"].strip()) and row["Location Type"].strip() in ("order", "")
+
+
 def read_export(path):
-    """{(title, author): [highlight, ...]}, without discarded or empty highlights."""
-    books = {}
+    """{(title, author): [highlight, ...]} of your own highlights: without the ones Readwise
+    added, discarded ones, or empty ones."""
+    books, added = {}, 0
     with open(path, encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
+            if _added_by_readwise(row):
+                added += 1
+                continue
             text = row["Highlight"].strip()
             tags = _tags(row["Tags"])
             if not text or "discard" in tags:
@@ -66,6 +78,8 @@ def read_export(path):
                 "asin": row["Amazon Book ID"].strip(),
                 "favorite": "favorite" in tags,
             })
+    if added:
+        print(f"Left out {added} popular highlights that Readwise added (not your own).")
     return books
 
 
