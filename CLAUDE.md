@@ -28,8 +28,8 @@ AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db pyt
 # Tests: builds its own fixture database and temp state file; no real library needed
 python3 -m unittest discover -s tests
 
-# Deploy (Fly.io app `capsul`): starts the machine if stopped, snapshots metadata.db,
-# uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
+# Deploy (Fly.io app `capsul`): starts the machine if stopped, backs up the volume's
+# state.json and freeform.db, snapshots metadata.db, uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
 CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 # The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md)
@@ -47,6 +47,7 @@ git push origin main
 - `app/push.py`: Web Push (VAPID key, subscriptions, daily digest sender thread). Only runs the thread when `PUSH_SCHEDULER=1`. The service worker is `app/static/js/sw.js`, served at `/sw.js`.
 - `app/context.py`: the context view's matching (find a highlight in book text, cut the excerpt) and the schema of `CONTEXT_DB`. `tools/extract_context.py` writes that file on the machine with the library; the app only reads it.
 - `app/freeform.py`: the freeform store. `app/seed.py`: loads the importer's seed file (`python3 -m app.seed <file>`).
+- `tools/backup.py`: copies `state.json` and `freeform.db` from the Fly volume into `data/backups/`. `deploy.sh` runs it; `tests/test_backup.py` runs both against a stand-in `fly`.
 - `tools/import_readwise.py`: one-time Readwise CSV import (`match`, then `apply`). Runs on the machine with the Calibre library; not part of the Docker image.
 - `app/review.py`: spaced-repetition rules (interval after each mark, pick weight). No app imports, so it can be used from `utils.py` and `models.py`.
 - `app/utils.py`: state-file helpers (favorite / last-read; writes go through `update_state`, which locks and renames atomically), Calibre URL builder, `to_datetime` and `chapter_array_to_str` helpers.

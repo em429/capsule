@@ -88,6 +88,12 @@ sync_data() {
 
 start_machines
 
+# Favorites, read history and freeform highlights exist only on the volume, so copy them
+# here before anything changes. A failure is reported but doesn't stop the deploy, which
+# doesn't write to either file.
+backup_status=0
+(cd "$ROOT" && "$PYTHON" -m tools.backup) || backup_status=$?
+
 # Data first, then the app, never both at once: fly deploy replaces the machine, which cuts
 # off an upload that is still running. The app is deployed even if the sync fails.
 sync_status=0
@@ -96,6 +102,9 @@ sync_data || sync_status=$?
 deploy_status=0
 fly deploy "$@" || deploy_status=$?
 
+if (( backup_status != 0 )); then
+  echo "Warning: backup failed (see above). Run it again with: python3 -m tools.backup" >&2
+fi
 if (( sync_status != 0 )); then
   echo "Data sync failed (exit $sync_status). A file that failed to upload is still the previous one on the server." >&2
 fi

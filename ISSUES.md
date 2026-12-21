@@ -31,13 +31,13 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] display books in context when run on fly.io too, not just locally when calibre is installed: tapping a highlight shows it in the surrounding text of the book, on any device. `tools/extract_context.py` extracts the text of highlighted books (`deploy.sh` runs it and uploads it)
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
+- [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 
 
 ## Feature ideas
 
 ### Keeping data safe
 
-- **Back up `state.json` and `freeform.db` from Fly.** The volume holds the only copy of favorites, archive flags, read history and freeform highlights. `deploy.sh` could download both before it deploys and keep a few dated copies in `data/`.
 - **Undo "mark as read".** One stray tap moves the review schedule and there is no way back. Keep the previous values and offer "undo" for a few seconds.
 - **Delete a freeform highlight.** You can add and edit one, but a mistake can only be archived.
 
