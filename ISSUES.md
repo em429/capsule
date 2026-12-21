@@ -31,6 +31,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] display books in context when run on fly.io too, not just locally when calibre is installed: tapping a highlight shows it in the surrounding text of the book, on any device. `tools/extract_context.py` extracts the text of highlighted books (`deploy.sh` runs it and uploads it)
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
+- [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
 
 
 ## Feature ideas
@@ -68,7 +69,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ### Small comforts
 
-- **Show when a filter is on.** A dot on the filter button, or a line such as "unread only · clear", so missing highlights don't look lost.
 - **Favorite without the "Are you sure?" prompt.** Tapping again already undoes it.
 - **Show read times as "3 weeks ago"** instead of a date and time to the second.
 - **Mark the current page in the navigation bar**, and move the less used links into a "more" menu so it takes less of a phone screen.

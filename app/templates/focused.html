@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Focused{% endblock %}
+{% from 'macros.html' import filter_notice %}
 {% block content %}
 
 {% if archived %}
 <p class="mb-2 text-sm text-slate-500 dark:text-sky-300">
   Archived highlights only. <a href="{{ url_for('archived') }}" class="hover:underline">Back to archived</a>
 </p>
+{% endif %}
+{% if not archived %}
+  {{ filter_notice(clear_url=url_for('focused_view', book_id=book_id, annotation_id=annotation.id)) }}
 {% endif %}
 <div class="pb-4">{{highlight_component(annotation)}}</div>
 
