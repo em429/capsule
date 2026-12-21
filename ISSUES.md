@@ -2,16 +2,13 @@
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
+This repo is public. Anything about the library's contents (titles, counts, findings from the data) goes in `data/ISSUES.md` instead, which is never committed.
+
 ## Bugs
 
 - **The offline digest is not confirmed to work on a phone.** The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
-
-- **1,859 highlights carry a deletion marker from a web user.** Review them and find out why they were deleted, and whether that was intentional or a mistake. The desktop viewer's copy is still live, so Capsule shows them. Known so far (local `metadata.db`, 2026-12-21):
-  - They are mostly not duplicates: only 6 have the same text as another live highlight in the same book (4 of those at the same position too).
-  - The markers fall on four days: 2023-03-27 (1,364), 2024-10-19 (414), 2023-01-09 (79) and 2024-06-01 (2). That suggests bulk operations, such as a sync, more than one-by-one deletion (not verified).
-  - They come from 29 of the 84 books with highlights.
 
 ## Feature roadmap
 

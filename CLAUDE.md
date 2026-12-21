@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for working in this repo. Read `README.md` for the user-facing overview. Open problems and the roadmap are in `ISSUES.md`.
+Guidance for working in this repo. Read `README.md` for the user-facing overview. Open problems and the roadmap are in `ISSUES.md`; problems with the library data are in `data/ISSUES.md`.
 
 ## What this is
 
@@ -38,7 +38,8 @@ git push origin main
 
 ## Layout
 
-- `ISSUES.md`: the one tracker for open problems, bugs, and the roadmap. Delete a bug or open problem when you fix it; check off features in the roadmap instead (see "Working in this repo").
+- `ISSUES.md`: the public tracker for open problems, bugs, and the roadmap. Delete a bug or open problem when you fix it; check off features in the roadmap instead (see "Working in this repo").
+- `data/ISSUES.md`: private tracker for anything about the library's contents. Gitignored, so it exists only in the main checkout, not in worktrees.
 - `hooks/pre-push`: deploys when `main` is pushed (needs `core.hooksPath hooks` and `capsule.calibredb` in git config). `tests/test_pre_push.py` runs it against throwaway repos.
 - `run.py`: dev entrypoint. Debugger is off and host is `127.0.0.1` unless `FLASK_DEBUG=1` / `HOST` are set.
 - `config.py`: `Config` class read by `app.config.from_object`. Settings come from env vars (see below).
@@ -93,7 +94,8 @@ git push origin main
 
 ## Working in this repo
 
-- Known problems are in `ISSUES.md`. Check it before picking up work, and remove a bug or open problem when you fix it.
+- Known problems are in `ISSUES.md` and `data/ISSUES.md`. Check both before picking up work, and remove a bug or open problem when you fix it.
+- **The repo is public.** Titles, counts, ids or findings from the owner's library never go in code, docs, `ISSUES.md`, commit messages or branch names. Track such problems in `data/ISSUES.md`.
 - **Git flow: agents commit, the owner merges.** Commit on a branch (or a worktree branch) without asking, then stop and report the branch name and what changed. Never merge into `main`, push, open a pull request or run `deploy.sh`, unless the owner explicitly asks for that specific action.
 - **Pushing `main` deploys.** `hooks/pre-push` builds the CSS, runs the tests and then `deploy.sh`; a failure cancels the push. It is one more reason not to push.
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
