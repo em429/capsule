@@ -74,7 +74,7 @@ User state (favorites and read timestamps) is kept in the state file, not in you
 The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume for the database and state file.
 
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
-- `deploy.sh` takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, uploads it to the volume, swaps it in atomically, and then runs `fly deploy`. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
+- `deploy.sh` starts the Fly machine if it has auto-stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload runs in parallel with `fly deploy`, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
