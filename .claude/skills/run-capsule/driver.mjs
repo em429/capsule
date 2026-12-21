@@ -686,7 +686,70 @@ async function smoke() {
     check(true, 'swiping moves through a review session');
     await touch.close();
 
-    // 19e. The stats page shows the streak and a calendar of reading days.
+    // 19e. A highlight can be shared as an image, drawn in the page.
+    await page.goto(base + '/book/2');
+    // Stands in for the phone's share sheet, which a headless browser doesn't have.
+    await page.evaluate(() => {
+      navigator.canShare = () => true;
+      navigator.share = async ({ files: [file] }) => { window.shared = { name: file.name, type: file.type, size: file.size }; };
+    });
+    const preview = () => page.evaluate(async () => {
+      const image = document.getElementById('share-preview');
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight, alt: image.alt };
+    });
+    // The image itself, to look at.
+    const saveImage = async (name) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#share-save')]);
+      await download.saveAs(join(paths.shots, name));
+      return download.suggestedFilename();
+    };
+    const openShare = async (card) => {
+      await card.locator('.share-btn').click();
+      await page.locator('#share-dialog[open]').waitFor();
+    };
+    await openShare(page.locator('.highlight', { hasText: 'Highlight with a note' }));
+    let image = await preview();
+    check(image.width === 1080 && image.height >= 1080 && image.alt === 'Highlight with a note',
+      'share draws an image of the passage');
+    await page.screenshot({ path: join(paths.shots, '36-share-dialog.png') });
+    check((await saveImage('37-share-image.png')) === 'highlight.png', 'the image can be saved');
+    await page.click('#share-send');
+    const shared = await page.waitForFunction(() => window.shared).then((handle) => handle.jsonValue());
+    check(shared.type === 'image/png' && shared.size > 1000, '"share" hands the image to the share sheet');
+    await page.click('#share-dialog button:has-text("close")');
+    check((await page.locator('#share-dialog[open]').count()) === 0, 'the preview closes');
+
+    // In focused view the keys must not move the page behind the preview, and the context
+    // view shares the passage alone.
+    await page.goto(base + '/focused?book_id=2&index=0&context=1');
+    const behind = page.url();
+    await openShare(page.locator('.highlight'));
+    image = await preview();
+    check(image.alt === 'Highlight with a note', 'the context view shares the passage, not its surroundings');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    check(page.url() === behind, 'arrow keys leave the page alone while the preview is open');
+    await page.keyboard.press('Escape');
+    check((await page.locator('#share-dialog[open]').count()) === 0, 'Escape closes the preview');
+
+    // A long passage with line breaks and an unbroken word grows the image; dark theme.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(base + '/freeform');
+    await page.locator('.share-btn').first().evaluate((button) => {
+      button.dataset.shareText = 'Árvíztűrő tükörfúrógép, hosszú gondolat a lapról. '.repeat(60)
+        + '\n\n' + 'x'.repeat(200);
+    });
+    await page.locator('.share-btn').first().click();
+    await page.locator('#share-dialog[open]').waitFor();
+    image = await preview();
+    check(image.height > 1350, 'a long passage makes a taller image');
+    await page.screenshot({ path: join(paths.shots, '38-share-dialog-long-dark.png') });
+    await saveImage('39-share-image-long-dark.png');
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // 19f. The stats page shows the streak and a calendar of reading days.
     const past = readState();
     past['made-up'] = {
       history: [1, 3, 7, 12].flatMap((reads, i) => Array(reads).fill(Date.now() / 1000 - (i * 9 + 3) * 86400)),

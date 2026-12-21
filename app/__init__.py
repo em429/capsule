@@ -34,6 +34,7 @@ from app.models import (
     get_highlight_source,
     get_saved_place,
     get_context_books,
+    get_book_info,
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
@@ -71,6 +72,16 @@ def has_context(book_id):
 
 
 app.jinja_env.globals["has_context"] = has_context
+
+
+def book_info(book_id):
+    """(title, authors) of a highlight's book, for its share image. Looked up once per request."""
+    if "book_info" not in g:
+        g.book_info = get_book_info()
+    return g.book_info[book_id]
+
+
+app.jinja_env.globals["book_info"] = book_info
 
 
 # Pages listed under another page's navigation link.

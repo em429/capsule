@@ -284,6 +284,12 @@ def get_reading_history(now=None):
     }
 
 
+def get_book_info():
+    """{book id: (title, authors)} for every book and freeform collection."""
+    return {row["id"]: (row["title"], row["authors"] or "")
+            for row in _fetch("SELECT id, title, authors FROM all_books")}
+
+
 def get_books_with_annotations():
     query = f"""
     SELECT b.id, b.title, b.kind, b.authors, COUNT(a.id) AS annotation_count

@@ -99,6 +99,19 @@
         
     </main>
 
+    {# Preview of a highlight's share image, filled in by script.js. #}
+    <dialog id="share-dialog" aria-label="Share as image"
+            class="w-[min(28rem,calc(100vw-1.5rem))] p-3 bg-white rounded-lg shadow-xl backdrop:bg-slate-900/70 dark:bg-slate-800">
+        <img id="share-preview" class="mx-auto max-h-[65vh] rounded ring-1 ring-slate-200 dark:ring-slate-700" alt="">
+        <div class="flex flex-wrap gap-2 justify-end mt-3 text-sm">
+            <button id="share-send" type="button" class="hidden px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">share</button>
+            <a id="share-save" download="highlight.png" class="px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">save image</a>
+            <form method="dialog">
+                <button class="px-3 py-2 rounded border border-slate-400 text-slate-700 dark:border-slate-600 dark:text-slate-300">close</button>
+            </form>
+        </div>
+    </dialog>
+
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 
 </body>

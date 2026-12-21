@@ -823,6 +823,49 @@ class TestFavoritesOnly(CapsuleTestCase):
             self.assertNotIn('id="favorites-notice"', html, url)
 
 
+class TestShareButton(CapsuleTestCase):
+    """What script.js draws a highlight's share image from: the card's text and its button."""
+
+    def page(self, url):
+        return self.client.get(url).get_data(as_text=True)
+
+    def share_buttons(self, url):
+        return [
+            {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
+            for button in re.findall(r'<button[^>]*class="share-btn"[^>]*>', self.page(url))
+        ]
+
+    def passages(self, url):
+        found = re.findall(r"<p[^>]*data-highlight-text[^>]*>(.*?)</p>", self.page(url), re.S)
+        return [unescape(text).strip() for text in found]
+
+    def test_button_names_the_book_and_authors_and_the_card_holds_the_text(self):
+        url = f"/book/{BOOK_TWO}"
+        book = {"title": "Book Two", "author": "Örkény Example & Sample, Jr."}
+        self.assertEqual(self.share_buttons(url), [book, book])
+        self.assertEqual(self.passages(url), ["Highlight with a note", "Favorited highlight"])
+
+    def test_book_without_an_author(self):
+        self.assertEqual(self.share_buttons(f"/book/{BOOK_THREE}"), [{"title": "Book Three", "author": ""}])
+
+    def test_context_view_button_carries_the_passage_itself(self):
+        self.assertEqual(
+            self.share_buttons(f"/focused?annotation_id={NOTE_ID}&context=1"),
+            [{"text": "Highlight with a note", "title": "Book Two", "author": "Örkény Example & Sample, Jr."}],
+        )
+
+    def test_freeform_highlight_uses_its_collection_title(self):
+        with app.app_context():
+            add_highlight("other", 'A "quoted" <title>', 'Line one\nline "two" <b>')
+        self.assertEqual(self.share_buttons("/freeform"), [{"title": 'A "quoted" <title>', "author": ""}])
+        self.assertEqual(self.passages("/freeform"), ['Line one\nline "two" <b>'])
+
+    def test_every_page_with_cards_has_the_dialog(self):
+        for url in ("/", f"/book/{BOOK_TWO}", "/focused", "/digest/today"):
+            with self.subTest(url=url):
+                self.assertIn('id="share-dialog"', self.page(url))
+
+
 class TestStatsLinks(CapsuleTestCase):
     def test_stats_cards_link_to_the_pages_that_list_them(self):
         html = self.client.get("/stats").get_data(as_text=True)
