@@ -489,48 +489,59 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn('data-author=""', page)
         self.assertIn('placeholder="Search books or authors"', page)
 
-    def add_freeform(self, text, notes=None, title="Physical Book"):
+    def search(self, **params):
+        return self.client.get("/search", query_string=params).get_data(as_text=True)
+
+    def add_accented_highlight(self):
         with app.app_context():
-            add_highlight("book", title, text, notes)
+            add_highlight("book", "Tóték és Łódź", "Az Őrnagy és a margóvágó", notes="Gyönyörű jegyzet")
 
-    def search(self, query, **params):
-        return self.client.get("/search", query_string={"q": query, **params}).get_data(as_text=True)
-
-    def test_search_ignores_case_beyond_ascii(self):
-        self.add_freeform("Örkény wrote short stories")
-        self.assertIn("Örkény wrote short stories", self.search("örkény"))
-
-    def test_search_ignores_accents_in_text_and_notes(self):
-        self.add_freeform("Örkény wrote short stories", notes="Árvíztűrő tükörfúrógép")
-        for query in ("orkeny", "ORKENY", "arvizturo tukorfurogep", "Örkény"):
+    def test_search_matches_accented_text_whatever_the_case_or_accents(self):
+        self.add_accented_highlight()
+        for query in ("őrnagy", "ŐRNAGY", "ornagy", "Orna", "margovago"):
             with self.subTest(query=query):
-                self.assertIn("Örkény wrote short stories", self.search(query))
+                self.assertIn("margóvágó", self.search(q=query))
 
-    def test_search_accented_query_finds_unaccented_text(self):
-        self.add_freeform("Orkeny without accents")
-        self.assertIn("Orkeny without accents", self.search("örkény"))
+    def test_search_matches_accented_notes_without_accents(self):
+        self.add_accented_highlight()
+        self.assertIn("margóvágó", self.search(q="gyonyoru"))
 
-    def test_search_matches_decomposed_accents(self):
-        # Some books store an accent as a separate character after the letter.
-        self.add_freeform(unicodedata.normalize("NFD", "Egy régi történet"))
-        for query in ("régi történet", "regi tortenet"):
-            with self.subTest(query=query):
-                self.assertIn("1 result ", self.search(query))
+    def test_search_with_accents_finds_unaccented_text(self):
+        self.assertIn("Third book highlight", self.search(q="thírd bóók"))
 
-    def test_search_keeps_marks_that_make_a_different_letter(self):
-        self.add_freeform("がらす")
-        self.assertIn("1 result ", self.search("がら"))
-        self.assertIn("0 results", self.search("から"))
-
-    def test_search_authors_option_ignores_accents(self):
-        page = self.search("orkeny", authors="1")
+    def test_search_authors_match_without_accents(self):
+        page = self.search(q="Orkeny", authors="1")
         self.assertIn("2 results", page)
         self.assertIn("Favorited highlight", page)
 
-    def test_search_book_title_match_ignores_accents(self):
-        self.add_freeform("From the stories", title="Egyperces novellák")
-        page = self.search("", book="egyperces novellak")
-        self.assertIn("From the stories", page)
+    def test_search_book_title_matches_without_accents(self):
+        self.add_accented_highlight()
+        # "Ł" has no accent to strip off in Unicode, so it needs its own handling.
+        page = self.search(book="totek es lodz")
+        self.assertIn("margóvágó", page)
+        self.assertNotIn("Third book highlight", page)
+
+    def test_search_prefers_the_exact_book_title_over_an_accent_free_match(self):
+        with app.app_context():
+            add_highlight("book", "Resume", "about going on")
+            add_highlight("book", "Résumé", "about a career")
+        page = self.search(book="Résumé")
+        self.assertIn("about a career", page)
+        self.assertNotIn("about going on", page)
+
+    def test_search_matches_accents_stored_as_separate_characters(self):
+        # Some books store an accent as its own character after the letter.
+        with app.app_context():
+            add_highlight("book", "Physical Book", unicodedata.normalize("NFD", "Egy régi történet"))
+        for query in ("régi történet", "regi tortenet"):
+            with self.subTest(query=query):
+                self.assertIn("1 result ", self.search(q=query))
+
+    def test_search_keeps_marks_that_make_a_different_letter(self):
+        with app.app_context():
+            add_highlight("book", "Physical Book", "がらす")
+        self.assertIn("1 result ", self.search(q="がら"))
+        self.assertIn("0 results", self.search(q="から"))
 
     def test_search_applies_filters(self):
         with app.app_context():
@@ -759,6 +770,80 @@ class TestStateFile(CapsuleTestCase):
             if name.endswith(".tmp")
         ]
         self.assertEqual(leftovers, [])
+
+
+class TestUndoRead(CapsuleTestCase):
+    def write_state(self, state):
+        with open(self.state_path, "w") as f:
+            json.dump(state, f)
+
+    def entry(self):
+        with app.app_context():
+            return load_state()[FAVORITE_ID]
+
+    def mark(self):
+        response = self.client.post(f"/update_last_read/{FAVORITE_ID}", headers=self.csrf_headers())
+        return response.get_json()["new_timestamp"]
+
+    def undo(self, marked_at, annotation_id=FAVORITE_ID):
+        return self.client.post(
+            f"/undo_last_read/{annotation_id}", data={"marked_at": marked_at},
+            headers=self.csrf_headers(),
+        )
+
+    def test_undoing_the_first_mark_leaves_the_highlight_unread(self):
+        response = self.undo(self.mark())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"success": True, "last_read": None, "display": None})
+        self.assertEqual(self.entry(), {"favorite": False, "last_read": None, "history": []})
+
+    def test_undo_restores_the_earlier_time_count_and_interval(self):
+        before = {"favorite": True, "archived": False, "last_read": time.time() - 8 * 86400,
+                  "read_count": 3, "interval_days": 7}
+        self.write_state({FAVORITE_ID: dict(before)})
+        marked_at = self.mark()
+        self.assertEqual(self.entry()["interval_days"], 14)
+
+        response = self.undo(marked_at)
+
+        self.assertEqual(response.get_json()["last_read"], before["last_read"])
+        self.assertEqual(response.get_json()["display"], to_datetime(before["last_read"]))
+        # The old read time stays in the history: that reading did happen.
+        self.assertEqual(self.entry(), {**before, "history": [before["last_read"]]})
+
+    def test_a_mark_can_only_be_undone_once(self):
+        marked_at = self.mark()
+        self.undo(marked_at)
+        self.assertEqual(self.undo(marked_at).status_code, 409)
+
+    def test_undo_of_a_mark_that_is_no_longer_the_latest_changes_nothing(self):
+        first = self.mark()
+        self.mark()
+        entry = self.entry()
+
+        self.assertEqual(self.undo(first).status_code, 409)
+        self.assertEqual(self.entry(), entry)
+
+    def test_undo_rejects_bad_requests(self):
+        marked_at = self.mark()
+        self.assertEqual(self.undo("soon").status_code, 400)
+        self.assertEqual(self.undo(marked_at, annotation_id="5").status_code, 404)
+        self.assertEqual(self.undo(marked_at, annotation_id="hl-unknown").status_code, 409)
+        self.assertEqual(
+            self.client.post(f"/undo_last_read/{FAVORITE_ID}", data={"marked_at": marked_at}).status_code, 403
+        )
+        with app.app_context():
+            self.assertNotIn("hl-unknown", load_state())
+
+    def test_every_mark_is_logged(self):
+        first, second = self.mark(), self.mark()
+        self.assertEqual(self.entry()["history"], [first, second])
+
+    def test_the_log_starts_with_the_read_time_known_before_it_existed(self):
+        self.write_state({FAVORITE_ID: {"favorite": False, "last_read": 1000.0}})
+        marked_at = self.mark()
+        self.assertEqual(self.entry()["history"], [1000.0, marked_at])
 
 
 class TestPerformanceAndResources(CapsuleTestCase):

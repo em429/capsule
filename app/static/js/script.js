@@ -9,6 +9,41 @@ function reportSaveFailure(error) {
     alert('Could not save that change. Reload the page and try again.');
 }
 
+// How long a "mark as read" can be taken back from the page.
+const UNDO_MILLISECONDS = 10000;
+
+// Shows "undo" next to the read time for a few seconds. The mark button stays off meanwhile.
+function offerUndo(btn, markedAt) {
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.textContent = 'undo';
+    undo.className = 'undo-read-btn px-1 text-sm underline text-sky-700 dark:text-sky-400';
+
+    const close = () => {
+        undo.remove();
+        btn.disabled = false;
+    };
+    const timer = setTimeout(close, UNDO_MILLISECONDS);
+
+    undo.addEventListener('click', () => {
+        // Don't let the offer expire while the request is out.
+        clearTimeout(timer);
+        undo.disabled = true;
+        const body = new URLSearchParams({ marked_at: markedAt });
+        fetch(`/undo_last_read/${btn.dataset.annotationId}`, { method: 'POST', headers: postHeaders(), body })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(data => {
+                btn.querySelector('.last-read').textContent = data.display || 'mark as read';
+            })
+            .catch(reportSaveFailure)
+            .finally(close);
+    });
+    btn.after(undo);
+}
+
 // Favorite and last read toggle event listeners
 document.addEventListener('click', function(e) {
     if (e.target.closest('.favorite-btn')) {
@@ -48,6 +83,8 @@ document.addEventListener('click', function(e) {
     if (e.target.closest('.last-read-btn')) {
         const btn = e.target.closest('.last-read-btn');
         const annotationId = btn.dataset.annotationId;
+        // Off until the offer to undo closes, so a double tap can't count as two reads.
+        btn.disabled = true;
 
         fetch(`/update_last_read/${annotationId}`, { method: 'POST', headers: postHeaders() })
             .then(response => {
@@ -57,8 +94,12 @@ document.addEventListener('click', function(e) {
             .then(data => {
                 // `display` is formatted by the server with the same helper as the page, so the time zone matches.
                 btn.querySelector('.last-read').textContent = data.display;
+                offerUndo(btn, data.new_timestamp);
             })
-            .catch(reportSaveFailure);
+            .catch(error => {
+                btn.disabled = false;
+                reportSaveFailure(error);
+            });
     }
 });
 
@@ -159,15 +200,20 @@ function applyFilters(readFilter, favoriteFilter, nextUrl) {
 // Books page search
 ////////////////////
 // Filters the book list as you type. Only #books-list is touched, so the flashback and recently annotated sections are unaffected.
-// Ignores case and accents, like fold() in app/utils.py.
-const fold = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Text without case or accents, so "Orkeny" finds "Örkény". The same rule as fold_text in utils.py.
+const PLAIN_LETTERS = { 'ß': 'ss', 'ł': 'l', 'ø': 'o', 'đ': 'd', 'æ': 'ae', 'œ': 'oe' };
+function foldText(text) {
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
+    .replace(/[ßłøđæœ]/g, letter => PLAIN_LETTERS[letter]);
+}
+
 const booksSearch = document.getElementById('books-search');
 if (booksSearch) {
   booksSearch.addEventListener('input', () => {
-    const query = fold(booksSearch.value.trim());
+    const query = foldText(booksSearch.value.trim());
     let shown = 0;
     document.querySelectorAll('#books-list li').forEach(item => {
-      const match = fold(item.dataset.title).includes(query) || fold(item.dataset.author).includes(query);
+      const match = foldText(item.dataset.title).includes(query) || foldText(item.dataset.author).includes(query);
       item.classList.toggle('hidden', !match);
       if (match) shown++;
     });

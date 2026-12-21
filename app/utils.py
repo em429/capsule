@@ -1,6 +1,5 @@
 import contextlib
 import fcntl
-import functools
 import json
 import os
 import re
@@ -18,27 +17,21 @@ def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
 
 
-# Accents on Latin, Greek and Cyrillic letters. Marks outside this block can change which
-# letter it is (the Japanese voicing mark, for one), so they are kept.
-_ACCENTS = re.compile("[\u0300-\u036f]+")
+# Letters that Unicode doesn't split into a plain letter and an accent. script.js has the same list.
+_PLAIN_LETTERS = (("ł", "l"), ("ø", "o"), ("đ", "d"), ("æ", "ae"), ("œ", "oe"))
+# The accents themselves, once NFKD has split them off. A regex, because search folds
+# every highlight and looking at them one character at a time is several times slower.
+_ACCENTS = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
 
 
-@functools.cache
-def _fold_char(char):
-    return _ACCENTS.sub("", unicodedata.normalize("NFKD", char).casefold())
-
-
-def fold(text):
-    """A form of `text` for matching that ignores case and accents: "Örkény" -> "orkeny"."""
+def fold_text(text):
+    """text without case or accents, so that "Orkeny" and "örkény" both find "Örkény"."""
     text = (text or "").casefold()
     if text.isascii():
         return text
-    # Search runs this on every highlight. A text has few distinct non-ASCII
-    # characters, so replacing each is far faster than decomposing the whole text.
-    for char in set(text):
-        folded = _fold_char(char)
-        if folded != char:
-            text = text.replace(char, folded)
+    text = _ACCENTS.sub("", unicodedata.normalize("NFKD", text))
+    for letter, plain in _PLAIN_LETTERS:
+        text = text.replace(letter, plain)
     return text
 
 
@@ -181,6 +174,10 @@ def toggle_archived(annotation_id):
     return update_state(change)
 
 
+# What a mark changes, saved so that it can be undone.
+_MARK_FIELDS = ("last_read", "read_count", "interval_days")
+
+
 def update_last_read(annotation_id):
     """Mark the annotation as read now and return the epoch timestamp."""
 
@@ -188,10 +185,39 @@ def update_last_read(annotation_id):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
         now = datetime.now().timestamp()
         previous_interval = read_interval(state, annotation_id)
-        entry["interval_days"] = next_interval_days(previous_interval, entry.get("last_read"), now)
+        last_read = entry.get("last_read")
+        entry["previous"] = {key: entry[key] for key in _MARK_FIELDS if key in entry}
+        # Every read time, for a reading history. Entries read before the log existed
+        # start it with the one time they still know.
+        entry.setdefault("history", [last_read] if last_read else []).append(now)
+        entry["interval_days"] = next_interval_days(previous_interval, last_read, now)
         entry["read_count"] = read_count(state, annotation_id) + 1
         entry["last_read"] = now
         return now
+
+    return update_state(change)
+
+
+def undo_last_read(annotation_id, marked_at):
+    """Take back the mark made at `marked_at`, if it is still the latest one.
+
+    Returns (undone, last_read), where last_read is the time now in effect or None.
+    Only one mark can be taken back: the one before it is no longer remembered.
+    """
+
+    def change(state):
+        entry = state.get(str(annotation_id), {})
+        if "previous" not in entry or entry.get("last_read") != marked_at:
+            return False, None
+        previous = entry.pop("previous")
+        for key in _MARK_FIELDS:
+            if key in previous:
+                entry[key] = previous[key]
+            else:
+                entry.pop(key, None)
+        if entry.get("history", [])[-1:] == [marked_at]:
+            entry["history"].pop()
+        return True, entry.get("last_read")
 
     return update_state(change)
 

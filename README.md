@@ -17,8 +17,9 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Show notes attached to highlights, and browse all highlights that have notes.
+- Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
-- Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it.
+- Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it. A mark can be undone for ten seconds. Every read time is logged.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
 
@@ -80,7 +81,7 @@ All settings are environment variables.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
-| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags and read timestamps. |
+| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags, read timestamps and the log of reads. |
 | `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
 | `CONTEXT_DB` | `data/context.db` | Text of the highlighted books, for the context view. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
@@ -102,7 +103,7 @@ User state (favorites, archived flags and read timestamps) is kept in the state 
 
 The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**.
 
-On Fly that file is the only copy of what you add there, and `deploy.sh` doesn't back it up. Fetch a copy now and then with `fly ssh sftp get /data/freeform.db`.
+On Fly that file is the only copy of what you add there; see [Backups](#backups).
 
 ### Highlights in context
 
@@ -156,9 +157,29 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
 - `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload finishes before `fly deploy` starts, because replacing the machine would cut it off, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
+- `deploy.sh` [backs up](#backups) the state file and the freeform highlights before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
+
+#### Backups
+
+Favorites, archived flags, read history (`state.json`) and freeform highlights (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
+
+```bash
+venv/bin/python -m tools.backup
+```
+
+A dated copy is added only when a file has changed, and the newest 30 of each are kept. If a backup fails, the deploy goes ahead and ends with a warning. `data/` is not in git, so these copies are only on this computer.
+
+To restore one (this replaces everything changed since that copy was made):
+
+```bash
+fly ssh console -C "sh -c 'cat > /data/state.json.new'" < data/backups/state-YYYYMMDD-HHMMSS-ffffff.json
+fly ssh console -C "mv /data/state.json.new /data/state.json"
+```
+
+Do the same with `freeform.db` for the freeform highlights.
 
 #### Deploy on push
 
@@ -236,7 +257,7 @@ app/models.py           SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
 app/freeform.py         highlights that aren't in Calibre
 app/context.py          finds a highlight in its book's text
-tools/                  book text extraction, one-time Readwise import
+tools/                  book text extraction, backups, one-time Readwise import
 app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)

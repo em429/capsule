@@ -193,6 +193,23 @@ async function smoke() {
     check(Boolean(readState()[noteId]?.last_read), 'read timestamp written to state file');
     await page.screenshot({ path: join(paths.shots, '03-book.png'), fullPage: true });
 
+    // 4b. A mark can be undone for a few seconds, then the offer goes away.
+    const otherCard = page.locator('.highlight', { hasText: 'Favorited highlight' });
+    const otherRead = otherCard.locator('.last-read-btn');
+    const otherId = await otherRead.getAttribute('data-annotation-id');
+    await otherRead.click();
+    await otherCard.locator('.undo-read-btn').waitFor();
+    check(await otherRead.isDisabled(), 'a second tap cannot count as a second read');
+    await shot('15-undo.png');
+    await otherCard.locator('.undo-read-btn').click();
+    await otherCard.locator('.last-read', { hasText: 'mark as read' }).waitFor();
+    check(!readState()[otherId].last_read, 'undo takes the mark back');
+    check((await otherRead.isEnabled()) && (await otherCard.locator('.undo-read-btn').count()) === 0, 'the button works again after undo');
+    await otherRead.click();
+    await otherCard.locator('.undo-read-btn').waitFor();
+    await otherCard.locator('.undo-read-btn').waitFor({ state: 'detached', timeout: 15000 });
+    check((await otherRead.isEnabled()) && Boolean(readState()[otherId].last_read), 'the offer to undo expires and the mark stays');
+
     // 5. Front page with favorites + read filters: exactly the one highlight that passes both.
     await page.goto(base + '/');
     await page.click('#filter-menu-button');
@@ -326,6 +343,8 @@ async function smoke() {
     await shot('13-books-by-author.png');
     await page.fill('#books-search', 'ORKENY');
     check((await listed.count()) === 1 && (await listed.innerText()).includes('Book Two'), 'books list filter ignores case and accents');
+    await page.fill('#books-search', 'bóók twö');
+    check((await listed.count()) === 1, 'accents typed by mistake still match');
     await page.goto(base + '/search');
     await page.fill('#search-q', 'örkény');
     await page.check('#search-authors');
