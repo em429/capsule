@@ -53,16 +53,17 @@ def _added_by_readwise(row):
 
 
 def read_export(path):
-    """{(title, author): [highlight, ...]} of your own highlights: without the ones Readwise
-    added, discarded ones, or empty ones."""
+    """{(title, author): [highlight, ...]}, without discarded or empty highlights, and without
+    the popular ones Readwise added unless you favorited one or wrote a note on it."""
     books, added = {}, 0
     with open(path, encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
-            if _added_by_readwise(row):
-                added += 1
-                continue
             text = row["Highlight"].strip()
             tags = _tags(row["Tags"])
+            notes = row["Note"].strip()
+            if _added_by_readwise(row) and not ("favorite" in tags or notes):
+                added += 1
+                continue
             if not text or "discard" in tags:
                 continue
             title = row["Book Title"].strip() or "Untitled"
@@ -73,13 +74,13 @@ def read_export(path):
             books.setdefault((title, author), []).append({
                 "hash": digest,
                 "text": text,
-                "notes": row["Note"].strip(),
+                "notes": notes,
                 "moment": moment,
                 "asin": row["Amazon Book ID"].strip(),
                 "favorite": "favorite" in tags,
             })
     if added:
-        print(f"Left out {added} popular highlights that Readwise added (not your own).")
+        print(f"Left out {added} popular highlights that Readwise added (none favorited or with a note).")
     return books
 
 
