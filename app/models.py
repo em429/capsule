@@ -626,7 +626,14 @@ def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=
     """Highlights due for review (weight 1.0 or more), most overdue first.
     Returns (total_due, annotations): the total is after filters, and annotations
     holds at most `limit` of them. Due means the same as the stats page's count."""
-    now = time.time() if now is None else now
+    due = _due_candidates(favorite_filter, read_filter, time.time() if now is None else now)
+    due.sort(key=lambda item: item[1], reverse=True)
+    top_ids = [annotation_id for annotation_id, _ in due[:limit]]
+    return len(due), _get_annotations_by_ids(top_ids)
+
+
+def _due_candidates(favorite_filter, read_filter, now):
+    """(id, weight) for every highlight that is due and passes the filters."""
     state = load_state()
     rows = _fetch(
         f"""
@@ -646,11 +653,31 @@ def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=
             continue
         weight = review_weight(last_read, read_interval(state, annotation_id), now)
         if weight >= 1.0:
-            due.append((weight, annotation_id))
+            due.append((annotation_id, weight))
+    return due
 
-    due.sort(key=lambda item: item[0], reverse=True)
-    top_ids = [annotation_id for _, annotation_id in due[:limit]]
-    return len(due), _get_annotations_by_ids(top_ids)
+
+def count_due(favorite_filter=None, read_filter=None):
+    return len(_due_candidates(favorite_filter, read_filter, time.time()))
+
+
+def pick_review_ids(favorite_filter, read_filter, count):
+    """Up to `count` due highlights for a review session, drawn like random picks. Not
+    simply the most overdue: unread highlights all tie, so sessions would walk the
+    library in one fixed order."""
+    return _weighted_top(_due_candidates(favorite_filter, read_filter, time.time()), count)
+
+
+def get_review_queue(annotation_ids):
+    """The highlights of a review session that still exist, by id. `is_due` turns
+    false once one has been marked, so a session never marks it twice."""
+    annotations = _get_annotations_by_ids(annotation_ids)
+    state = load_state()
+    now = time.time()
+    for annotation in annotations:
+        interval = read_interval(state, annotation["id"])
+        annotation["is_due"] = review_weight(annotation["last_read"], interval, now) >= 1.0
+    return {annotation["id"]: annotation for annotation in annotations}
 
 
 DIGEST_PICK_COUNT = 3

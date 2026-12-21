@@ -235,6 +235,64 @@ if (booksSearch) {
   });
 }
 
+// Review session
+/////////////////
+// Steps replace the history entry, so one "back" leaves the session.
+document.querySelectorAll('[data-session-link]').forEach((link) => {
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    location.replace(link.href);
+  });
+});
+
+// "read, next" moves on at once, so the offer to undo waits on the following page.
+const UNDO_KEY = 'capsule-session-undo';
+
+const readNext = document.getElementById('read-next');
+if (readNext) {
+  readNext.addEventListener('click', () => {
+    readNext.disabled = true;
+    const annotationId = readNext.dataset.annotationId;
+    fetch(`/update_last_read/${annotationId}`, { method: 'POST', headers: postHeaders() })
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then(data => {
+        const mark = { annotationId, markedAt: data.new_timestamp, back: location.href, time: Date.now() };
+        sessionStorage.setItem(UNDO_KEY, JSON.stringify(mark));
+        location.replace(readNext.dataset.next);
+      })
+      .catch(error => {
+        readNext.disabled = false;
+        reportSaveFailure(error);
+      });
+  });
+}
+
+const sessionUndo = document.getElementById('session-undo');
+if (sessionUndo) {
+  const mark = JSON.parse(sessionStorage.getItem(UNDO_KEY) || 'null');
+  sessionStorage.removeItem(UNDO_KEY);
+  const left = mark ? mark.time + UNDO_MILLISECONDS - Date.now() : 0;
+  if (left > 0) {
+    sessionUndo.classList.remove('hidden');
+    const button = sessionUndo.querySelector('button');
+    const timer = setTimeout(() => sessionUndo.classList.add('hidden'), left);
+    button.addEventListener('click', () => {
+      clearTimeout(timer);
+      button.disabled = true;
+      const body = new URLSearchParams({ marked_at: mark.markedAt });
+      fetch(`/undo_last_read/${mark.annotationId}`, { method: 'POST', headers: postHeaders(), body })
+        .then(response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          location.replace(mark.back);
+        })
+        .catch(reportSaveFailure);
+    });
+  }
+}
+
 // Highlight navigation buttons
 ///////////////////////////////
 

@@ -25,6 +25,9 @@ from app.models import (
     get_review_stats,
     get_review_info,
     get_due_annotations,
+    count_due,
+    pick_review_ids,
+    get_review_queue,
     get_adjacent_digest_days,
     get_digest_annotations,
     get_highlight_source,
@@ -37,6 +40,7 @@ from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD
 from app.utils import digest_today, exact_time, fold_text, forget_state, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
 
 SEARCH_PAGE_SIZE = 50
+REVIEW_SESSION_SIZE = 10
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -68,7 +72,7 @@ app.jinja_env.globals["has_context"] = has_context
 
 
 # Pages listed under another page's navigation link.
-NAV_SECTIONS = {"book_annotations": "books_list", "freeform_edit": "freeform"}
+NAV_SECTIONS = {"book_annotations": "books_list", "freeform_edit": "freeform", "review_session": "due"}
 
 
 def nav_section():
@@ -472,6 +476,48 @@ def due():
         annotations=annotations,
         total_due=total_due,
         limit=DUE_PAGE_LIMIT,
+    )
+
+
+@app.route("/review", methods=["GET"])
+def review_session():
+    """The due highlights one at a time. The session is the list of ids in the URL, so
+    it stays the same across reloads and nothing is stored on the server."""
+    favorite_filter, read_filter = get_filter_params()
+    if "ids" not in request.args:
+        picked = pick_review_ids(favorite_filter, read_filter, REVIEW_SESSION_SIZE)
+        if not picked:
+            return render_template("review.html", annotation=None, total=0)
+        return redirect(url_for("review_session", ids=",".join(picked)))
+
+    ids = request.args["ids"].split(",")[:REVIEW_SESSION_SIZE]
+    queue = get_review_queue(ids)
+    # Highlights archived or deleted since the start are passed over. Positions stay as
+    # they were, so the count doesn't shift under the user.
+    live = [position for position, annotation_id in enumerate(ids) if annotation_id in queue]
+    at = max(request.args.get("at", 0, type=int), 0)
+    current = next((position for position in live if position >= at), None)
+
+    def step(position):
+        if position is None:
+            return None
+        return url_for("review_session", ids=request.args["ids"], at=position)
+
+    previous = max((p for p in live if p < (len(ids) if current is None else current)), default=None)
+    if current is None:
+        return render_template(
+            "review.html", annotation=None, total=len(ids),
+            marked=sum(not a["is_due"] for a in queue.values()),
+            still_due=count_due(favorite_filter, read_filter),
+            previous_url=step(previous),
+        )
+    return render_template(
+        "review.html",
+        annotation=queue[ids[current]],
+        position=current + 1,
+        total=len(ids),
+        previous_url=step(previous),
+        next_url=step(current + 1),
     )
 
 

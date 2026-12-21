@@ -57,13 +57,13 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 - [x] a book page can be sorted by position in the book, with chapter headings
 - [x] focused view of a single book steps through it in book order
+- [x] review session: up to 10 due highlights one at a time, with "read, next", skip and a count, started from the due page
 - [ ] ability to edit existing notes, and add new notes -- should new notes be stored in calibre or no?
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
 ## Feature ideas
 
 ### Reviewing
-- **Review session**: the due highlights one at a time, with a "read, next" button and a count such as "4 of 10". The due page is now a list of up to 200.
 - **Swipe in focused view** to move between highlights on a phone, and keys for favorite, mark read and archive on a computer.
 - **Resume focused view** where you left off in each book, instead of starting at the first highlight.
 - **Review history and streak.** Show a calendar of reading days and the current streak on the stats page. Every mark is already logged (`history` in the state file); from before the log, only each highlight's last read is known.

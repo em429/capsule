@@ -45,7 +45,7 @@
 </div>
 {% endmacro %}
 
-{% macro highlight_component(annotation, show_title=True, mark="", excerpt=None) %}
+{% macro highlight_component(annotation, show_title=True, mark="", excerpt=None, mark_button=True) %}
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
@@ -100,8 +100,10 @@
         <a href="{{ url_for('freeform_edit', highlight_id=annotation.id) }}" class="text-sm font-light text-slate-400/70 dark:text-sky-900 hover:underline">edit</a>
       {% endif %}
 
-      <!-- last read timestamp -->
+      <!-- last read timestamp; a review session has its own button for it -->
+      {% if mark_button %}
       {{ last_read(annotation) }}
+      {% endif %}
 
     </div>
     <!-- timestamp -->
