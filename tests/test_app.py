@@ -1947,6 +1947,7 @@ class TestBookPositionOrder(CapsuleTestCase):
 
     def shown(self, page):
         """Headings and highlights in the order they appear."""
+        page = re.sub(r'data-copy="[^"]*"', "", page)  # the copy button repeats each passage
         found = re.findall(r"<h2[^>]*data-chapter-heading[^>]*>(.*?)</h2>|Passage ([\w-]+)\.", page, re.S)
         return [f"# {heading.strip()}" if heading else name for heading, name in found]
 
@@ -2073,6 +2074,26 @@ class TestDeletedRowsFromOtherUsers(CapsuleTestCase):
             for url in ("/due", "/digest/today"):
                 response = self.get_unmarked(url)
                 self.assertIn(b"Still in the desktop viewer", response.data, url)
+
+
+class TestCopyButton(CapsuleTestCase):
+    def copy_texts(self, url):
+        html = self.client.get(url).get_data(as_text=True)
+        return [unescape(text) for text in re.findall(r'data-copy="([^"]*)"', html)]
+
+    def test_copies_passage_authors_and_title_without_the_note(self):
+        self.assertIn(
+            "Highlight with a note\n\n— Örkény Example & Sample, Jr., Book Two",
+            self.copy_texts("/book/2"),
+        )
+
+    def test_a_book_without_an_author_is_credited_by_title(self):
+        self.assertEqual(self.copy_texts("/book/3"), ["Third book highlight\n\n— Book Three"])
+
+    def test_a_freeform_highlight_is_credited_by_its_collection(self):
+        with app.app_context():
+            add_highlight("book", "A Paper Book", "A line I kept")
+        self.assertIn("A line I kept\n\n— A Paper Book", self.copy_texts("/freeform"))
 
 
 class TestRowIdMigration(CapsuleTestCase):

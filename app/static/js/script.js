@@ -121,6 +121,29 @@ document.addEventListener('click', function(e) {
     }
 });
 
+// The icon gives way to "copied" for a moment, so the tap visibly did something.
+const COPIED_MILLISECONDS = 1500;
+
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    const showDone = (done) => {
+        btn.querySelector('[data-copy-icon]').classList.toggle('hidden', done);
+        btn.querySelector('[data-copy-done]').classList.toggle('hidden', !done);
+    };
+    // navigator.clipboard is missing on plain http, such as a phone on the dev server.
+    Promise.resolve()
+        .then(() => navigator.clipboard.writeText(btn.dataset.copy))
+        .then(() => {
+            showDone(true);
+            setTimeout(() => showDone(false), COPIED_MILLISECONDS);
+        })
+        .catch(error => {
+            console.error('Copy failed:', error);
+            alert('Could not copy. Select the text and copy it by hand.');
+        });
+});
+
 // Dim a card that no longer belongs to the list it is in: archived in a normal list,
 // or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {

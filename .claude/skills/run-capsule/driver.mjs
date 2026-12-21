@@ -260,6 +260,15 @@ async function smoke() {
     check(Boolean(readState()[noteId]?.last_read), 'read timestamp written to state file');
     await page.screenshot({ path: join(paths.shots, '03-book.png'), fullPage: true });
 
+    // 4a. The copy button puts the passage and where it is from on the clipboard.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await noteCard.locator('.copy-btn').click();
+    await noteCard.locator('[data-copy-done]:not(.hidden)').waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    check(/^Highlight with a note\n\n— .*Book Two$/.test(copied), 'copy puts the passage, author and title on the clipboard');
+    await shot('03b-copied.png');
+    await noteCard.locator('[data-copy-done]').waitFor({ state: 'hidden' });
+
     // 4b. A mark can be undone for a few seconds, then the offer goes away.
     const otherCard = page.locator('.highlight', { hasText: 'Favorited highlight' });
     const otherRead = otherCard.locator('.last-read-btn');

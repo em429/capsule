@@ -1105,6 +1105,14 @@ def get_context_books():
         return frozenset(book_id for book_id, _ in context.stored_books(conn))
 
 
+def get_book_credits():
+    """{book id: "Authors, Title"}, the line under a copied passage. Just the title without an author."""
+    return {
+        row["id"]: ", ".join(part for part in (row["authors"], row["title"]) if part)
+        for row in _fetch("SELECT id, title, authors FROM all_books")
+    }
+
+
 def get_book_sections(book_id, fmt):
     conn = _context_db()
     if conn is None:

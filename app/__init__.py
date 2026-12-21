@@ -33,7 +33,7 @@ from app.models import (
     get_digest_annotations,
     get_highlight_source,
     get_saved_place,
-    get_context_books,
+    get_context_books, get_book_credits,
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
@@ -71,6 +71,16 @@ def has_context(book_id):
 
 
 app.jinja_env.globals["has_context"] = has_context
+
+
+def copy_text(annotation):
+    """What the copy button puts on the clipboard. Books are looked up once per request."""
+    if "book_credits" not in g:
+        g.book_credits = get_book_credits()
+    return f"{annotation['text']}\n\n— {g.book_credits[annotation['book_id']]}"
+
+
+app.jinja_env.globals["copy_text"] = copy_text
 
 
 # Pages listed under another page's navigation link.
