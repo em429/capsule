@@ -58,22 +58,24 @@ class ImportTestCase(unittest.TestCase):
 
     def test_popular_highlights_added_by_readwise_are_left_out(self):
         path = os.path.join(self.tmp.name, "popular.csv")
-        rows = [  # (text, Amazon Book ID, Location Type)
-            ("Popular with others", "B000TEST00", "order"),
-            ("First of a popular batch", "B000TEST00", ""),
-            ("Mine, from a Kindle", "B000TEST00", "location"),
-            ("Mine, from Reader", "", "offset"),
-            ("Mine, ordered, no Amazon book", "", "order"),
+        rows = [  # (text, Amazon Book ID, Location Type, Tags, Note)
+            ("Popular with others", "B000TEST00", "order", "", ""),
+            ("First of a popular batch", "B000TEST00", "", "funny", ""),
+            ("Popular, but I favorited it", "B000TEST00", "order", "favorite", ""),
+            ("Popular, but I wrote on it", "B000TEST00", "order", "", "my note"),
+            ("Mine, from a Kindle", "B000TEST00", "location", "", ""),
+            ("Mine, from Reader", "", "offset", "", ""),
+            ("Mine, ordered, no Amazon book", "", "order", "", ""),
         ]
         with open(path, "w", newline="") as f:
             writer = csv.DictWriter(f, COLUMNS)
             writer.writeheader()
-            for text, asin, location_type in rows:
+            for text, asin, location_type, tags, note in rows:
                 writer.writerow({"Highlight": text, "Book Title": "Dune", "Amazon Book ID": asin,
-                                 "Location Type": location_type})
+                                 "Location Type": location_type, "Tags": tags, "Note": note})
         with mock.patch("builtins.print") as printed:
             (highlights,) = rw.read_export(path).values()
-        self.assertEqual([h["text"] for h in highlights], [text for text, _, _ in rows[2:]])
+        self.assertEqual([h["text"] for h in highlights], [row[0] for row in rows[2:]])
         self.assertIn("Left out 2 popular highlights", printed.call_args.args[0])
 
     def test_candidates_match_subtitled_title_and_asin(self):
