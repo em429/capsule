@@ -23,6 +23,7 @@ from app.models import (
     get_review_stats,
     get_review_info,
     get_due_annotations,
+    get_adjacent_digest_days,
     get_digest_annotations,
     get_highlight_source,
     get_context_books,
@@ -245,12 +246,14 @@ def _freeform_page(template, values, error):
 @app.route("/freeform", methods=["GET", "POST"])
 def freeform():
     if request.method == "GET":
-        return _freeform_page("freeform.html", {}, None)
+        kept = {name: request.args.get(name, "") for name in ("kind", "title")}
+        return _freeform_page("freeform.html", kept, None)
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform.html", values, error)
     freeform_store.add_highlight(**values)
-    return redirect(url_for("freeform"))
+    # Keep the type and title filled in, for the next passage from the same source.
+    return redirect(url_for("freeform", kind=values["kind"], title=values["title"]))
 
 
 @app.route("/freeform/<highlight_id>/edit", methods=["GET", "POST"])
@@ -404,6 +407,15 @@ def _digest_day(text):
         return None
 
 
+def _digest_link(day, today):
+    """URL and label for a previous or next day link, or None if there is no such day."""
+    if day is None:
+        return None
+    if day == today:
+        return {"url": url_for("digest", day="today"), "label": "Today"}
+    return {"url": url_for("digest", day=day), "label": date.fromisoformat(day).strftime("%a %d %b %Y")}
+
+
 @app.route("/digest/<day>", methods=["GET"])
 def digest(day):
     # "/digest/today.txt" and "/digest/2026-12-21.txt" give plain text for the iOS Shortcut.
@@ -415,7 +427,8 @@ def digest(day):
         abort(404)
     # Only today's digest is created on request. Past days show what was stored, and
     # future days have no digest yet.
-    annotations = get_digest_annotations(resolved, create=resolved == digest_today())
+    today = digest_today()
+    annotations = get_digest_annotations(resolved, create=resolved == today)
     if annotations is None:
         abort(404)
 
@@ -431,9 +444,12 @@ def digest(day):
         lines.append(url_for("digest", day=resolved, _external=True))
         return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
+    previous_day, next_day = get_adjacent_digest_days(resolved, today)
     return render_template(
         "digest.html",
         day_label=day_label,
+        previous_link=_digest_link(previous_day, today),
+        next_link=_digest_link(next_day, today),
         annotations=annotations,
         push_public_key=push.public_key(),
     )

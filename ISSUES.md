@@ -35,6 +35,8 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] display books in context when run on fly.io too, not just locally when calibre is installed: tapping a highlight shows it in the surrounding text of the book, on any device. `tools/extract_context.py` extracts the text of highlighted books (`deploy.sh` runs it and uploads it)
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
+- [x] previous and next day links on the digest page, stepping through the days that have a stored digest
+- [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
 - [x] search results mark the matched words, and long result lists are split into pages of 50
 
 
@@ -58,7 +60,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - **Search that ignores case and accents.** `örkény` doesn't find `Örkény` in highlight text or notes today, and `orkeny` finds neither.
 - **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
 - **Sort a book page by position in the book**, with chapter headings, as an alternative to the order the highlights were made in.
-- **Past digests**: previous and next day links on the digest page. Old days are reachable only by typing the date in the URL.
 
 ### Writing and sharing
 
@@ -68,7 +69,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
 - **Export to Markdown**: one book, the favorites, or a search result.
 - **Capture from the phone's share sheet**: a link that opens the freeform form already filled in, used by an iOS Shortcut.
-- **Keep the type and title after adding a freeform highlight**, so several passages from one physical book don't need them retyped.
 
 ### Small comforts
 
