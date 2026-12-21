@@ -7,6 +7,7 @@ import sqlite3
 import time
 from contextlib import closing
 from datetime import datetime, timedelta
+from itertools import groupby
 from pathlib import Path
 
 from flask import current_app
@@ -336,6 +337,30 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
         "book_id": rows[0]["book_id"],
         "annotations": filtered_annotations,
     }
+
+
+def _has_position(annotation):
+    """Imported and freeform highlights don't say where in the book they are."""
+    return annotation["spine_index"] is not None and annotation["start_cfi"] is not None
+
+
+def group_by_position(annotations):
+    """(heading, annotations) pairs in the order of the book, one per chapter, or None
+    if nothing has a position. `annotations` come in the order they were made, which
+    decides ties and the order of those without a position, listed last."""
+    placed = [a for a in annotations if _has_position(a)]
+    if not placed:
+        return None
+    placed.sort(key=lambda a: context.position_key(a["spine_index"], a["start_cfi"]))
+    groups = [(name, list(run)) for name, run in groupby(placed, key=lambda a: a["chapter_name"])]
+    unplaced = [a for a in annotations if not _has_position(a)]
+    if unplaced:
+        groups.append(("No position in the book", unplaced))
+    # A heading covers everything down to the next one, so a highlight outside any
+    # chapter needs its own when there are others.
+    if any(name for name, _ in groups):
+        groups = [(name or "No chapter", run) for name, run in groups]
+    return groups
 
 
 def get_favorited_annotations():

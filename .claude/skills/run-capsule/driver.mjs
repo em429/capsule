@@ -519,7 +519,27 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '21-more-menu-dark.png') });
     await page.emulateMedia({ colorScheme: 'light' });
 
-    // 18. The latest digest is kept on the phone, and opens without a connection.
+    // 18. A book page can be listed by position in the book, under chapter headings.
+    await page.goto(base + '/book/2');
+    const headings = page.locator('[data-chapter-heading]');
+    const sortSwitch = page.locator('#book-sort');
+    check((await headings.count()) === 0, 'a book page lists by date, without headings');
+    await sortSwitch.getByRole('link', { name: 'by position in book' }).click();
+    await page.waitForURL(/\/book\/2\?sort=position/);
+    check((await headings.allInnerTexts()).join() === 'Chapter', 'by position, highlights sit under their chapter');
+    check(
+      (await sortSwitch.locator('a[aria-current]').innerText()) === 'by position in book',
+      'the switch marks the order shown',
+    );
+    await page.screenshot({ path: join(paths.shots, '23-book-by-position.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '24-book-by-position-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await sortSwitch.getByRole('link', { name: 'by date highlighted' }).click();
+    await page.waitForURL(/\/book\/2$/);
+    check((await headings.count()) === 0, 'back to date order');
+
+    // 19. The latest digest is kept on the phone, and opens without a connection.
     network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
     const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });
     const tab = await phone.newPage();

@@ -119,6 +119,13 @@ def _steps(cfi):
     return [int(step) for step in re.findall(r"/(\d+)", path)]
 
 
+def position_key(spine_index, start_cfi):
+    """Sort key for where a highlight starts in its book: by section, then by the
+    place inside it. The numbers in a CFI are compared as numbers."""
+    offset = re.search(r":(\d+)", re.sub(r"\[[^\]]*\]", "", start_cfi))
+    return (spine_index, _steps(start_cfi), int(offset.group(1)) if offset else 0)
+
+
 def _closeness(section, start, wanted):
     """Sort key: how near the block holding `start` is to the CFI steps `wanted`."""
     path = _steps(section.blocks[section.source(start)[0]][0])

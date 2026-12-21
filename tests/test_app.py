@@ -1849,6 +1849,103 @@ class TestHighlightWithoutPosition(CapsuleTestCase):
                 self.assertNotIn(b"calibre://", response.data, url)
 
 
+class TestBookPositionOrder(CapsuleTestCase):
+    """A book page can list highlights as they come in the book, under chapter headings."""
+
+    # (id, spine_index, start_cfi, chapter titles), in the order the highlights were made.
+    MADE = [
+        ("late", 10, "/4/2/1:0", ["Part Two", "Ending"]),
+        ("tenth-char", 2, "/4/2/1:10", ["Opening"]),
+        ("imported", None, None, None),
+        ("tenth-node", 2, "/4/10/1:0", ["Middle"]),
+        ("ninth-char", 2, "/4/2[id10]/1:9", ["Opening"]),
+        ("imported-later", None, None, None),
+    ]
+    IN_BOOK = ["ninth-char", "tenth-char", "tenth-node", "late", "imported", "imported-later"]
+
+    @contextmanager
+    def book_of(self, highlights):
+        path = os.path.join(self._tmpdir.name, "positions.db")
+        if os.path.exists(path):
+            os.remove(path)
+        create_database(path, with_rows=False)
+        with sqlite3.connect(path) as conn:
+            for made, (name, spine_index, start_cfi, chapter) in enumerate(highlights):
+                data = {"highlighted_text": f"Passage {name}."}
+                if spine_index is not None:
+                    data.update(spine_index=spine_index, start_cfi=start_cfi)
+                if chapter is not None:
+                    data["toc_family_titles"] = chapter
+                conn.execute(
+                    "INSERT INTO annotations (annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
+                    (name, BOOK_ONE, 1000.0 + made, json.dumps(data)),
+                )
+        with database_at(path):
+            yield
+
+    def page(self, query="?sort=position"):
+        response = self.get_unmarked(f"/book/{BOOK_ONE}{query}")
+        self.assertEqual(response.status_code, 200)
+        return response.get_data(as_text=True)
+
+    def shown(self, page):
+        """Headings and highlights in the order they appear."""
+        found = re.findall(r"<h2[^>]*data-chapter-heading[^>]*>(.*?)</h2>|Passage ([\w-]+)\.", page, re.S)
+        return [f"# {heading.strip()}" if heading else name for heading, name in found]
+
+    def test_default_order_is_when_the_highlights_were_made(self):
+        with self.book_of(self.MADE):
+            self.assertEqual(self.shown(self.page("")), [name for name, *_ in self.MADE])
+            self.assertEqual(self.shown(self.page("?sort=nonsense")), [name for name, *_ in self.MADE])
+
+    def test_position_order_reads_numbers_as_numbers_under_chapter_headings(self):
+        with self.book_of(self.MADE):
+            self.assertEqual(self.shown(self.page()), [
+                "# Opening", "ninth-char", "tenth-char",
+                "# Middle", "tenth-node",
+                "# Part Two Ending", "late",
+                "# No position in the book", "imported", "imported-later",
+            ])
+
+    def test_highlights_outside_any_chapter_are_not_left_under_the_previous_one(self):
+        with self.book_of([("in", 1, "/4/2/1:0", ["Opening"]), ("out", 2, "/4/2/1:0", None)]):
+            self.assertEqual(self.shown(self.page()), ["# Opening", "in", "# No chapter", "out"])
+
+    def test_book_without_chapter_titles_has_no_headings(self):
+        with self.book_of([("b", 2, "/4/2/1:0", None), ("a", 1, "/4/2/1:0", None)]):
+            self.assertEqual(self.shown(self.page()), ["a", "b"])
+
+    def test_switch_links_both_orders_and_marks_the_current_one(self):
+        with self.book_of(self.MADE):
+            for query, current in (("", f"/book/{BOOK_ONE}"), ("?sort=position", f"/book/{BOOK_ONE}?sort=position")):
+                switch = re.search(r'<div id="book-sort".*?</div>', self.page(query), re.S).group(0)
+                self.assertEqual(
+                    re.findall(r'href="([^"]+)"', switch),
+                    [f"/book/{BOOK_ONE}", f"/book/{BOOK_ONE}?sort=position"],
+                )
+                marked = re.findall(r'<a [^>]*aria-current="true"[^>]*>', switch)
+                self.assertEqual([re.search(r'href="([^"]+)"', a).group(1) for a in marked], [current])
+
+    def test_nothing_to_sort_by_offers_no_switch(self):
+        with self.book_of([("first", None, None, None), ("second", None, None, None)]):
+            page = self.page()
+            self.assertNotIn('id="book-sort"', page)
+            self.assertEqual(self.shown(page), ["first", "second"])
+
+    def test_filtered_and_archived_highlights_stay_out_along_with_their_headings(self):
+        with open(self.state_path, "w") as f:
+            json.dump({
+                "tenth-node": {"favorite": False, "last_read": None, "archived": True},
+                "late": {"favorite": True, "last_read": None},
+                "ninth-char": {"favorite": True, "last_read": None},
+            }, f)
+        with self.book_of(self.MADE):
+            self.apply_filters("favorites", "off")
+            self.assertEqual(self.shown(self.page()), [
+                "# Opening", "ninth-char", "# Part Two Ending", "late",
+            ])
+
+
 class TestDeletedRowsFromOtherUsers(CapsuleTestCase):
     """Calibre keeps a row per user, and a deletion leaves a row without text under the
     highlight's annot_id, next to another user's copy that still has it."""

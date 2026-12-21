@@ -12,6 +12,7 @@ from app.models import (
     get_random_annotations,
     get_books_with_annotations,
     get_book_annotations,
+    group_by_position,
     get_favorited_annotations,
     get_archived_annotations,
     get_freeform_annotations,
@@ -185,7 +186,17 @@ def book_annotations(book_id):
     book_data = get_book_annotations(book_id, favorite_filter, read_filter)
     if book_data is None:
         abort(404)
-    return render_template("book.html", book_data=book_data, favorite_filter=favorite_filter, read_filter=read_filter)
+    # ?sort=position lists the highlights as they come in the book. Offered only
+    # when something on the page has a position to sort by.
+    groups = group_by_position(book_data["annotations"])
+    sortable = groups is not None
+    by_position = sortable and request.args.get("sort") == "position"
+    if not by_position:
+        groups = [("", book_data["annotations"])]
+    return render_template(
+        "book.html", book_data=book_data, groups=groups, sortable=sortable, by_position=by_position,
+        favorite_filter=favorite_filter, read_filter=read_filter,
+    )
 
 
 def _reject_row_id(annotation_id):

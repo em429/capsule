@@ -10,11 +10,26 @@
 
 </div>
 {{ filter_notice() }}
+{% if sortable %}
+<div id="book-sort" class="flex flex-wrap mb-4 ml-2 space-x-4 text-sm font-semibold text-sky-700 dark:text-sky-400">
+    {% for value, label in [(None, 'by date highlighted'), ('position', 'by position in book')] %}
+    {% set current = by_position == (value == 'position') %}
+    <a href="{{ url_for('book_annotations', book_id=book_data.book_id, sort=value) }}"
+       class="{{ 'underline underline-offset-4 decoration-2' if current else 'opacity-40 hover:opacity-70' }}"
+       {% if current %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</div>
+{% endif %}
 <div class="space-y-4">
-    {% for annotation in book_data.annotations %}
+    {% for heading, annotations in groups %}
+    {% if heading %}
+    <h2 class="px-2 pt-4 text-lg font-bold break-words text-sky-900 border-b border-slate-300 dark:text-sky-500 dark:border-slate-700" data-chapter-heading>{{ heading }}</h2>
+    {% endif %}
+    {% for annotation in annotations %}
     <div class="">
         {{highlight_component(annotation, show_title=False)}}
     </div>
+    {% endfor %}
     {% endfor %}
 </div>
 {% endblock %}
