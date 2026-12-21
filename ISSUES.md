@@ -4,6 +4,11 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ## Bugs
 
+- **Text from PDF and EPUB files can carry artifacts, and nothing checks for them.** A highlight copies whatever the file's text layer says, and so does the context view. Go through all book files and highlights, report what is broken, and clean it up, reviewing each change.
+  - Kinds to check: PDFs with no text layer (scans); fonts without a proper Unicode map, where the page looks right but copied text is unreadable (Private Use Area characters); letters spaced apart; ligature characters; soft hyphens and words split at line ends; doubled words; line breaks in mid-sentence; mojibake and replacement characters.
+  - A rough first sample (2026-12-21) found scans to be the most common problem in PDFs, then spaced letters, ligatures and soft hyphens. EPUBs and existing highlights were nearly clean: a few doubled words and mid-sentence line breaks.
+  - A cleanup writes to the Calibre library through Calibre's API. CLAUDE.md allows that only for the importer, so it needs a deliberate exception. Replacing a book file can move the positions of highlights already made in it, so check those first.
+
 - **The offline digest is not confirmed to work on a phone.** The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
