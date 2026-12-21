@@ -871,5 +871,78 @@ class TestDigest(CapsuleTestCase):
         self.assertNotIn(b"prevHighlight", response.data)
 
 
+class TestLogin(CapsuleTestCase):
+    def anonymous(self):
+        # A new client has no cookies and no basic-auth header.
+        self.client = app.test_client()
+
+    def log_in(self, password=TEST_PASSWORD, next_url="/"):
+        self.client.get("/login")  # sets the CSRF token in the session
+        with self.client.session_transaction() as sess:
+            token = sess["csrf_token"]
+        return self.client.post(
+            "/login",
+            data={"username": app.config["AUTH_USERNAME"], "password": password,
+                  "next": next_url, "csrf_token": token},
+        )
+
+    def test_static_files_load_without_login(self):
+        # iOS fetches the home-screen icon without the app's cookies. A 401 here is why it showed "C".
+        self.anonymous()
+        for path in ("/static/icons/icon-180.png", "/static/icons/icon-192.png",
+                     "/static/manifest.webmanifest", "/static/css/output.css"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            response.close()
+
+    def test_browser_without_login_is_sent_to_login_page(self):
+        self.anonymous()
+        response = self.client.get("/focused", headers={"Accept": "text/html"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login?next=/focused", response.headers["Location"])
+
+    def test_login_page_has_autofill_fields(self):
+        self.anonymous()
+        response = self.client.get("/login")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'autocomplete="current-password"', response.data)
+        self.assertIn(b'autocomplete="username"', response.data)
+
+    def test_form_login_sets_session_and_works_without_basic_auth(self):
+        self.anonymous()
+        response = self.log_in(next_url="/books")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/books")
+        self.assertEqual(self.client.get("/books").status_code, 200)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_wrong_password_on_form_is_rejected(self):
+        self.anonymous()
+        response = self.log_in(password="wrong")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.client.get("/", headers={"Accept": "text/html"}).status_code, 302)
+
+    def test_login_form_without_csrf_token_is_forbidden(self):
+        self.anonymous()
+        response = self.client.post(
+            "/login", data={"username": app.config["AUTH_USERNAME"], "password": TEST_PASSWORD}
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_login_redirect_only_follows_in_app_paths(self):
+        self.anonymous()
+        for evil in ("https://example.com", "//example.com", "/\\example.com"):
+            self.anonymous()
+            response = self.log_in(next_url=evil)
+            self.assertEqual(response.headers["Location"], "/", evil)
+
+    def test_basic_auth_still_works_for_scripts(self):
+        self.anonymous()
+        self.client.environ_base["HTTP_AUTHORIZATION"] = basic_auth_header(
+            app.config["AUTH_USERNAME"], TEST_PASSWORD
+        )
+        self.assertEqual(self.client.get("/digest/today.txt").status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

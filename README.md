@@ -65,8 +65,8 @@ All settings are environment variables.
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
-| `AUTH_PASSWORD` | none | Password for the login prompt on every page. If unset, Capsule refuses every request (503). Use a long random value. |
-| `AUTH_USERNAME` | `capsule` | Username for the login prompt. |
+| `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it doesn't log out existing sessions; change `SECRET_KEY` to do that. |
+| `AUTH_USERNAME` | `capsule` | Username for the login form and for basic auth (used by the Shortcut). |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
 | `FLASK_DEBUG` | off | Set to `1` to turn on the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 

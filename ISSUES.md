@@ -2,6 +2,8 @@
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 - [ ] is it possible to make the docker image slimmer, and the fly deploy faster? review deploy.sh and all relevant files.
+- [ ] fix navbar on mobile or if screen is too small, it doesnt wrap but makes contaienr too wide for the screen, it should become two lines
+- [ ] fix 'mark as read' and highlight timestamp distorting when screen too small
 
 
 ## Feature roadmap

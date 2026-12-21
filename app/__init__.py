@@ -40,22 +40,55 @@ def csrf_token():
 app.jinja_env.globals["csrf_token"] = csrf_token
 
 
-@app.before_request
-def require_login():
-    """HTTP basic auth on every route. Registered before the CSRF check, so it runs first."""
-    password = app.config.get("AUTH_PASSWORD")
-    if not password:
-        app.logger.error("AUTH_PASSWORD is not set; refusing request")
-        abort(503)
-    auth = request.authorization
-    given_user = (auth.username or "") if auth else ""
-    given_pass = (auth.password or "") if auth else ""
+def _credentials_ok(given_user, given_pass):
+    password = app.config["AUTH_PASSWORD"]
     user_ok = hmac.compare_digest(given_user.encode(), app.config["AUTH_USERNAME"].encode())
     pass_ok = hmac.compare_digest(given_pass.encode(), password.encode())
-    if not (user_ok and pass_ok):
-        return Response(
-            "Login required", 401, {"WWW-Authenticate": 'Basic realm="Capsule"'}
-        )
+    return user_ok and pass_ok
+
+
+@app.before_request
+def require_login():
+    """Login for every page except static files (icons, manifest, CSS, JS).
+
+    Browsers get a login form that sets a long-lived session cookie. That is what
+    lets the home-screen app stay logged in and lets Passwords autofill the form.
+    Scripts (the iOS Shortcut, tests) send HTTP basic auth on each request instead.
+    Registered before the CSRF check, so it runs first.
+    """
+    if not app.config.get("AUTH_PASSWORD"):
+        app.logger.error("AUTH_PASSWORD is not set; refusing request")
+        abort(503)
+    if request.endpoint in ("static", "login"):
+        return None  # the login view checks its own form; static files are public
+    if session.get("logged_in"):
+        return None
+    auth = request.authorization
+    if auth and _credentials_ok(auth.username or "", auth.password or ""):
+        return None
+    if request.method == "GET" and "text/html" in request.headers.get("Accept", ""):
+        return redirect(url_for("login", next=request.full_path.rstrip("?")))
+    return Response(
+        "Login required", 401, {"WWW-Authenticate": 'Basic realm="Capsule"'}
+    )
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "GET":
+        return render_template("login.html", next=request.args.get("next", "/"), error=None)
+
+    if not _credentials_ok(request.form.get("username", ""), request.form.get("password", "")):
+        return render_template(
+            "login.html", next=request.form.get("next", "/"), error="Wrong username or password."
+        ), 401
+    session["logged_in"] = True
+    session.permanent = True
+    # Only follow in-app paths, so the login form can't redirect to another site.
+    target = request.form.get("next", "/")
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        target = "/"
+    return redirect(target)
 
 
 @app.before_request
@@ -63,7 +96,8 @@ def check_csrf_token():
     if request.method != "POST":
         return
     # Compare bytes: compare_digest raises TypeError on non-ASCII str, which would be a 500.
-    sent = request.headers.get("X-CSRFToken", "").encode()
+    # The login form sends the token as a field, since it can't set headers.
+    sent = (request.headers.get("X-CSRFToken") or request.form.get("csrf_token", "")).encode()
     expected = session.get("csrf_token", "").encode()
     if not expected or not hmac.compare_digest(sent, expected):
         abort(403)

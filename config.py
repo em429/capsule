@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import timedelta
 
 
 class Config:
@@ -17,3 +18,5 @@ class Config:
     # all requests (fails closed) rather than serving the library openly.
     AUTH_USERNAME = os.getenv("AUTH_USERNAME", "capsule")
     AUTH_PASSWORD = os.getenv("AUTH_PASSWORD") or None
+    # Browser logins last a year, so the home-screen app doesn't ask again.
+    PERMANENT_SESSION_LIFETIME = timedelta(days=365)
