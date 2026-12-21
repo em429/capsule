@@ -35,4 +35,41 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ## Feature ideas
 
+### Keeping data safe
+
+- **Back up `state.json` and `freeform.db` from Fly.** The volume holds the only copy of favorites, archive flags, read history and freeform highlights. `deploy.sh` could download both before it deploys and keep a few dated copies in `data/`.
+- **Undo "mark as read".** One stray tap moves the review schedule and there is no way back. Keep the previous values and offer "undo" for a few seconds.
+- **Delete a freeform highlight.** You can add and edit one, but a mistake can only be archived.
+
+### Reviewing
+
+- **Review session**: the due highlights one at a time, with a "read, next" button and a count such as "4 of 10". The due page is now a list of up to 200.
+- **Swipe in focused view** to move between highlights on a phone, and keys for favorite, mark read and archive on a computer.
+- **Resume focused view** where you left off in each book, instead of starting at the first highlight.
+- **Review history and streak.** Log each mark (only the last one is kept now), then show a calendar of reading days on the stats page. History starts from the day the log is added, so it is worth adding early.
+
+### Finding and connecting
+
+- **Search that ignores case and accents.** `örkény` doesn't find `Örkény` in highlight text or notes today, and `orkeny` finds neither.
+- **Mark the matched words in search results**, and load long result lists in pages.
+- **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
+- **Sort a book page by position in the book**, with chapter headings, as an alternative to the order the highlights were made in.
+- **Past digests**: previous and next day links on the digest page. Old days are reachable only by typing the date in the URL.
+
+### Writing and sharing
+
+- **Add your own note to any highlight**, stored in Capsule's own files, never in Calibre.
+- **Tags**, with a page per tag, to group passages about one theme across books.
+- **Copy button** that puts the passage, book and author on the clipboard.
 - **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
+- **Export to Markdown**: one book, the favorites, or a search result.
+- **Capture from the phone's share sheet**: a link that opens the freeform form already filled in, used by an iOS Shortcut.
+- **Keep the type and title after adding a freeform highlight**, so several passages from one physical book don't need them retyped.
+
+### Small comforts
+
+- **Show when a filter is on.** A dot on the filter button, or a line such as "unread only · clear", so missing highlights don't look lost.
+- **Favorite without the "Are you sure?" prompt.** Tapping again already undoes it.
+- **Show read times as "3 weeks ago"** instead of a date and time to the second.
+- **Mark the current page in the navigation bar**, and move the less used links into a "more" menu so it takes less of a phone screen.
+- **Offline digest**: keep the latest digest on the phone so the notification still opens without a connection.
