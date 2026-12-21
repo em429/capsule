@@ -194,3 +194,112 @@ document.head.appendChild(style);
 
 // END Navigation between highlights
 ////////////////////////////////////
+
+// Push notifications (digest page)
+////////////////////////////////////
+const pushPanel = document.getElementById('push-panel');
+if (pushPanel) setUpPush(pushPanel);
+
+function setUpPush(panel) {
+  const status = document.getElementById('push-status');
+  const enableBtn = document.getElementById('push-enable');
+  const testBtn = document.getElementById('push-test');
+  const disableBtn = document.getElementById('push-disable');
+
+  function show(subscribed, message) {
+    enableBtn.classList.toggle('hidden', subscribed);
+    testBtn.classList.toggle('hidden', !subscribed);
+    disableBtn.classList.toggle('hidden', !subscribed);
+    status.textContent = message;
+  }
+
+  // On iOS these exist only in the home-screen app (iOS 16.4 or later).
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    status.textContent = 'To get a daily notification on iPhone, add Capsule to your home screen and open it from there.';
+    return;
+  }
+
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...postHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  }
+
+  async function currentSubscription() {
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    return registration ? registration.pushManager.getSubscription() : null;
+  }
+
+  function keyBytes(base64url) {
+    const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+    return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  }
+
+  function sameKey(subscription, key) {
+    const used = new Uint8Array(subscription.options.applicationServerKey || []);
+    return used.length === key.length && used.every((byte, i) => byte === key[i]);
+  }
+
+  async function subscribe() {
+    // Must be the first await: iOS only shows the prompt directly after a tap.
+    if (await Notification.requestPermission() !== 'granted') {
+      show(false, 'Notifications are blocked. Allow them in Settings, then try again.');
+      return;
+    }
+    await navigator.serviceWorker.register('/sw.js');
+    const registration = await navigator.serviceWorker.ready;
+    const key = keyBytes(panel.dataset.publicKey);
+    let subscription = await registration.pushManager.getSubscription();
+    if (subscription && !sameKey(subscription, key)) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+    subscription = subscription || await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: key,
+    });
+    await post('/push/subscribe', subscription.toJSON());
+    show(true, 'Daily notifications are on for this device.');
+  }
+
+  function run(action) {
+    action().catch(error => {
+      console.error('Push setup failed:', error);
+      status.textContent = 'That did not work. Reload the page and try again.';
+    });
+  }
+
+  enableBtn.addEventListener('click', () => run(subscribe));
+
+  testBtn.addEventListener('click', () => run(async () => {
+    const subscription = await currentSubscription();
+    if (!subscription) return show(false, 'This device is no longer subscribed.');
+    status.textContent = 'Sending…';
+    await post('/push/test', { endpoint: subscription.endpoint });
+    status.textContent = 'Test notification sent.';
+  }));
+
+  disableBtn.addEventListener('click', () => run(async () => {
+    const subscription = await currentSubscription();
+    if (subscription) {
+      await post('/push/unsubscribe', { endpoint: subscription.endpoint });
+      await subscription.unsubscribe();
+    }
+    show(false, 'Daily notifications are off for this device.');
+  }));
+
+  run(async () => {
+    const subscription = await currentSubscription();
+    if (subscription && Notification.permission === 'granted'
+        && sameKey(subscription, keyBytes(panel.dataset.publicKey))) {
+      // Re-send it, in case the server lost its copy.
+      await post('/push/subscribe', subscription.toJSON());
+      show(true, 'Daily notifications are on for this device.');
+    } else {
+      show(false, 'Get a notification with your digest every day.');
+    }
+  });
+}

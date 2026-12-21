@@ -69,7 +69,7 @@ Commands:
 | `smoke` | Runs the browser flow against the running server and writes screenshots |
 | `down` | Stops the server started by `up` |
 
-Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; the front page under favorites+read filters returns exactly the one highlight that passes both; focused view obeys the same filters; an empty focused view shows a message; and filters reset.
+Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; the front page under favorites+read filters returns exactly the one highlight that passes both; focused view obeys the same filters; an empty focused view shows a message; filters reset; and the digest page offers notifications with an active service worker.
 
 Screenshots go to `/tmp/capsule-run/shots/`:
 
@@ -77,7 +77,7 @@ Screenshots go to `/tmp/capsule-run/shots/`:
 ls /tmp/capsule-run/shots/
 ```
 
-Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`. Open one with the Read tool to check the page actually rendered.
+Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`. Open one with the Read tool to check the page actually rendered.
 
 Server log: `/tmp/capsule-run/server.log`. Fixture library and state: `/tmp/capsule-run/metadata.db` and `/tmp/capsule-run/state.json`. The driver never reads or writes `data/`.
 
@@ -111,7 +111,7 @@ Expected: `Ran 43 tests` and `OK`. The suite builds its own fixture database and
 - **Favorite buttons call `confirm()`.** The driver accepts dialogs. Any other driver needs a `dialog` handler too.
 - **Tailwind output is gitignored.** A fresh checkout looks unstyled until the CSS is built. `up` does this for you.
 - **`run.py` binds `127.0.0.1` with the debugger off.** `HOST=0.0.0.0` exposes it to the network, and `FLASK_DEBUG=1` turns on the debugger. Use either only on a trusted network.
-- **Every route needs a login.** `up` starts the test server with `AUTH_USERNAME=capsule` and `AUTH_PASSWORD=run-capsule`. These are throwaway values for the test server only, not your Fly secret. The browser context sends them via `httpCredentials`, and the smoke run checks that an anonymous request gets 401. `curl` against the test server needs `-u capsule:run-capsule`.
+- **Every route needs a login.** `up` starts the test server with `AUTH_USERNAME=capsule` and `AUTH_PASSWORD=run-capsule`. These are throwaway values for the test server only, not your Fly secret. The browser context sends them as an `Authorization` header, and the smoke run checks that an anonymous request gets 401. `curl` against the test server needs `-u capsule:run-capsule`.
 - **State endpoints need a CSRF token.** `POST /apply_filters` and `POST /toggle_favorite/<id>` return 403 without the `X-CSRFToken` header. The token is in `<meta name="csrf-token">` on any page. `GET /apply_filters` returns 405. `driver.mjs` shows how to send it.
 
 ## Troubleshooting

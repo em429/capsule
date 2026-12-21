@@ -11,7 +11,10 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from unittest import mock
 
+from pywebpush import WebPushException
+
 from app import app
+from app.push import get_subscription, public_key, send_digest_if_due
 from app.models import (
     get_random_annotations,
     get_books_with_annotations,
@@ -122,11 +125,12 @@ class CapsuleTestCase(unittest.TestCase):
         cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
         cls.digest_path = os.path.join(cls._tmpdir.name, "digests.json")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "AUTH_PASSWORD")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "AUTH_PASSWORD")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
             DIGEST_FILE=cls.digest_path,
+            PUSH_FILE=os.path.join(cls._tmpdir.name, "push.json"),
             AUTH_PASSWORD=TEST_PASSWORD,
             TESTING=True,
         )
@@ -942,6 +946,79 @@ class TestLogin(CapsuleTestCase):
             app.config["AUTH_USERNAME"], TEST_PASSWORD
         )
         self.assertEqual(self.client.get("/digest/today.txt").status_code, 200)
+
+
+SUBSCRIPTION = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "key", "auth": "secret"}}
+
+
+class PushTestCase(CapsuleTestCase):
+    def setUp(self):
+        super().setUp()
+        for path in (app.config["PUSH_FILE"], app.config["DIGEST_FILE"]):
+            if os.path.exists(path):
+                os.remove(path)
+
+    def post(self, url, body):
+        with self.client.session_transaction() as session:
+            session["csrf_token"] = "token"
+        return self.client.post(url, json=body, headers={"X-CSRFToken": "token"})
+
+    def send_at(self, hour, **webpush_kwargs):
+        now = datetime(2026, 3, 1, hour, 0, tzinfo=ZoneInfo("Europe/Paris"))
+        with mock.patch("app.push.webpush", **webpush_kwargs) as sender, app.app_context():
+            send_digest_if_due(now)
+        return sender
+
+    def test_service_worker_is_public_and_served_from_the_root(self):
+        response = app.test_client().get("/sw.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("javascript", response.content_type)
+        response.close()
+
+    def test_subscribe_requires_csrf_token_and_valid_body(self):
+        self.assertEqual(self.client.post("/push/subscribe", json=SUBSCRIPTION).status_code, 403)
+        self.assertEqual(self.post("/push/subscribe", {"endpoint": "http://x"}).status_code, 400)
+        self.assertEqual(self.post("/push/subscribe", SUBSCRIPTION).status_code, 204)
+
+    def test_public_key_is_stable(self):
+        with app.app_context():
+            first = public_key()
+            self.assertEqual(public_key(), first)
+        self.assertEqual(len(base64.urlsafe_b64decode(first + "=")), 65)
+
+    def test_sends_once_a_day_after_the_send_time(self):
+        self.post("/push/subscribe", SUBSCRIPTION)
+        self.assertEqual(self.send_at(7).call_count, 0)
+        sender = self.send_at(9)
+        self.assertEqual(sender.call_count, 1)
+        self.assertEqual(json.loads(sender.call_args.kwargs["data"])["url"], "/digest/2026-03-01")
+        self.assertEqual(self.send_at(10).call_count, 0)
+
+    def test_failed_send_is_retried(self):
+        self.post("/push/subscribe", SUBSCRIPTION)
+        self.assertEqual(self.send_at(9, side_effect=OSError("offline")).call_count, 1)
+        self.assertEqual(self.send_at(10).call_count, 1)
+
+    def test_gone_subscription_is_removed(self):
+        self.post("/push/subscribe", SUBSCRIPTION)
+        gone = WebPushException("gone", response=mock.Mock(status_code=410))
+        self.send_at(9, side_effect=gone)
+        with app.app_context():
+            self.assertIsNone(get_subscription(SUBSCRIPTION["endpoint"]))
+
+    def test_subscribing_after_the_send_time_does_not_send_today(self):
+        self.send_at(9)
+        self.post("/push/subscribe", SUBSCRIPTION)
+        self.assertEqual(self.send_at(10).call_count, 0)
+
+    def test_test_notification_and_unsubscribe(self):
+        self.assertEqual(self.post("/push/test", SUBSCRIPTION).status_code, 404)
+        self.post("/push/subscribe", SUBSCRIPTION)
+        with mock.patch("app.push.webpush") as sender:
+            self.assertEqual(self.post("/push/test", SUBSCRIPTION).status_code, 204)
+        self.assertEqual(sender.call_count, 1)
+        self.assertEqual(self.post("/push/unsubscribe", SUBSCRIPTION).status_code, 204)
+        self.assertEqual(self.post("/push/test", SUBSCRIPTION).status_code, 404)
 
 
 if __name__ == "__main__":

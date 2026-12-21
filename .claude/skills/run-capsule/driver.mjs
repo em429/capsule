@@ -23,6 +23,8 @@ const runDir = '/tmp/capsule-run';
 const paths = {
   db: join(runDir, 'metadata.db'),
   state: join(runDir, 'state.json'),
+  digests: join(runDir, 'digests.json'),
+  push: join(runDir, 'push.json'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
   shots: join(runDir, 'shots'),
@@ -75,6 +77,8 @@ async function up() {
   mkdirSync(paths.shots, { recursive: true });
   rmSync(paths.db, { force: true });
   rmSync(paths.state, { force: true });
+  rmSync(paths.digests, { force: true });
+  rmSync(paths.push, { force: true });
 
   execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
     cwd: repo,
@@ -92,6 +96,8 @@ async function up() {
       FLASK_APP: 'app',
       BOOKS_DB_PATH: paths.db,
       HIGHLIGHTS_STATE_FILE: paths.state,
+      DIGEST_FILE: paths.digests,
+      PUSH_FILE: paths.push,
       SECRET_KEY: 'run-capsule',
       AUTH_USERNAME: authUser,
       AUTH_PASSWORD: authPassword,
@@ -136,7 +142,8 @@ async function smoke() {
   try {
     const context = await browser.newContext({
       viewport: { width: 430, height: 900 },
-      httpCredentials: { username: authUser, password: authPassword },
+      // Sent on every request: a browser without it is redirected to the login form, not challenged.
+      extraHTTPHeaders: { Authorization: `Basic ${Buffer.from(`${authUser}:${authPassword}`).toString('base64')}` },
     });
     const page = await context.newPage();
 
@@ -163,7 +170,7 @@ async function smoke() {
 
     // 2. Books page renders its sections.
     await page.goto(base + '/books');
-    check((await page.getByText('All books with highlights').count()) > 0, 'books page renders');
+    check((await page.locator('#books-list li').count()) > 0, 'books page renders');
     await shot('02-books.png');
 
     // 3. Favorite a highlight on a book page; the state must land in HIGHLIGHTS_STATE_FILE.
@@ -212,6 +219,16 @@ async function smoke() {
     });
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
+
+    // 9. Digest page offers push notifications, and the service worker installs from the root.
+    await page.goto(base + '/digest/today');
+    await page.locator('#push-enable').waitFor();
+    const scope = await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      return (await navigator.serviceWorker.ready).scope;
+    });
+    check(scope === base + '/', 'digest page offers notifications and the service worker is active');
+    await shot('07-digest.png');
   } finally {
     await browser.close();
   }

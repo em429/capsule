@@ -5,6 +5,7 @@ from datetime import date
 
 from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
+from app import push
 from app.models import (
     get_random_annotations,
     get_books_with_annotations,
@@ -59,8 +60,8 @@ def require_login():
     if not app.config.get("AUTH_PASSWORD"):
         app.logger.error("AUTH_PASSWORD is not set; refusing request")
         abort(503)
-    if request.endpoint in ("static", "login"):
-        return None  # the login view checks its own form; static files are public
+    if request.endpoint in ("static", "login", "service_worker"):
+        return None  # the login view checks its own form; static files and /sw.js are public
     if session.get("logged_in"):
         return None
     auth = request.authorization
@@ -283,7 +284,59 @@ def digest(day):
         "digest.html",
         day_label=day_label,
         annotations=annotations,
+        push_public_key=push.public_key(),
     )
+
+
+@app.route("/sw.js", methods=["GET"])
+def service_worker():
+    # Served from the root: a worker under /static/ could only control /static/ pages.
+    response = app.send_static_file("js/sw.js")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _json_body():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("endpoint"), str):
+        abort(400)
+    return body
+
+
+@app.route("/push/subscribe", methods=["POST"])
+def push_subscribe():
+    body = _json_body()
+    keys = body.get("keys")
+    if not body["endpoint"].startswith("https://") or not isinstance(keys, dict):
+        abort(400)
+    if not all(isinstance(keys.get(name), str) for name in ("p256dh", "auth")):
+        abort(400)
+    push.add_subscription({
+        "endpoint": body["endpoint"],
+        "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]},
+    })
+    return "", 204
+
+
+@app.route("/push/unsubscribe", methods=["POST"])
+def push_unsubscribe():
+    push.remove_subscription(_json_body()["endpoint"])
+    return "", 204
+
+
+@app.route("/push/test", methods=["POST"])
+def push_test():
+    subscription = push.get_subscription(_json_body()["endpoint"])
+    if subscription is None:
+        abort(404)
+    day = digest_today()
+    annotations = get_digest_annotations(day, create=True)
+    message = push.digest_message(day, annotations) if annotations else {
+        "title": "Capsule digest", "body": "No highlights to show yet.", "url": f"/digest/{day}",
+    }
+    if not push.send(subscription, message):
+        abort(502)
+    return "", 204
 
 
 @app.route("/stats", methods=["GET"])
@@ -353,3 +406,7 @@ def apply_filters():
         session['favorite_filter'] = False
     
     return '', 204  # No content response
+
+
+if app.config["PUSH_SCHEDULER"]:
+    push.start_scheduler(app)
