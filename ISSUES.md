@@ -33,13 +33,14 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter
+- [x] undo "mark as read" for ten seconds after the tap
+- [x] log every read time, for a future reading history and streak view
 
 
 ## Feature ideas
 
 ### Keeping data safe
 
-- **Undo "mark as read".** One stray tap moves the review schedule and there is no way back. Keep the previous values and offer "undo" for a few seconds.
 - **Delete a freeform highlight.** You can add and edit one, but a mistake can only be archived.
 
 ### Reviewing
@@ -47,7 +48,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - **Review session**: the due highlights one at a time, with a "read, next" button and a count such as "4 of 10". The due page is now a list of up to 200.
 - **Swipe in focused view** to move between highlights on a phone, and keys for favorite, mark read and archive on a computer.
 - **Resume focused view** where you left off in each book, instead of starting at the first highlight.
-- **Review history and streak.** Log each mark (only the last one is kept now), then show a calendar of reading days on the stats page. History starts from the day the log is added, so it is worth adding early.
+- **Review history and streak.** Show a calendar of reading days and the current streak on the stats page. Every mark is already logged (`history` in the state file); from before the log, only each highlight's last read is known.
 
 ### Finding and connecting
 

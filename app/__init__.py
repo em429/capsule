@@ -29,7 +29,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, fold_text, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import digest_today, fold_text, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -195,6 +195,23 @@ def update_last_read_route(annotation_id):
         "success": True,
         "new_timestamp": new_timestamp,
         "display": to_datetime(new_timestamp),
+    })
+
+
+@app.route("/undo_last_read/<annotation_id>", methods=["POST"])
+def undo_last_read_route(annotation_id):
+    _reject_row_id(annotation_id)
+    # The page names the mark it made, so a stale tab can't undo a newer one.
+    marked_at = request.form.get("marked_at", type=float)
+    if marked_at is None:
+        abort(400)
+    undone, last_read = undo_last_read(annotation_id, marked_at)
+    if not undone:
+        abort(409)
+    return jsonify({
+        "success": True,
+        "last_read": last_read,
+        "display": to_datetime(last_read) if last_read else None,
     })
 
 

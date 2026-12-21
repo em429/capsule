@@ -696,6 +696,80 @@ class TestStateFile(CapsuleTestCase):
         self.assertEqual(leftovers, [])
 
 
+class TestUndoRead(CapsuleTestCase):
+    def write_state(self, state):
+        with open(self.state_path, "w") as f:
+            json.dump(state, f)
+
+    def entry(self):
+        with app.app_context():
+            return load_state()[FAVORITE_ID]
+
+    def mark(self):
+        response = self.client.post(f"/update_last_read/{FAVORITE_ID}", headers=self.csrf_headers())
+        return response.get_json()["new_timestamp"]
+
+    def undo(self, marked_at, annotation_id=FAVORITE_ID):
+        return self.client.post(
+            f"/undo_last_read/{annotation_id}", data={"marked_at": marked_at},
+            headers=self.csrf_headers(),
+        )
+
+    def test_undoing_the_first_mark_leaves_the_highlight_unread(self):
+        response = self.undo(self.mark())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"success": True, "last_read": None, "display": None})
+        self.assertEqual(self.entry(), {"favorite": False, "last_read": None, "history": []})
+
+    def test_undo_restores_the_earlier_time_count_and_interval(self):
+        before = {"favorite": True, "archived": False, "last_read": time.time() - 8 * 86400,
+                  "read_count": 3, "interval_days": 7}
+        self.write_state({FAVORITE_ID: dict(before)})
+        marked_at = self.mark()
+        self.assertEqual(self.entry()["interval_days"], 14)
+
+        response = self.undo(marked_at)
+
+        self.assertEqual(response.get_json()["last_read"], before["last_read"])
+        self.assertEqual(response.get_json()["display"], to_datetime(before["last_read"]))
+        # The old read time stays in the history: that reading did happen.
+        self.assertEqual(self.entry(), {**before, "history": [before["last_read"]]})
+
+    def test_a_mark_can_only_be_undone_once(self):
+        marked_at = self.mark()
+        self.undo(marked_at)
+        self.assertEqual(self.undo(marked_at).status_code, 409)
+
+    def test_undo_of_a_mark_that_is_no_longer_the_latest_changes_nothing(self):
+        first = self.mark()
+        self.mark()
+        entry = self.entry()
+
+        self.assertEqual(self.undo(first).status_code, 409)
+        self.assertEqual(self.entry(), entry)
+
+    def test_undo_rejects_bad_requests(self):
+        marked_at = self.mark()
+        self.assertEqual(self.undo("soon").status_code, 400)
+        self.assertEqual(self.undo(marked_at, annotation_id="5").status_code, 404)
+        self.assertEqual(self.undo(marked_at, annotation_id="hl-unknown").status_code, 409)
+        self.assertEqual(
+            self.client.post(f"/undo_last_read/{FAVORITE_ID}", data={"marked_at": marked_at}).status_code, 403
+        )
+        with app.app_context():
+            self.assertNotIn("hl-unknown", load_state())
+
+    def test_every_mark_is_logged(self):
+        first, second = self.mark(), self.mark()
+        self.assertEqual(self.entry()["history"], [first, second])
+
+    def test_the_log_starts_with_the_read_time_known_before_it_existed(self):
+        self.write_state({FAVORITE_ID: {"favorite": False, "last_read": 1000.0}})
+        marked_at = self.mark()
+        self.assertEqual(self.entry()["history"], [1000.0, marked_at])
+
+
 class TestPerformanceAndResources(CapsuleTestCase):
     def test_list_query_reads_state_file_once(self):
         with app.app_context():

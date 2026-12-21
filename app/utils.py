@@ -174,6 +174,10 @@ def toggle_archived(annotation_id):
     return update_state(change)
 
 
+# What a mark changes, saved so that it can be undone.
+_MARK_FIELDS = ("last_read", "read_count", "interval_days")
+
+
 def update_last_read(annotation_id):
     """Mark the annotation as read now and return the epoch timestamp."""
 
@@ -181,10 +185,39 @@ def update_last_read(annotation_id):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
         now = datetime.now().timestamp()
         previous_interval = read_interval(state, annotation_id)
-        entry["interval_days"] = next_interval_days(previous_interval, entry.get("last_read"), now)
+        last_read = entry.get("last_read")
+        entry["previous"] = {key: entry[key] for key in _MARK_FIELDS if key in entry}
+        # Every read time, for a reading history. Entries read before the log existed
+        # start it with the one time they still know.
+        entry.setdefault("history", [last_read] if last_read else []).append(now)
+        entry["interval_days"] = next_interval_days(previous_interval, last_read, now)
         entry["read_count"] = read_count(state, annotation_id) + 1
         entry["last_read"] = now
         return now
+
+    return update_state(change)
+
+
+def undo_last_read(annotation_id, marked_at):
+    """Take back the mark made at `marked_at`, if it is still the latest one.
+
+    Returns (undone, last_read), where last_read is the time now in effect or None.
+    Only one mark can be taken back: the one before it is no longer remembered.
+    """
+
+    def change(state):
+        entry = state.get(str(annotation_id), {})
+        if "previous" not in entry or entry.get("last_read") != marked_at:
+            return False, None
+        previous = entry.pop("previous")
+        for key in _MARK_FIELDS:
+            if key in previous:
+                entry[key] = previous[key]
+            else:
+                entry.pop(key, None)
+        if entry.get("history", [])[-1:] == [marked_at]:
+            entry["history"].pop()
+        return True, entry.get("last_read")
 
     return update_state(change)
 
