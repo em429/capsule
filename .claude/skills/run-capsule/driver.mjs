@@ -490,6 +490,29 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '18-search-page-2-dark.png') });
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // 16b. Focused view suggests passages from elsewhere that share unusual words, and opens one.
+    const long = 'The lantern in the lighthouse had gone out. ' + 'Nobody on the shore noticed it for a while. '.repeat(12);
+    for (const [title, text] of [
+      ['Harbour Notes', 'The lighthouse keeper trimmed the lantern wick.'],
+      ['Night Essays', long],
+    ]) {
+      await context.request.post(base + '/freeform', { form: { csrf_token: token, kind: 'other', title, text, notes: '' } });
+    }
+    await page.goto(base + '/search?q=trimmed');
+    await page.locator('.highlight a[href^="/focus/"]').click();
+    await page.waitForURL(/\/focused/);
+    const related = page.locator('a[data-related]');
+    check((await related.count()) === 1 && (await related.innerText()).includes('Night Essays'), 'focused view suggests a related passage from elsewhere');
+    check((await related.innerText()).includes('Shares: '), 'it names the shared words');
+    await shot('23-related.png');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await shot('24-related-dark.png');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await related.click();
+    await page.waitForURL(/annotation_id=ff-/);
+    check((await page.locator('.highlight', { hasText: 'Night Essays' }).count()) === 1, 'tapping it opens that passage');
+    check((await page.locator('a[data-related]', { hasText: 'Harbour Notes' }).count()) === 1, 'and suggests the way back');
+
     // 17. The navigation marks the current page and fits one line on a small phone,
     // with the less used links behind "more".
     await page.setViewportSize({ width: 375, height: 700 });

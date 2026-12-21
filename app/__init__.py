@@ -28,6 +28,7 @@ from app.models import (
     get_highlight_source,
     get_context_books,
     get_book_sections,
+    get_related_annotations,
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
@@ -413,8 +414,12 @@ def focused_view():
         has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
         excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
 
+    # The archived view is unfiltered, and so is what it suggests.
+    filters = (None, None) if archived else (favorite_filter, read_filter)
+
     return render_template(
         "focused.html",
+        related=get_related_annotations(current_annotation["id"], *filters),
         annotation=current_annotation,
         review=get_review_info(current_annotation["id"]),
         index=index,

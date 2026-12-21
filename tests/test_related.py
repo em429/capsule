@@ -1,0 +1,169 @@
+"""Related highlights: passages from other books that share unusual words."""
+import os
+import re
+import sqlite3
+import unittest
+from contextlib import closing
+from unittest import mock
+
+from app import app, related
+from app.freeform import add_highlight
+from app.utils import toggle_archived, toggle_favorite
+from test_app import CapsuleTestCase, _annot_data, create_database, database_at
+
+
+def ranked(highlights, annotation_id):
+    """Ids related to `annotation_id` among (id, book, text) rows, best first."""
+    return [other for other, _ in related.rank(related.build_index(highlights), annotation_id)]
+
+
+class TestWords(unittest.TestCase):
+    def test_case_and_accents_are_ignored_and_the_written_form_is_kept(self):
+        self.assertEqual(related.words("Örkény LIGHTHOUSE"), {"orkeny": "örkény", "lighthouse": "lighthouse"})
+
+    def test_short_words_numbers_and_contractions_are_left_out(self):
+        self.assertEqual(set(related.words("an ox in 1929 wouldn't they're")), set())
+
+    def test_possessive_counts_as_the_word_itself(self):
+        self.assertEqual(set(related.words("old keeper’s keeper's")), {"old", "keeper"})
+
+    def test_a_name_with_an_apostrophe_stays_whole(self):
+        self.assertEqual(set(related.words("O'Brien")), {"o'brien"})
+
+    def test_hungarian_function_words_are_left_out(self):
+        self.assertEqual(set(related.words("Hogy nem csak világítótorony")), {"vilagitotorony"})
+
+    def test_decomposed_accents_do_not_split_a_word(self):
+        self.assertEqual(set(related.words("ba\u0301torsa\u0301g")), {"batorsag"})
+
+
+class TestRank(unittest.TestCase):
+    def test_passages_sharing_two_unusual_words_are_related(self):
+        rows = [("a", 1, "lighthouse keeper"), ("b", 2, "a keeper of the lighthouse"), ("c", 3, "ropes and tar")]
+        index = related.build_index(rows)
+        self.assertEqual(related.rank(index, "a"), [("b", ["keeper", "lighthouse"])])
+
+    def test_one_shared_word_is_not_enough(self):
+        self.assertEqual(ranked([("a", 1, "lighthouse keeper"), ("b", 2, "lighthouse lamp")], "a"), [])
+
+    def test_the_same_book_is_left_out(self):
+        rows = [("a", 1, "lighthouse keeper"), ("b", 1, "lighthouse keeper again")]
+        self.assertEqual(ranked(rows, "a"), [])
+
+    def test_words_that_many_highlights_have_do_not_count(self):
+        common = [(f"c{i}", 3, "harbour morning") for i in range(related.MIN_CAP)]
+        rows = [("a", 1, "harbour morning tide"), ("b", 2, "harbour morning gulls"), *common]
+        self.assertEqual(ranked(rows, "a"), [])
+
+    def test_more_and_rarer_shared_words_rank_first(self):
+        rows = [
+            ("a", 1, "lighthouse keeper lantern"),
+            ("two", 2, "lighthouse keeper stairs"),
+            ("three", 3, "lighthouse keeper lantern"  " stairs"),
+        ]
+        self.assertEqual(ranked(rows, "a"), ["three", "two"])
+
+    def test_a_copy_of_the_same_passage_is_left_out(self):
+        rows = [("a", 1, "The lighthouse keeper."), ("b", 2, "the lighthouse keeper")]
+        self.assertEqual(ranked(rows, "a"), [])
+
+    def test_unknown_highlight_has_nothing_related(self):
+        self.assertEqual(ranked([("a", 1, "lighthouse keeper")], "nope"), [])
+
+
+# (id, book, text). The books are the fixture's 1 to 3, plus two more.
+PASSAGES = [
+    ("source", 1, "The lighthouse keeper trimmed the lantern wick."),
+    ("same-book", 1, "Another lighthouse keeper, another lantern."),
+    ("best", 2, "A lighthouse keeper polished the lantern before dusk."),
+    ("second-of-book", 2, "The keeper of that lighthouse drank."),
+    ("third", 3, "No lighthouse needs a keeper now."),
+    ("fourth", 4, "Keeper and lighthouse: an old marriage of two trades, long past."),
+    ("fifth", 5, "Who would be a keeper in a lighthouse today, when machines do all of it alone?"),
+    ("unrelated", 3, "Ropes and tar."),
+]
+
+
+class TestRelatedOnFocusedView(CapsuleTestCase):
+    def setUp(self):
+        super().setUp()
+        # Seven of the passages say "lighthouse", which a library this small would call common.
+        patcher = mock.patch.object(related, "MIN_CAP", 10)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.path = os.path.join(self._tmpdir.name, "related.db")
+        if os.path.exists(self.path):
+            os.remove(self.path)
+        create_database(self.path, with_rows=False)
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.executemany("INSERT INTO books (id, title) VALUES (?, ?)", [(4, "Book Four"), (5, "Book Five")])
+        self.insert(PASSAGES)
+        database = database_at(self.path)
+        database.__enter__()
+        self.addCleanup(database.__exit__, None, None, None)
+
+    def insert(self, passages):
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.executemany(
+                "INSERT INTO annotations (annot_id, book, timestamp, annot_data) VALUES (?, ?, ?, ?)",
+                [(annot_id, book, 1000.0, _annot_data(text)) for annot_id, book, text in passages],
+            )
+
+    def related_ids(self, url="/focused?annotation_id=source"):
+        """The highlights the related section links to, in order."""
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        return re.findall(r'href="/focused\?[^"]*annotation_id=([^"&]+)"[^>]*data-related', html)
+
+    def mark(self, toggle, *annotation_ids):
+        with app.app_context():
+            for annotation_id in annotation_ids:
+                toggle(annotation_id)
+
+    def test_shows_three_passages_at_most_one_per_book_best_first(self):
+        found = self.related_ids()
+        self.assertEqual(len(found), 3)
+        self.assertEqual(found[0], "best")
+        self.assertNotIn("same-book", found)
+        self.assertNotIn("second-of-book", found)
+
+    def test_shows_the_passage_its_book_and_the_shared_words(self):
+        html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
+        self.assertIn("Related highlights", html)
+        self.assertIn("polished the lantern before dusk", html)
+        self.assertIn("Shares: lantern, keeper, lighthouse", html)
+        self.assertIn('href="/focused?book_id=2&amp;annotation_id=best"', html)
+
+    def test_no_section_when_nothing_is_related(self):
+        html = self.client.get("/focused?annotation_id=unrelated").get_data(as_text=True)
+        self.assertNotIn("Related highlights", html)
+
+    def test_shown_in_the_context_view_too(self):
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&context=1")[0], "best")
+
+    def test_archived_passages_are_hidden(self):
+        self.mark(toggle_archived, "best")
+        found = self.related_ids()
+        self.assertNotIn("best", found)
+        self.assertEqual(found[0], "second-of-book")
+
+    def test_session_filters_apply(self):
+        self.mark(toggle_favorite, "source", "third")
+        self.apply_filters("favorites", "off")
+        self.assertEqual(self.related_ids(), ["third"])
+
+    def test_archived_view_is_unfiltered(self):
+        self.mark(toggle_archived, "source")
+        self.apply_filters("favorites", "off")
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&archived=1")[0], "best")
+
+    def test_a_highlight_added_later_is_found(self):
+        self.assertEqual(self.related_ids("/focused?annotation_id=unrelated"), [])
+        with app.app_context():
+            add_highlight(kind="other", title="Rigging", text="Tar on ropes, sailors say.", notes="")
+        self.assertEqual(len(self.related_ids("/focused?annotation_id=unrelated")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

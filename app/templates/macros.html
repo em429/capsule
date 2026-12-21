@@ -217,3 +217,14 @@
   </p>
   {% endif %}
 {% endmacro %}
+
+{# A short card for a passage related to the one in focused view. The whole card opens it
+   in its own book, so the arrows there step through that book. #}
+{% macro related_passage(annotation) %}
+<a href="{{ url_for('focused_view', book_id=annotation.book_id, annotation_id=annotation.id) }}" data-related
+   class="block p-3 mb-3 bg-white rounded shadow dark:bg-slate-800 hover:ring-2 hover:ring-sky-300 dark:hover:ring-sky-700">
+  <p class="mb-1 text-sm font-semibold text-sky-600 dark:text-sky-400">{{ annotation.book_title }}</p>
+  <p class="whitespace-pre-line break-words line-clamp-6 text-slate-700 dark:text-sky-200">{{ annotation.text }}</p>
+  <p class="mt-1 text-xs text-slate-500 dark:text-sky-300">Shares: {{ annotation.shared_words | join(', ') }}</p>
+</a>
+{% endmacro %}
