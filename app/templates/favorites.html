@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Favorites{% endblock %}
 {% block content %}
+{% if favorited_annotations %}
+{% set groups = favorited_annotations.values() | list %}
+{% set highlight_count = groups | map(attribute='annotations') | map('length') | sum %}
+{% set book_count = groups | selectattr('kind', 'equalto', 'book') | list | length %}
+{% set other_count = groups | length - book_count %}
+<p id="favorites-summary" class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
+  {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} favorited across
+  {% if book_count %}{{ book_count }} book{{ 's' if book_count != 1 }}{% endif %}
+  {% if book_count and other_count %}and{% endif %}
+  {% if other_count %}{{ other_count }} other item{{ 's' if other_count != 1 }}{% endif %}
+</p>
+{% endif %}
 <div class="space-y-12">
   {% for book_id, book_data in favorited_annotations.items() %}
   <div class="book-section">

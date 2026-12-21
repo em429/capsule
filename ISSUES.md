@@ -55,8 +55,9 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] read times shown as how long ago ("3 weeks ago"), with the date on hover
 - [x] the navigation bar marks the current page and keeps the less used links in a "more" menu
 - [x] the latest digest is kept on the phone, so the notification opens without a connection
+- [x] related highlights under the focused view: passages from other books that share unusual words with this one
+- [x] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 - [x] a book page can be sorted by position in the book, with chapter headings
-- [ ] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 
 
 ## Feature ideas
@@ -67,10 +68,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - **Swipe in focused view** to move between highlights on a phone, and keys for favorite, mark read and archive on a computer.
 - **Resume focused view** where you left off in each book, instead of starting at the first highlight.
 - **Review history and streak.** Show a calendar of reading days and the current streak on the stats page. Every mark is already logged (`history` in the state file); from before the log, only each highlight's last read is known.
-
-### Finding and connecting
-
-- **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
 
 ### Writing and sharing
 
