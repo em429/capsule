@@ -203,6 +203,14 @@ class ImportTestCase(unittest.TestCase):
         plan = self.plan_for(ALREADY_THERE, note="from readwise")
         self.assertEqual((plan["notes"], plan["counts"]["duplicate"]), ({}, 1))
 
+    def test_a_blank_calibre_note_counts_as_none(self):
+        self.plan_for(ALREADY_THERE)  # sets the annotation user
+        for blank in ("\n", "."):
+            with sqlite3.connect(os.path.join(self.tmp.name, "metadata.db")) as conn:
+                conn.execute("UPDATE annotations SET annot_data = json_set(annot_data, '$.notes', ?)", (blank,))
+            plan = self.plan_for(ALREADY_THERE, note="from readwise")
+            self.assertEqual(plan["notes"], {"calibre-uuid": ("Dune", "from readwise")}, repr(blank))
+
     def test_different_and_short_highlights_are_imported(self):
         for text in ("Something else entirely, also long enough to be compared properly.", "library"):
             self.assertEqual(self.plan_for(text)["counts"]["calibre"], 1, text)

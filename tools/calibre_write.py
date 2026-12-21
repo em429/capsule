@@ -14,7 +14,8 @@ from calibre.db.legacy import LibraryDatabase
 
 
 def add_notes(db, notes):
-    """Put a note on each of these highlights, unless it has one by now."""
+    """Put a note on each of these highlights, unless it has one by now.
+    A note of only blank space or dots counts as none."""
     updates, books = {}, set()
     for annot_id, note in notes.items():
         rows = list(db.backend.execute(
@@ -22,7 +23,7 @@ def add_notes(db, notes):
             " WHERE annot_type = 'highlight' AND user != 'readwise' AND annot_id = ?", (annot_id,)))
         for row_id, book_id, data in rows:
             annotation = json.loads(data)
-            if not annotation.get("removed") and not annotation.get("notes"):
+            if not annotation.get("removed") and not (annotation.get("notes") or "").strip(" \t\r\n."):
                 annotation["notes"] = note
                 updates[row_id] = annotation
                 books.add(book_id)

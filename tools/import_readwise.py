@@ -283,7 +283,9 @@ def _existing(library):
             " WHERE annot_type = 'highlight' AND user != 'readwise'"
         ):
             if text:
-                existing.setdefault(book_id, []).append((annot_id, _plain(text), bool(notes)))
+                # A note of only blank space or dots says nothing: it counts as none.
+                has_note = bool((notes or "").strip(" \t\r\n."))
+                existing.setdefault(book_id, []).append((annot_id, _plain(text), has_note))
     return existing
 
 
