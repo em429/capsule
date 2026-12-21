@@ -62,11 +62,19 @@
 </div>
 
 <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
-  All books with highlights
+  Books
 </h2>
-<ul class="space-y-2">
+<label for="books-search" class="sr-only">Search books</label>
+<input
+  id="books-search"
+  type="search"
+  placeholder="Search books"
+  autocomplete="off"
+  class="p-2 mb-4 w-full bg-white rounded shadow text-slate-900 placeholder-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
+>
+<ul id="books-list" class="space-y-2">
   {% for book in books %}
-  <li>
+  <li data-title="{{ (book.book_title or '') | lower }}">
     <a
       href="/book/{{ book.book_id }}"
       class="text-sky-600 dark:text-sky-300 hover:underline"
@@ -81,4 +89,5 @@
   </li>
   {% endfor %}
 </ul>
+<p id="books-no-match" class="hidden mt-2 text-slate-500">No books match.</p>
 {% endblock %}

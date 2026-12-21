@@ -166,7 +166,9 @@ class TestRoutes(CapsuleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Flashback", response.data)
         self.assertIn(b"Recently Annotated Books", response.data)
-        self.assertIn(b"All books with highlights", response.data)
+        self.assertIn(b'id="books-search"', response.data)
+        self.assertIn(b'id="books-list"', response.data)
+        self.assertNotIn(b"All books with highlights", response.data)
 
     def test_book_annotations_route(self):
         response = self.client.get(f"/book/{BOOK_TWO}")

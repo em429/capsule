@@ -102,6 +102,23 @@ function applyFilters(readFilter, favoriteFilter) {
 
 
 
+// Books page search
+////////////////////
+// Filters the book list as you type. Only #books-list is touched, so the flashback and recently annotated sections are unaffected.
+const booksSearch = document.getElementById('books-search');
+if (booksSearch) {
+  booksSearch.addEventListener('input', () => {
+    const query = booksSearch.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#books-list li').forEach(item => {
+      const match = item.dataset.title.includes(query);
+      item.classList.toggle('hidden', !match);
+      if (match) shown++;
+    });
+    document.getElementById('books-no-match').classList.toggle('hidden', shown > 0);
+  });
+}
+
 // Highlight navigation buttons
 ///////////////////////////////
 
