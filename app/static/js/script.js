@@ -151,13 +151,15 @@ function applyFilters(readFilter, favoriteFilter) {
 // Books page search
 ////////////////////
 // Filters the book list as you type. Only #books-list is touched, so the flashback and recently annotated sections are unaffected.
+// Ignores case and accents, like fold() in app/utils.py.
+const fold = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const booksSearch = document.getElementById('books-search');
 if (booksSearch) {
   booksSearch.addEventListener('input', () => {
-    const query = booksSearch.value.trim().toLowerCase();
+    const query = fold(booksSearch.value.trim());
     let shown = 0;
     document.querySelectorAll('#books-list li').forEach(item => {
-      const match = item.dataset.title.includes(query) || item.dataset.author.includes(query);
+      const match = fold(item.dataset.title).includes(query) || fold(item.dataset.author).includes(query);
       item.classList.toggle('hidden', !match);
       if (match) shown++;
     });

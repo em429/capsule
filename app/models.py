@@ -16,6 +16,7 @@ from app.review import SECONDS_PER_DAY, review_weight
 from app.utils import (
     archived_ids_json,
     chapter_array_to_str,
+    fold,
     load_digests,
     load_state,
     read_archived,
@@ -44,8 +45,8 @@ def _read_only_uri(path):
 def get_db_connection():
     conn = sqlite3.connect(_read_only_uri(current_app.config["DB_PATH"]), uri=True)
     conn.row_factory = sqlite3.Row
-    # LIKE and lower() only ignore case for ASCII, which misses names such as "Örkény".
-    conn.create_function("casefold", 1, lambda text: (text or "").casefold(), deterministic=True)
+    # For search: LIKE and lower() only ignore case for ASCII and know nothing about accents.
+    conn.create_function("fold", 1, fold, deterministic=True)
     _create_views(conn)
     return conn
 
@@ -742,30 +743,22 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     return highlights_with_notes
 
 
-def _escape_like(term):
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None,
                        match_authors=False):
-    """Newest-first highlights whose text or notes contain `term` (case-insensitive),
-    limited to `book_id` when given. With match_authors, highlights from books whose
-    author name contains `term` match too. An empty term matches every highlight, so
-    a book alone can be browsed."""
+    """Newest-first highlights whose text or notes contain `term`, ignoring case and
+    accents, limited to `book_id` when given. With match_authors, highlights from books
+    whose author name contains `term` match too. An empty term matches every highlight,
+    so a book alone can be browsed."""
     term = term.strip()
     conditions = ["a.highlighted_text != ''"]
     params = []
 
     if term:
-        pattern = f"%{_escape_like(term)}%"
-        matches = [
-            "a.highlighted_text LIKE ? ESCAPE '\\'",
-            "a.notes LIKE ? ESCAPE '\\'",
-        ]
-        params += [pattern, pattern]
+        columns = ["a.highlighted_text", "a.notes"]
         if match_authors:
-            matches.append("instr(casefold(b.authors), ?) > 0")
-            params.append(term.casefold())
+            columns.append("b.authors")
+        matches = [f"instr(fold({column}), ?) > 0" for column in columns]
+        params += [fold(term)] * len(columns)
         conditions.append(f"({' OR '.join(matches)})")
 
     if book_id is not None:

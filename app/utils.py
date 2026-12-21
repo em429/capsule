@@ -1,8 +1,11 @@
 import contextlib
 import fcntl
+import functools
 import json
 import os
+import re
 import tempfile
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -13,6 +16,30 @@ from app.review import default_interval_days, next_interval_days
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
     return datetime.fromtimestamp(value).strftime(format)
+
+
+# Accents on Latin, Greek and Cyrillic letters. Marks outside this block can change which
+# letter it is (the Japanese voicing mark, for one), so they are kept.
+_ACCENTS = re.compile("[\u0300-\u036f]+")
+
+
+@functools.cache
+def _fold_char(char):
+    return _ACCENTS.sub("", unicodedata.normalize("NFKD", char).casefold())
+
+
+def fold(text):
+    """A form of `text` for matching that ignores case and accents: "Örkény" -> "orkeny"."""
+    text = (text or "").casefold()
+    if text.isascii():
+        return text
+    # Search runs this on every highlight. A text has few distinct non-ASCII
+    # characters, so replacing each is far faster than decomposing the whole text.
+    for char in set(text):
+        folded = _fold_char(char)
+        if folded != char:
+            text = text.replace(char, folded)
+    return text
 
 
 def digest_today():

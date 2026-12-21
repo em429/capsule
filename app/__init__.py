@@ -30,7 +30,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import digest_today, fold, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -523,9 +523,9 @@ def search():
     books = get_books_with_annotations()
     book_id = None
     if book_title:
-        # Titles come from the autocomplete list; match them case-insensitively.
+        # Titles come from the autocomplete list; typed ones may differ in case or accents.
         book_id = next(
-            (b["book_id"] for b in books if b["book_title"].casefold() == book_title.casefold()),
+            (b["book_id"] for b in books if fold(b["book_title"]) == fold(book_title)),
             None,
         )
 

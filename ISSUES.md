@@ -3,6 +3,10 @@
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
 
+## Bugs
+
+- **The `run-capsule` driver is not safe for two sessions at once.** Every copy uses `/tmp/capsule-run` and port 5055, and `run` calls `down` even when `up` refused because a server was already running, so it stops the other session's server.
+
 ## Feature roadmap
 
 - [x] ability to favorite highlights, favorites page
@@ -32,6 +36,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] previous and next day links on the digest page, stepping through the days that have a stored digest
+- [x] search that ignores case and accents: `orkeny` finds `Örkény` in highlight text, notes, author names and book titles, on the search page and in the books page filter
 
 
 ## Feature ideas
@@ -51,7 +56,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ### Finding and connecting
 
-- **Search that ignores case and accents.** `örkény` doesn't find `Örkény` in highlight text or notes today, and `orkeny` finds neither.
 - **Mark the matched words in search results**, and load long result lists in pages.
 - **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
 - **Sort a book page by position in the book**, with chapter headings, as an alternative to the order the highlights were made in.

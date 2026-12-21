@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import sqlite3
 import tempfile
 import threading
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -487,6 +488,49 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn('data-author="örkény example &amp; sample, jr."', page)
         self.assertIn('data-author=""', page)
         self.assertIn('placeholder="Search books or authors"', page)
+
+    def add_freeform(self, text, notes=None, title="Physical Book"):
+        with app.app_context():
+            add_highlight("book", title, text, notes)
+
+    def search(self, query, **params):
+        return self.client.get("/search", query_string={"q": query, **params}).get_data(as_text=True)
+
+    def test_search_ignores_case_beyond_ascii(self):
+        self.add_freeform("Örkény wrote short stories")
+        self.assertIn("Örkény wrote short stories", self.search("örkény"))
+
+    def test_search_ignores_accents_in_text_and_notes(self):
+        self.add_freeform("Örkény wrote short stories", notes="Árvíztűrő tükörfúrógép")
+        for query in ("orkeny", "ORKENY", "arvizturo tukorfurogep", "Örkény"):
+            with self.subTest(query=query):
+                self.assertIn("Örkény wrote short stories", self.search(query))
+
+    def test_search_accented_query_finds_unaccented_text(self):
+        self.add_freeform("Orkeny without accents")
+        self.assertIn("Orkeny without accents", self.search("örkény"))
+
+    def test_search_matches_decomposed_accents(self):
+        # Some books store an accent as a separate character after the letter.
+        self.add_freeform(unicodedata.normalize("NFD", "Egy régi történet"))
+        for query in ("régi történet", "regi tortenet"):
+            with self.subTest(query=query):
+                self.assertIn("1 result ", self.search(query))
+
+    def test_search_keeps_marks_that_make_a_different_letter(self):
+        self.add_freeform("がらす")
+        self.assertIn("1 result ", self.search("がら"))
+        self.assertIn("0 results", self.search("から"))
+
+    def test_search_authors_option_ignores_accents(self):
+        page = self.search("orkeny", authors="1")
+        self.assertIn("2 results", page)
+        self.assertIn("Favorited highlight", page)
+
+    def test_search_book_title_match_ignores_accents(self):
+        self.add_freeform("From the stories", title="Egyperces novellák")
+        page = self.search("", book="egyperces novellak")
+        self.assertIn("From the stories", page)
 
     def test_search_applies_filters(self):
         with app.app_context():
