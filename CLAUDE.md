@@ -11,7 +11,10 @@ The owner is the sole user. Don't add multi-user setup: no accounts, roles, sign
 ## Commands
 
 ```bash
-# Setup (venv lives in ./venv and is gitignored)
+# One-command dev server: sets up venv/npm if needed, builds CSS (watching), runs Flask with auto-reload
+AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db ./dev.sh
+
+# Setup by hand (venv lives in ./venv and is gitignored)
 python3 -m venv venv && source venv/bin/activate
 pip3 install -r requirements.txt
 npm install

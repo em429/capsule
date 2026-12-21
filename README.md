@@ -27,6 +27,16 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 
 ### Getting started
 
+The quickest way is one command. It creates the venv and installs the Python and npm packages the first time (and again only when `requirements.txt` or `package-lock.json` changes), builds the CSS, and starts the server with auto-reload:
+
+```bash
+AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db ./dev.sh
+```
+
+If you leave out `AUTH_PASSWORD`, the script asks for it. `BOOKS_DB_PATH` defaults to `data/metadata.db`. While it runs, Flask restarts on Python and template changes, and Tailwind rebuilds the CSS on every change. Reload the browser tab to see JS or CSS changes. Ctrl+C stops both.
+
+The steps below do the same thing by hand.
+
 ```bash
 # 1. Python dependencies
 python3 -m venv venv
