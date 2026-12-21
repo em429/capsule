@@ -950,6 +950,20 @@ def get_highlight_source(annotation_id):
     }
 
 
+def get_saved_place(book_id):
+    """The highlight of this book that focused view last stepped to, or None. Looked up
+    across the whole book: the filters or the archive may have hidden it since."""
+    state = load_state()
+    rows = _fetch(
+        "SELECT a.id FROM all_annotations a WHERE a.book = ? AND a.highlighted_text != '';",
+        (book_id,),
+    )
+    places = [
+        (state[row["id"]]["place"], row["id"]) for row in rows if "place" in state.get(row["id"], {})
+    ]
+    return get_highlight_source(max(places)[1]) if places else None
+
+
 def _get_annotations_by_ids(annotation_ids):
     """Load full annotation dicts for the given ids, returned in the same order."""
     if not annotation_ids:

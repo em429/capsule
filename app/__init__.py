@@ -31,13 +31,14 @@ from app.models import (
     get_adjacent_digest_days,
     get_digest_annotations,
     get_highlight_source,
+    get_saved_place,
     get_context_books,
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, exact_time, fold_text, forget_state, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
+from app.utils import digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -406,6 +407,13 @@ def focused_view():
                 abort(404)
             index = _position(annotations, requested, one_book=bool(book_id))
             annotations = [*annotations[:index], requested, *annotations[index:]]
+    elif book_id and not archived and "index" not in request.args:
+        # A book opens where stepping through it last stopped.
+        saved = get_saved_place(book_id)
+        if saved:
+            index = next((i for i, a in enumerate(annotations) if a["id"] == saved["id"]), None)
+            if index is None:
+                index = _position(annotations, saved, one_book=True)  # the one after it
 
     if not annotations:
         return render_template("focused_empty.html", book_title=book_title, archived=archived)
@@ -414,12 +422,19 @@ def focused_view():
     index = max(0, min(index, total - 1))
     current_annotation = annotations[index]
 
+    # Only stepping moves the place in a book: a glance at one highlight, from a search
+    # result or a related passage, leaves it where it was.
+    keeps_place = bool(book_id) and not archived
+    if keeps_place and request.args.get("moved") and current_annotation["book_id"] == book_id:
+        save_place(current_annotation["id"])
+
     # The arrows name highlights, not positions: a position shifts when a highlight
     # leaves the list, or when the one on screen was never part of it.
     steps = {"first": 0, "prev": max(index - 1, 0), "next": min(index + 1, total - 1), "last": total - 1}
     arrows = {
         name: url_for("focused_view", book_id=book_id, archived=archived,
-                      annotation_id=annotations[step]["id"], context=context)
+                      annotation_id=annotations[step]["id"], context=context,
+                      moved=1 if keeps_place else None)
         for name, step in steps.items()
     }
 

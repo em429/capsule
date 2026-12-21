@@ -200,6 +200,16 @@ def toggle_archived(annotation_id):
     return update_state(change)
 
 
+def save_place(annotation_id):
+    """Remember that focused view stepped to this highlight, so its book can resume here."""
+
+    def change(state):
+        entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        entry["place"] = datetime.now().timestamp()
+
+    update_state(change)
+
+
 def forget_state(annotation_id):
     """Drop everything stored about a highlight that has been deleted."""
     update_state(lambda state: state.pop(str(annotation_id), None))

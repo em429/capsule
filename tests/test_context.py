@@ -232,9 +232,9 @@ class TestExtractAndView(unittest.TestCase):
         # In book order "imported", which has no position, comes after the others.
         _, html = self.get(in_context("second-copy"))
         self.assertEqual(link(html, "next-link"),
-                         {"book_id": "1", "annotation_id": "imported", "context": "1"})
+                         {"book_id": "1", "annotation_id": "imported", "context": "1", "moved": "1"})
         self.assertEqual(link(html, "prev-link"),
-                         {"book_id": "1", "annotation_id": "missing", "context": "1"})
+                         {"book_id": "1", "annotation_id": "missing", "context": "1", "moved": "1"})
         _, html = self.get("/focused?book_id=1&annotation_id=second-copy")
         self.assertNotIn("context", link(html, "next-link"))
 

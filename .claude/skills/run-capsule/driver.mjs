@@ -603,6 +603,11 @@ async function smoke() {
     await page.keyboard.press('ArrowRight');
     await page.getByText('2 / 2', { exact: true }).waitFor({ timeout: 5000 });
     check(true, 'the right arrow moves on');
+    // The book's "focus" link now opens where that left off.
+    await page.goto(base + '/books');
+    await page.locator('#books-list li', { hasText: 'Book Two' }).locator('a', { hasText: 'focus' }).click();
+    await page.getByText('2 / 2', { exact: true }).waitFor({ timeout: 5000 });
+    check(true, 'focused view of a book resumes where it was left');
 
     // 19c. A review session goes through due highlights one at a time.
     const count = () => page.locator('#session-count').innerText();
