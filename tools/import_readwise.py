@@ -13,6 +13,7 @@ which highlights are favorites, goes to a seed file that `python3 -m app.seed` l
 """
 import argparse
 import csv
+import functools
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ SEED_PATH = "data/readwise_seed.json"
 CALIBRE_DEBUG = "/Applications/calibre.app/Contents/MacOS/calibre-debug"
 STRONG_SCORE = 0.9   # Enter accepts the first suggestion at or above this.
 MIN_SCORE = 0.45     # Weaker candidates are not suggested.
+MIN_OVERLAP = 40     # Shorter shared passages don't make two highlights near-duplicates.
 
 
 # Reading the export
@@ -215,22 +217,56 @@ def match(args):
 # Importing
 
 def _existing(library):
-    """{book_id: [(annot_id, normalized text, has a note)]} for highlights already in Calibre."""
+    """{book_id: [(annot_id, normalized text, has a note)]} for highlights made in Calibre.
+    Ones this tool imported earlier are left out, so a rerun decides the same way."""
     existing = {}
     with _open_read_only(library_db(library)) as conn:
         for book_id, annot_id, text, notes in conn.execute(
             "SELECT book, annot_id, JSON_EXTRACT(annot_data, '$.highlighted_text'),"
-            " JSON_EXTRACT(annot_data, '$.notes') FROM annotations WHERE annot_type = 'highlight'"
+            " JSON_EXTRACT(annot_data, '$.notes') FROM annotations"
+            " WHERE annot_type = 'highlight' AND user != 'readwise'"
         ):
             if text:
                 existing.setdefault(book_id, []).append((annot_id, _plain(text), bool(notes)))
     return existing
 
 
+@functools.lru_cache(maxsize=None)
+def _runs(text, length):
+    return frozenset(text[i:i + length] for i in range(len(text) - length + 1))
+
+
+def shared_length(first, second):
+    """How much of two normalized highlights is the same passage, or 0 if they are not
+    near-duplicates: identical, one containing the other, or at least half of the
+    shorter one shared."""
+    if first == second:
+        return len(first)
+    short, long = sorted((first, second), key=len)
+    if len(short) < MIN_OVERLAP:
+        return 0
+    if short in long:
+        return len(short)
+    # Only runs of `run` characters or more count. Comparing character by character is slow,
+    # so first bound what they could add up to: most pairs share no such run at all.
+    run, need = MIN_OVERLAP // 2, max(MIN_OVERLAP, len(short) / 2)
+    runs = _runs(long, run)
+    covered = end = 0
+    for i in range(len(short) - run + 1):
+        if short[i:i + run] in runs:
+            covered += i + run - max(i, end)
+            end = i + run
+    if covered < need:
+        return 0
+    blocks = SequenceMatcher(None, short, long, autojunk=False).get_matching_blocks()
+    shared = sum(block.size for block in blocks if block.size >= run)
+    return shared if shared >= need else 0
+
+
 def build_plan(export, library, existing, matches):
     """Decide where every highlight goes. Writes nothing."""
-    per_book, freeform, favorites = {}, [], []
-    counts = dict.fromkeys(("calibre", "freeform", "duplicate", "partial", "skipped", "unanswered"), 0)
+    per_book, freeform, favorites, dropped_notes = {}, [], [], []
+    counts = dict.fromkeys(("calibre", "freeform", "duplicate", "skipped", "unanswered"), 0)
 
     for (title, author), highlights in export.items():
         answer = matches.get(book_key(title, author))
@@ -251,19 +287,19 @@ def build_plan(export, library, existing, matches):
                 if book_id not in library:
                     sys.exit(f"{title!r} is matched to book {book_id}, which is not in this library.")
                 text = _plain(h["text"])
-                # Already there if Calibre has the same passage, or a longer one containing it,
-                # unless only the Readwise copy has a note.
-                same = next((
-                    annot_id for annot_id, other, has_note in existing.get(book_id, [])
-                    if (text == other or (len(text) >= 40 and text in other)) and (has_note or not h["notes"])
-                ), None)
-                if same:
+                # Calibre's copy wins over a near-duplicate from Readwise.
+                length, same, has_note = max(
+                    ((shared_length(text, other), annot_id, noted)
+                     for annot_id, other, noted in existing.get(book_id, [])),
+                    default=(0, None, False),
+                )
+                if length:
                     counts["duplicate"] += 1
                     if h["favorite"]:
                         favorites.append(same)
+                    if h["notes"] and not has_note:
+                        dropped_notes.append((title, h["notes"]))
                     continue
-                if any(len(other) >= 40 and other in text for _, other, _ in existing.get(book_id, [])):
-                    counts["partial"] += 1
                 new_id = f"readwise-{h['hash']}"
                 annotation = {
                     "type": "highlight", "uuid": new_id, "highlighted_text": h["text"],
@@ -281,7 +317,12 @@ def build_plan(export, library, existing, matches):
         formats = library[book_id]["formats"]
         fmt = "EPUB" if "EPUB" in formats or not formats else formats[0]
         books.append({"book_id": book_id, "format": fmt, "annotations": annotations})
-    return {"books": books, "seed": {"freeform": freeform, "favorites": sorted(set(favorites))}, "counts": counts}
+    return {
+        "books": books,
+        "seed": {"freeform": freeform, "favorites": sorted(set(favorites))},
+        "counts": counts,
+        "dropped_notes": dropped_notes,
+    }
 
 
 def _calibre_is_running():
@@ -315,12 +356,17 @@ def apply(args):
         sys.exit(f"No answers at {args.matches}. Run match first.")
     plan = build_plan(export, library, _existing(args.library), matches)
     counts, seed = plan["counts"], plan["seed"]
-    print(f"{counts['calibre']} highlights into Calibre, across {len(plan['books'])} books"
-          f" ({counts['partial']} of them extend a passage already there)")
+    print(f"{counts['calibre']} highlights into Calibre, across {len(plan['books'])} books")
     print(f"{counts['freeform']} highlights into freeform")
     print(f"{len(seed['favorites'])} favorites")
-    print(f"{counts['duplicate']} already in Calibre, {counts['skipped']} skipped by you,"
+    print(f"{counts['duplicate']} left out as near-duplicates of Calibre highlights, {counts['skipped']} skipped by you,"
           f" {counts['unanswered']} not answered yet")
+
+    if plan["dropped_notes"]:
+        print(f"\n{len(plan['dropped_notes'])} of the near-duplicates have a note that Calibre's copy lacks."
+              " These notes are not imported:")
+        for title, note in plan["dropped_notes"]:
+            print(f"  {title}: {note}")
 
     if not args.write:
         print("\nDry run: nothing was written. Add --write to import.")

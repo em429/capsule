@@ -39,7 +39,7 @@ class ImportTestCase(unittest.TestCase):
                 CREATE TABLE books_authors_link (book INTEGER, author INTEGER);
                 CREATE TABLE identifiers (book INTEGER, type TEXT, val TEXT);
                 CREATE TABLE data (book INTEGER, format TEXT);
-                CREATE TABLE annotations (book INTEGER, annot_id TEXT, annot_type TEXT, annot_data TEXT);
+                CREATE TABLE annotations (book INTEGER, user TEXT, annot_id TEXT, annot_type TEXT, annot_data TEXT);
                 INSERT INTO books VALUES (1, 'Dune'), (2, 'Emma');
                 INSERT INTO authors VALUES (1, 'Frank Herbert'), (2, 'Jane Austen');
                 INSERT INTO books_authors_link VALUES (1, 1), (2, 2);
@@ -47,7 +47,7 @@ class ImportTestCase(unittest.TestCase):
                 INSERT INTO data VALUES (1, 'AZW3'), (1, 'EPUB');
             """)
             conn.execute(
-                "INSERT INTO annotations VALUES (1, 'calibre-uuid', 'highlight', json_object('highlighted_text', ?))",
+                "INSERT INTO annotations VALUES (1, 'viewer', 'calibre-uuid', 'highlight', json_object('highlighted_text', ?))",
                 (ALREADY_THERE,),
             )
         self.export = rw.read_export(self.csv)
@@ -77,6 +77,33 @@ class ImportTestCase(unittest.TestCase):
         # The duplicate isn't imported, but its favorite moves to the copy Calibre has.
         self.assertEqual(plan["seed"]["favorites"], sorted(["calibre-uuid", annotation["uuid"]]))
         self.assertEqual(plan["counts"]["duplicate"], 1)
+
+    def plan_for(self, text, note="", favorite=False, user="viewer"):
+        with sqlite3.connect(os.path.join(self.tmp.name, "metadata.db")) as conn:
+            conn.execute("UPDATE annotations SET user = ?", (user,))
+        export = {("Dune", "Frank Herbert"): [{
+            "hash": "h", "text": text, "notes": note, "asin": "", "favorite": favorite,
+            "moment": rw.datetime(2024, 1, 1, tzinfo=rw.timezone.utc),
+        }]}
+        matches = {rw.book_key("Dune", "Frank Herbert"): {"to": "calibre", "book_id": 1}}
+        return rw.build_plan(export, self.library, rw._existing(self.tmp.name), matches)
+
+    def test_near_duplicates_keep_the_calibre_copy(self):
+        longer = f"Before it. {ALREADY_THERE} And after it."
+        shifted = ALREADY_THERE[20:] + " Then it carries on for one more short sentence."
+        typo = ALREADY_THERE.replace("enough", "enuogh")
+        for text in (longer, shifted, typo, ALREADY_THERE[:50]):
+            plan = self.plan_for(text, note="only in readwise", favorite=True)
+            self.assertEqual((plan["books"], plan["counts"]["duplicate"]), ([], 1), text)
+            self.assertEqual(plan["seed"]["favorites"], ["calibre-uuid"], text)
+            self.assertEqual(plan["dropped_notes"], [("Dune", "only in readwise")], text)
+
+    def test_different_and_short_highlights_are_imported(self):
+        for text in ("Something else entirely, also long enough to be compared properly.", "library"):
+            self.assertEqual(self.plan_for(text)["counts"]["calibre"], 1, text)
+
+    def test_earlier_imports_are_not_treated_as_calibre_copies(self):
+        self.assertEqual(self.plan_for(ALREADY_THERE, user="readwise")["counts"]["calibre"], 1)
 
     def test_match_saves_each_answer_and_can_resume(self):
         matches = os.path.join(self.tmp.name, "matches.json")

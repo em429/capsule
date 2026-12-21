@@ -117,7 +117,7 @@ python3 tools/import_readwise.py apply --library ~/"Calibre Library" --write
 python3 -m app.seed data/readwise_seed.json
 ```
 
-Highlights for matched books go into the Calibre library under the annotation user `readwise`, after a backup of `metadata.db` is saved in `data/`. The viewer only rewrites its own user's highlights, so it leaves these alone. Rows tagged `discard` are left out, rows tagged `favorite` become favorites, and passages Calibre already has are not imported again. Tags are otherwise dropped.
+Highlights for matched books go into the Calibre library under the annotation user `readwise`, after a backup of `metadata.db` is saved in `data/`. The viewer only rewrites its own user's highlights, so it leaves these alone. Rows tagged `discard` are left out, rows tagged `favorite` become favorites, and a highlight that nearly duplicates one already in Calibre (same text, one containing the other, or at least half of the shorter one shared) is left out in favor of Calibre's copy. Its favorite moves to that copy. A note that only the Readwise copy has is printed by `apply` and not imported. Tags are otherwise dropped.
 
 To load the same on Fly, after `./deploy.sh` has uploaded the library:
 
