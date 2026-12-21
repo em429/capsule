@@ -109,6 +109,20 @@ The **freeform** page records things that aren't in your Calibre library: passag
 
 On Fly that file is the only copy of what you add there; see [Backups](#backups).
 
+#### Capture from the share sheet (iPhone)
+
+A Shortcut can send selected text to the freeform form, so you only add a title and tap **Add**.
+
+1. In the **Shortcuts** app, create a shortcut named **Add to Capsule**.
+2. Open its details (the ⓘ button) and turn on **Show in Share Sheet**. Under **Share Sheet Types**, leave only **Text**.
+3. Add a **URL Encode** action. Its input is **Shortcut Input**.
+4. Add a **Text** action containing `https://capsul.fly.dev/freeform#kind=other&text=` followed by the **URL Encoded Text** result.
+5. Add an **Open URLs** action with that Text as its input.
+
+Select a passage, tap **Share**, and pick **Add to Capsule**. The form opens in Safari, which asks you to log in the first time (the home-screen app's login isn't shared with it).
+
+The link takes `kind` (`book` or `other`), `title`, `notes` and `text`, all after a `#`, so the passage is never sent in the address and has no length limit on the way in. `text` must come last: everything after `text=` is the passage. For a shortcut that always files under one category, add `title=Quotes&` before `text=`. Nothing is saved until you tap **Add**.
+
 ### Highlights in context
 
 Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked and a **show more** link for a wider window. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on.

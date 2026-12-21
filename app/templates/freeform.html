@@ -5,7 +5,8 @@
 {% block content %}
 <h2 class="mb-4 ml-2 text-2xl font-bold text-sky-700 dark:text-sky-400">Add a highlight</h2>
 {% if error %}<p class="mb-3 ml-2 text-red-600 dark:text-red-400">{{ error }}</p>{% endif %}
-<form method="post" action="{{ url_for('freeform') }}" class="mb-10 space-y-3">
+{# The empty fragment in the action stops a capture link's one from following the redirect after saving. #}
+<form method="post" action="{{ url_for('freeform') }}#" data-capture class="mb-10 space-y-3">
   {{ freeform_fields(values, titles) }}
   <button type="submit" class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">Add</button>
 </form>
