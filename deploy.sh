@@ -88,18 +88,13 @@ sync_data() {
 
 start_machines
 
-# The data sync runs in the background while fly deploy builds and ships the image. The
-# build takes longer than the upload, so the sync normally finishes before the new
-# machine replaces the old one. If it doesn't, the sync fails and the live database is
-# untouched; re-run ./deploy.sh.
-sync_data &
-sync_pid=$!
+# Data first, then the app, never both at once: fly deploy replaces the machine, which cuts
+# off an upload that is still running. The app is deployed even if the sync fails.
+sync_status=0
+sync_data || sync_status=$?
 
 deploy_status=0
 fly deploy "$@" || deploy_status=$?
-
-sync_status=0
-wait "$sync_pid" || sync_status=$?
 
 if (( sync_status != 0 )); then
   echo "Data sync failed (exit $sync_status). A file that failed to upload is still the previous one on the server." >&2

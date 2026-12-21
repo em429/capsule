@@ -29,7 +29,7 @@ AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db pyt
 python3 -m unittest discover -s tests
 
 # Deploy (Fly.io app `capsul`): starts the machine if stopped, snapshots metadata.db,
-# uploads it only when the volume's copy differs (SHA-256), and runs fly deploy in parallel
+# uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
 CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 ```
 
