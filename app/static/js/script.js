@@ -168,6 +168,8 @@ if (prevHighlightBtn && nextHighlightBtn) {
 
   // Optional: Keyboard navigation
   document.addEventListener('keydown', (event) => {
+    // In a form field the arrows move the cursor or the selection.
+    if (event.target.closest('input, textarea, select')) return;
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       navigateHighlights('prev');

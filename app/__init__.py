@@ -5,7 +5,7 @@ from datetime import date
 
 from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
-from app import push
+from app import freeform as freeform_store, push
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -13,6 +13,7 @@ from app.models import (
     get_book_annotations,
     get_favorited_annotations,
     get_archived_annotations,
+    get_freeform_annotations,
     get_all_annotations,
     get_recent_books,
     get_flashback_annotations,
@@ -128,18 +129,21 @@ def index():
 @app.route("/books", methods=["GET"])
 def books_list():
     favorite_filter, read_filter = get_filter_params()
-    books = get_books_with_annotations()
+    # "Books" and "Other items" share the list at the bottom; ?show=other picks the second.
+    show = "other" if request.args.get("show") == "other" else "book"
+    books = [b for b in get_books_with_annotations() if b["kind"] == show]
     recent_books = get_recent_books()
     flashback_data = get_flashback_annotations(favorite_filter, read_filter)
     return render_template(
         "books.html",
         recent_books=recent_books,
         books=books,
+        show=show,
         flashback_data=flashback_data
     )
 
 
-@app.route("/book/<int:book_id>", methods=["GET"])
+@app.route("/book/<int(signed=True):book_id>", methods=["GET"])
 def book_annotations(book_id):
     favorite_filter, read_filter = get_filter_params()
     book_data = get_book_annotations(book_id, favorite_filter, read_filter)
@@ -192,6 +196,58 @@ def favorites():
 @app.route("/archived", methods=["GET"])
 def archived():
     return render_template("archived.html", archived_annotations=get_archived_annotations())
+
+
+def _freeform_form():
+    """The submitted add/edit fields, and what is wrong with them (or None)."""
+    values = {
+        name: request.form.get(name, "").replace("\r\n", "\n").strip()
+        for name in ("kind", "title", "text", "notes")
+    }
+    if values["kind"] not in freeform_store.KINDS:
+        return values, "Pick a type."
+    if not values["title"] or not values["text"]:
+        return values, "A title and some text are required."
+    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > 20000:
+        return values, "That is too long."
+    return values, None
+
+
+def _freeform_page(template, values, error):
+    collections = get_freeform_annotations()
+    return render_template(
+        template,
+        collections=collections,
+        titles=sorted({c["book_title"] for c in collections.values()}),
+        kinds=freeform_store.KINDS,
+        values=values,
+        error=error,
+    ), 400 if error else 200
+
+
+@app.route("/freeform", methods=["GET", "POST"])
+def freeform():
+    if request.method == "GET":
+        return _freeform_page("freeform.html", {}, None)
+    values, error = _freeform_form()
+    if error:
+        return _freeform_page("freeform.html", values, error)
+    freeform_store.add_highlight(**values)
+    return redirect(url_for("freeform"))
+
+
+@app.route("/freeform/<highlight_id>/edit", methods=["GET", "POST"])
+def freeform_edit(highlight_id):
+    stored = freeform_store.get_highlight(highlight_id)
+    if stored is None:
+        abort(404)
+    if request.method == "GET":
+        return _freeform_page("freeform_edit.html", stored, None)
+    values, error = _freeform_form()
+    if error:
+        return _freeform_page("freeform_edit.html", values, error)
+    freeform_store.update_highlight(highlight_id, **values)
+    return redirect(url_for("freeform"))
 
 
 @app.route("/focused", methods=["GET"])

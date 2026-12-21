@@ -28,10 +28,12 @@ from app.models import (
     review_weight,
     get_review_stats,
     get_due_annotations,
+    get_freeform_annotations,
     get_digest_annotations,
     get_or_create_digest,
     _weighted_pick_ids,
 )
+from app.seed import apply_seed
 from app.review import (
     MAX_INTERVAL_DAYS,
     MIN_WEIGHT,
@@ -132,12 +134,14 @@ class CapsuleTestCase(unittest.TestCase):
         cls.db_path = os.path.join(cls._tmpdir.name, "metadata.db")
         cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
         cls.digest_path = os.path.join(cls._tmpdir.name, "digests.json")
+        cls.freeform_path = os.path.join(cls._tmpdir.name, "freeform.db")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "AUTH_PASSWORD")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "AUTH_PASSWORD")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
             DIGEST_FILE=cls.digest_path,
+            FREEFORM_DB=cls.freeform_path,
             PUSH_FILE=os.path.join(cls._tmpdir.name, "push.json"),
             AUTH_PASSWORD=TEST_PASSWORD,
             TESTING=True,
@@ -150,7 +154,7 @@ class CapsuleTestCase(unittest.TestCase):
 
     def setUp(self):
         # Every test starts with no favorites or read marks.
-        for path in (self.state_path, self.digest_path):
+        for path in (self.state_path, self.digest_path, self.freeform_path):
             if os.path.exists(path):
                 os.remove(path)
         self.client = app.test_client()
@@ -1129,6 +1133,89 @@ class TestArchive(CapsuleTestCase):
     def test_archived_focused_view_with_nothing_archived(self):
         page = self.client.get(f"/focused?book_id={BOOK_ONE}&archived=1").data
         self.assertIn(b"No archived highlights", page)
+
+
+class TestFreeform(CapsuleTestCase):
+    def add(self, kind="book", title="Paper Book", text="From paper", notes=""):
+        self.csrf_headers()
+        return self.client.post("/freeform", data={
+            "csrf_token": "test-csrf-token", "kind": kind, "title": title, "text": text, "notes": notes,
+        })
+
+    def only_collection(self):
+        with app.app_context():
+            ((book_id, collection),) = get_freeform_annotations().items()
+        return book_id, collection
+
+    def test_added_highlight_shows_up_in_the_shared_views(self):
+        self.assertEqual(self.add(notes="margin").status_code, 302)
+        book_id, collection = self.only_collection()
+        self.assertLess(book_id, 0)
+        highlight_id = collection["annotations"][0]["id"]
+        for url in ("/freeform", f"/book/{book_id}", f"/focused?book_id={book_id}",
+                    "/search?q=paper", "/search?book=Paper+Book", "/highlights_with_notes"):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertIn(b"From paper", response.data, url)
+        with app.app_context():
+            self.assertEqual(get_review_stats()["total"], 7)
+            self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
+
+    def test_favorite_and_archive_work_on_freeform_highlights(self):
+        self.add()
+        highlight_id = self.only_collection()[1]["annotations"][0]["id"]
+        self.client.post(f"/toggle_favorite/{highlight_id}", headers=self.csrf_headers())
+        self.assertIn(b"From paper", self.client.get("/favorites").data)
+        self.client.post(f"/toggle_archived/{highlight_id}", headers=self.csrf_headers())
+        self.assertNotIn(b"From paper", self.client.get("/freeform").data)
+        self.assertIn(b"From paper", self.client.get("/archived").data)
+
+    def test_edit_moves_highlight_and_drops_the_empty_collection(self):
+        self.add()
+        highlight_id = self.only_collection()[1]["annotations"][0]["id"]
+        url = f"/freeform/{highlight_id}/edit"
+        self.assertIn(b"From paper", self.client.get(url).data)
+        self.client.post(url, data={
+            "csrf_token": "test-csrf-token", "kind": "other", "title": "Ideas", "text": "Changed",
+        })
+        collection = self.only_collection()[1]
+        self.assertEqual((collection["kind"], collection["book_title"]), ("other", "Ideas"))
+        self.assertEqual([(a["id"], a["text"]) for a in collection["annotations"]], [(highlight_id, "Changed")])
+
+    def test_books_page_shows_books_or_other_items(self):
+        self.add()
+        self.add(kind="other", title="Recipes", text="Salt early")
+        books = self.client.get("/books").data.split(b'id="books-list"')[1]
+        self.assertIn(b"Paper Book", books)
+        self.assertIn(b"Book One", books)
+        self.assertNotIn(b"Recipes", books)
+        others = self.client.get("/books?show=other").data.split(b'id="books-list"')[1]
+        self.assertIn(b"Recipes", others)
+        self.assertNotIn(b"Book One", others)
+        with app.app_context():
+            self.assertNotIn("Recipes", [b["book_title"] for b in get_recent_books()])
+
+    def test_missing_fields_and_csrf_are_rejected(self):
+        self.assertEqual(self.add(text="  ").status_code, 400)
+        self.assertEqual(self.add(kind="nope").status_code, 400)
+        self.assertEqual(self.client.post("/freeform", data={"kind": "book"}).status_code, 403)
+        self.assertEqual(self.client.get("/freeform/ff-missing/edit").status_code, 404)
+        with app.app_context():
+            self.assertEqual(get_freeform_annotations(), {})
+
+    def test_seed_is_applied_once(self):
+        path = os.path.join(self._tmpdir.name, "seed.json")
+        with open(path, "w") as f:
+            json.dump({"freeform": [{"id": "ff-rw-1", "kind": "book", "title": "Old Book",
+                                     "text": "Seeded", "notes": None, "timestamp": 1.0}],
+                       "favorites": ["ff-rw-1", NOTE_ID]}, f)
+        with app.app_context():
+            self.assertEqual(apply_seed(path), (1, 2))
+            toggle_favorite(NOTE_ID)  # the owner unfavorites it afterwards
+            self.assertEqual(apply_seed(path), (1, 0))
+            self.assertFalse(is_favorite(NOTE_ID))
+            self.assertTrue(is_favorite("ff-rw-1"))
+        self.assertEqual(len(self.only_collection()[1]["annotations"]), 1)
 
 
 class TestHighlightWithoutPosition(CapsuleTestCase):

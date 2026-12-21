@@ -39,6 +39,11 @@
         {{ open_in_epub_viewer(annotation) }}
       {% endif %}
 
+      <!-- freeform highlights (negative book id) can be edited -->
+      {% if annotation.book_id < 0 %}
+        <a href="{{ url_for('freeform_edit', highlight_id=annotation.id) }}" class="text-sm font-light text-slate-400/70 dark:text-sky-900 hover:underline">edit</a>
+      {% endif %}
+
       <!-- last read timestamp -->
       {{ last_read(annotation) }}
 

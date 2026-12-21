@@ -61,14 +61,18 @@
   </div>
 </div>
 
-<h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
-  Books
-</h2>
-<label for="books-search" class="sr-only">Search books</label>
+<div id="list" class="flex mb-4 space-x-6 text-2xl font-bold text-sky-700 dark:text-sky-400">
+  {% for value, label in [('book', 'Books'), ('other', 'Other items')] %}
+  <a href="{{ url_for('books_list', show=value if value == 'other' else None, _anchor='list') }}"
+     class="{{ '' if show == value else 'opacity-40 hover:opacity-70' }}"
+     {% if show == value %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</div>
+<label for="books-search" class="sr-only">Search {{ 'other items' if show == 'other' else 'books' }}</label>
 <input
   id="books-search"
   type="search"
-  placeholder="Search books"
+  placeholder="Search {{ 'other items' if show == 'other' else 'books' }}"
   autocomplete="off"
   class="p-2 mb-4 w-full bg-white rounded shadow text-slate-900 placeholder-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
 >
@@ -89,5 +93,5 @@
   </li>
   {% endfor %}
 </ul>
-<p id="books-no-match" class="hidden mt-2 text-slate-500">No books match.</p>
+<p id="books-no-match" class="hidden mt-2 text-slate-500">Nothing matches.</p>
 {% endblock %}

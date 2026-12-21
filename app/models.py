@@ -34,11 +34,14 @@ DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total
 NOT_ARCHIVED = "a.id NOT IN (SELECT value FROM json_each(?))"
 
 
-def get_db_connection():
-    # Read-only. as_uri() escapes characters such as '?' and '#' in the path,
+def _read_only_uri(path):
+    # as_uri() escapes characters such as '?' and '#' in the path,
     # which a plain f-string would let break the URI.
-    path = Path(os.path.abspath(current_app.config["DB_PATH"])).as_uri()
-    conn = sqlite3.connect(f"{path}?mode=ro", uri=True)
+    return f"{Path(os.path.abspath(path)).as_uri()}?mode=ro"
+
+
+def get_db_connection():
+    conn = sqlite3.connect(_read_only_uri(current_app.config["DB_PATH"]), uri=True)
     conn.row_factory = sqlite3.Row
     _create_views(conn)
     return conn
@@ -50,10 +53,8 @@ def _create_views(conn):
     A highlight's `id` is Calibre's annot_id (the highlight's uuid), not the row id:
     Calibre deletes and re-inserts a book's rows whenever the viewer saves, so row ids
     change, and anything keyed on them (favorites, read marks) would detach."""
-    conn.execute("CREATE TEMP VIEW all_books AS SELECT id, title FROM main.books")
-    conn.execute(
-        """
-        CREATE TEMP VIEW all_annotations AS
+    books = "SELECT id, title, 'book' AS kind FROM main.books"
+    annotations = """
         SELECT annot_id AS id, book, timestamp,
                JSON_EXTRACT(annot_data, '$.highlighted_text') AS highlighted_text,
                JSON_EXTRACT(annot_data, '$.notes') AS notes,
@@ -62,7 +63,21 @@ def _create_views(conn):
                JSON_EXTRACT(annot_data, '$.toc_family_titles') AS chapter_array
         FROM main.annotations
         """
-    )
+
+    # Freeform collections appear as books with negative ids. The file only exists
+    # once something has been added to it.
+    freeform = current_app.config["FREEFORM_DB"]
+    if os.path.exists(freeform):
+        conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
+        books += " UNION ALL SELECT -id, title, kind FROM freeform.collections"
+        annotations += """
+            UNION ALL
+            SELECT id, -collection_id, timestamp, text, notes, NULL, NULL, NULL
+            FROM freeform.highlights
+            """
+
+    conn.execute(f"CREATE TEMP VIEW all_books AS {books}")
+    conn.execute(f"CREATE TEMP VIEW all_annotations AS {annotations}")
 
 
 def _fetch(query, params=()):
@@ -229,12 +244,12 @@ def get_review_stats(now=None):
 
 def get_books_with_annotations():
     query = f"""
-    SELECT b.id, b.title, COUNT(a.id) AS annotation_count
+    SELECT b.id, b.title, b.kind, COUNT(a.id) AS annotation_count
     FROM all_books b
     JOIN all_annotations a ON a.book = b.id
     WHERE a.highlighted_text != ''
       AND {NOT_ARCHIVED}
-    GROUP BY b.id, b.title
+    GROUP BY b.id, b.title, b.kind
     ORDER BY b.title;
     """
 
@@ -243,6 +258,7 @@ def get_books_with_annotations():
             "book_id": row["id"],
             "book_title": row["title"],
             "annotation_count": row["annotation_count"],
+            "kind": row["kind"],
         }
         for row in _fetch(query, (archived_ids_json(load_state()),))
     ]
@@ -392,6 +408,47 @@ def get_archived_annotations():
     return archived
 
 
+def get_freeform_annotations():
+    """Freeform highlights grouped by collection. Not filtered, like the favorites page."""
+    state = load_state()
+    rows = _fetch(
+        f"""
+        SELECT a.id, a.highlighted_text, a.notes, a.timestamp,
+               b.id as book_id, b.title as book_title, b.kind
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE b.id < 0 AND {NOT_ARCHIVED}
+        ORDER BY b.kind, b.title, a.timestamp;
+        """,
+        (archived_ids_json(state),),
+    )
+
+    collections = {}
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        collection = collections.setdefault(
+            row["book_id"],
+            {"book_title": row["book_title"], "kind": row["kind"], "annotations": []},
+        )
+        collection["annotations"].append(
+            {
+                "id": row["id"],
+                "book_id": row["book_id"],
+                "book_title": row["book_title"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": None,
+                "start_cfi": None,
+                "timestamp": row["timestamp"],
+                "chapter_name": "",
+                "is_favorite": is_fav,
+                "last_read": last_read,
+                "is_archived": False,
+            }
+        )
+    return collections
+
+
 def get_all_annotations(favorite_filter=None, read_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
@@ -446,6 +503,7 @@ def get_recent_books():
             JOIN all_annotations a ON b.id = a.book
         WHERE
             a.highlighted_text != ''
+            AND b.kind = 'book'
             AND {NOT_ARCHIVED}
         GROUP BY
             b.id, b.title
