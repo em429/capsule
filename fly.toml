@@ -32,3 +32,4 @@ swap_size_mb = 256
   DIGEST_FILE = "/data/digests.json"
   PUSH_FILE = "/data/push.json"
   PUSH_SCHEDULER = "1"
+  PUSH_TIME = "14:00"
