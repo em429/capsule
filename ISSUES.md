@@ -3,6 +3,10 @@
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
 
+## Open problems
+
+- **The browser smoke run stops other sessions' test servers.** `driver.mjs` uses the same folder (`/tmp/capsule-run`) and port in every worktree, and `run` calls `down` even when `up` fails with "already running".
+
 ## Feature roadmap
 
 - [x] ability to favorite highlights, favorites page
@@ -31,6 +35,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] display books in context when run on fly.io too, not just locally when calibre is installed: tapping a highlight shows it in the surrounding text of the book, on any device. `tools/extract_context.py` extracts the text of highlighted books (`deploy.sh` runs it and uploads it)
 - [x] books search in books page to search in author name too, and also search page to search in author name too as an option
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
+- [x] search results mark the matched words, and long result lists are split into pages of 50
 
 
 ## Feature ideas
@@ -51,7 +56,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 ### Finding and connecting
 
 - **Search that ignores case and accents.** `örkény` doesn't find `Örkény` in highlight text or notes today, and `orkeny` finds neither.
-- **Mark the matched words in search results**, and load long result lists in pages.
 - **Related highlights** under the focused view: passages from other books that share unusual words with this one, to help chance discoveries.
 - **Sort a book page by position in the book**, with chapter headings, as an alternative to the order the highlights were made in.
 - **Past digests**: previous and next day links on the digest page. Old days are reachable only by typing the date in the URL.

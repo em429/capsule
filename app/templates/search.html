@@ -56,14 +56,29 @@
   <p class="text-slate-700 dark:text-sky-200">No book titled "{{ book_title }}" has highlights. Pick one from the list.</p>
 {% elif searched %}
   <p class="mb-6 text-sm text-slate-500 dark:text-sky-300">
-    {{ results | length }} result{{ '' if results | length == 1 else 's' }}{% if query %} for "{{ query }}"{% endif %}{% if book_title %} in {{ book_title }}{% endif %}
+    {{ result_count }} result{{ '' if result_count == 1 else 's' }}{% if query %} for "{{ query }}"{% endif %}{% if book_title %} in {{ book_title }}{% endif %}
   </p>
   <div class="space-y-4">
     {% for annotation in results %}
-      <div>{{ highlight_component(annotation) }}</div>
+      <div>{{ highlight_component(annotation, mark=query) }}</div>
     {% else %}
       <p class="text-slate-700 dark:text-sky-200">No highlights or notes match that search.</p>
     {% endfor %}
   </div>
+  {% if page_count > 1 %}
+    {% macro page_url(number) -%}
+      {{ url_for('search', q=query or none, book=book_title or none, authors='1' if match_authors else none, page=number) }}
+    {%- endmacro %}
+    {% set link_classes = "px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800" %}
+    <nav aria-label="Result pages" class="grid grid-cols-3 items-center mt-8 text-sm text-slate-500 dark:text-sky-300">
+      <div>
+        {% if page > 1 %}<a href="{{ page_url(page - 1) }}" rel="prev" class="{{ link_classes }}">Previous</a>{% endif %}
+      </div>
+      <p class="text-center">Page {{ page }} of {{ page_count }}</p>
+      <div class="text-right">
+        {% if page < page_count %}<a href="{{ page_url(page + 1) }}" rel="next" class="{{ link_classes }}">Next</a>{% endif %}
+      </div>
+    </nav>
+  {% endif %}
 {% endif %}
 {% endblock %}

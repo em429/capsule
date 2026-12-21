@@ -1,4 +1,15 @@
-{% macro highlight_component(annotation, show_title=True) %}
+{# `text` with each occurrence of `term` marked. No whitespace between pieces: a match can be part of a word. #}
+{% macro marked(text, term) -%}
+{%- for piece, is_match in text | split_matches(term) -%}
+{%- if is_match -%}
+<mark class="rounded bg-amber-200 text-slate-900 dark:bg-amber-400/30 dark:text-amber-100">{{ piece }}</mark>
+{%- else -%}
+{{ piece }}
+{%- endif -%}
+{%- endfor -%}
+{%- endmacro %}
+
+{% macro highlight_component(annotation, show_title=True, mark="") %}
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
@@ -16,11 +27,11 @@
   {% if has_context(annotation.book_id) %}
   <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0"
      data-context-url="{{ url_for('highlight_context', annotation_id=annotation.id) }}" title="Show in context">
-    {{ annotation.text }}
+    {{ marked(annotation.text, mark) }}
   </p>
   {% else %}
   <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" onclick="toggleChapterName(this)">
-    {{ annotation.text }}
+    {{ marked(annotation.text, mark) }}
   </p>
   {% endif %}
 
@@ -29,7 +40,7 @@
   <div
     class="flex justify-between p-2 mt-3 mb-3 space-x-3 bg-sky-100 rounded border border-sky-200 shadow dark:bg-sky-950 dark:border-sky-900 shadow-sky-200 dark:shadow-none"
   >
-    <p class="text-sm text-sky-800 dark:text-sky-300">{{ annotation.notes }}</p>
+    <p class="text-sm text-sky-800 dark:text-sky-300">{{ marked(annotation.notes, mark) }}</p>
   </div>
   {% endif %}
 

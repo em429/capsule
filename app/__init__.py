@@ -1,4 +1,5 @@
 import hmac
+import math
 import re
 import secrets
 from datetime import date
@@ -29,12 +30,15 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read
+from app.utils import digest_today, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, update_last_read, split_matches
+
+SEARCH_PAGE_SIZE = 50
 
 app = Flask(__name__)
 app.config.from_object(Config)
 app.jinja_env.filters["to_datetime"] = to_datetime
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
+app.jinja_env.filters["split_matches"] = split_matches
 
 
 def csrf_token():
@@ -521,6 +525,11 @@ def search():
     if searched and not book_not_found:
         results = search_annotations(query, book_id, favorite_filter, read_filter, match_authors)
 
+    # Paged here, after the session filters have been applied, so every page but the last is full.
+    page_count = max(1, math.ceil(len(results) / SEARCH_PAGE_SIZE))
+    page = min(max(request.args.get("page", 1, type=int), 1), page_count)
+    start = (page - 1) * SEARCH_PAGE_SIZE
+
     return render_template(
         "search.html",
         query=query,
@@ -529,7 +538,10 @@ def search():
         books=books,
         searched=searched,
         book_not_found=book_not_found,
-        results=results,
+        results=results[start:start + SEARCH_PAGE_SIZE],
+        result_count=len(results),
+        page=page,
+        page_count=page_count,
         favorite_filter=favorite_filter,
         read_filter=read_filter,
     )

@@ -304,6 +304,25 @@ async function smoke() {
     await page.waitForURL(/authors=1/);
     check((await page.locator('.highlight').count()) === 2, 'search matches author names when asked');
     await shot('14-search-by-author.png');
+
+    // 15. Search marks what matched, and a long result list is split into pages of 50.
+    await page.goto(base + '/freeform');
+    const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+    for (let n = 1; n <= 53; n++) {
+      await context.request.post(base + '/freeform', {
+        form: { csrf_token: token, kind: 'other', title: 'Many', text: `Paged passage number ${n}`, notes: '' },
+      });
+    }
+    await page.goto(base + '/search?q=passage');
+    check((await page.locator('.highlight mark').count()) === 50, 'search marks the match on each of 50 results');
+    await shot('15-search-marks.png');
+    await page.click('a[rel="next"]');
+    await page.waitForURL(/page=2/);
+    check((await page.locator('.highlight').count()) === 3, 'second page holds the rest');
+    await page.screenshot({ path: join(paths.shots, '16-search-page-2.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '17-search-page-2-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
   } finally {
     await browser.close();
   }

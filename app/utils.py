@@ -2,6 +2,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import tempfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -176,3 +177,13 @@ def generate_calibre_url(book_id, spine_index, start_cfi):
 # Calibre stores chapter title as a json array, this function joins it into a string
 def chapter_array_to_str(array):
     return " ".join(json.loads(array) if array else [])
+
+
+def split_matches(text, term):
+    """Cut `text` into (piece, is_match) pairs, so search results can mark `term`.
+    Matches the way the search's LIKE does: ignoring case for ASCII letters only."""
+    if not term:
+        return [(text, False)]
+    pieces = re.split(f"({re.escape(term)})", text, flags=re.IGNORECASE | re.ASCII)
+    # With a capturing group, the matches are the odd-numbered pieces.
+    return [(piece, index % 2 == 1) for index, piece in enumerate(pieces) if piece]
