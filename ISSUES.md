@@ -37,6 +37,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] previous and next day links on the digest page, stepping through the days that have a stored digest
 - [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
+- [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
 - [x] search results mark the matched words, and long result lists are split into pages of 50
 
 
@@ -72,7 +73,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 ### Small comforts
 
-- **Show when a filter is on.** A dot on the filter button, or a line such as "unread only · clear", so missing highlights don't look lost.
 - **Favorite without the "Are you sure?" prompt.** Tapping again already undoes it.
 - **Show read times as "3 weeks ago"** instead of a date and time to the second.
 - **Mark the current page in the navigation bar**, and move the less used links into a "more" menu so it takes less of a phone screen.

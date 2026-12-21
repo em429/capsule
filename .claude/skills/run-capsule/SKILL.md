@@ -69,7 +69,7 @@ Commands:
 | `smoke` | Runs the browser flow against the running server and writes screenshots |
 | `down` | Stops the server started by `up` |
 
-Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; the front page under favorites+read filters returns exactly the one highlight that passes both; focused view obeys the same filters; an empty focused view shows a message; filters reset; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added; tapping a highlight opens it in context and back returns; the books list and search match author names; and search marks what matched and splits long results into pages.
+Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added; tapping a highlight opens it in context and back returns; the books list and search match author names; and search marks what matched and splits long results into pages.
 
 Screenshots go to `/tmp/capsule-run/shots/`:
 
