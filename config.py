@@ -9,6 +9,9 @@ class Config:
     STATE_FILE = os.getenv("HIGHLIGHTS_STATE_FILE", "data/state.json")
     # Highlights that aren't in Calibre. The app writes this one, so deploy.sh leaves it alone.
     FREEFORM_DB = os.getenv("FREEFORM_DB", "data/freeform.db")
+    # Text of highlighted books, for the context view. Built by tools/extract_context.py
+    # on the machine with the library; the app only reads it.
+    CONTEXT_DB = os.getenv("CONTEXT_DB", "data/context.db")
     # Which highlights each day's digest picked. Written once per day, on the first request.
     DIGEST_FILE = os.getenv("DIGEST_FILE", "data/digests.json")
     # A digest is per calendar day in this zone, so "today" doesn't depend on the server's clock.

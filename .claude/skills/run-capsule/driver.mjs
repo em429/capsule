@@ -26,6 +26,7 @@ const paths = {
   digests: join(runDir, 'digests.json'),
   push: join(runDir, 'push.json'),
   freeform: join(runDir, 'freeform.db'),
+  context: join(runDir, 'context.db'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
   shots: join(runDir, 'shots'),
@@ -81,12 +82,13 @@ async function up() {
   rmSync(paths.digests, { force: true });
   rmSync(paths.push, { force: true });
   rmSync(paths.freeform, { force: true });
+  rmSync(paths.context, { force: true });
 
   execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
     cwd: repo,
     stdio: 'inherit',
   });
-  execFileSync(python, [join(here, 'make_fixture.py'), paths.db], { cwd: repo, stdio: 'inherit' });
+  execFileSync(python, [join(here, 'make_fixture.py'), paths.db, paths.context], { cwd: repo, stdio: 'inherit' });
 
   const log = openSync(paths.log, 'w');
   const child = spawn(python, ['-m', 'flask', 'run', '--host', '127.0.0.1', '--port', port], {
@@ -101,6 +103,7 @@ async function up() {
       DIGEST_FILE: paths.digests,
       PUSH_FILE: paths.push,
       FREEFORM_DB: paths.freeform,
+      CONTEXT_DB: paths.context,
       SECRET_KEY: 'run-capsule',
       AUTH_USERNAME: authUser,
       AUTH_PASSWORD: authPassword,
@@ -273,6 +276,20 @@ async function smoke() {
     await page.waitForURL(/show=other/);
     check((await page.locator('#books-list li').count()) === 1, 'Other items lists only the other collection');
     await shot('10-other-items.png');
+
+    // 13. Tap a highlight's text to see it in the book, then go back.
+    await page.goto(base + '/book/2');
+    await page.click('[data-context-url] >> text=Highlight with a note');
+    await page.waitForURL(/\/context\//);
+    check((await page.locator('mark').innerText()) === 'Highlight with a note', 'context view marks the highlight');
+    check((await page.locator('text=A paragraph between the two highlights.').count()) === 1, 'context view shows the surrounding text');
+    await shot('11-context.png');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await shot('12-context-dark.png');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.click('#context-back');
+    await page.waitForURL(/\/book\/2/);
+    check(true, 'back returns to the list');
   } finally {
     await browser.close();
   }

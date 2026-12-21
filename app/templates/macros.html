@@ -12,10 +12,17 @@
     {{ annotation.chapter_name }}
   </p>
 
-  <!-- text (toggles chapter name on click) -->
+  <!-- text: a tap shows it in the book, or the chapter name if the book's text isn't available -->
+  {% if has_context(annotation.book_id) %}
+  <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0"
+     data-context-url="{{ url_for('highlight_context', annotation_id=annotation.id) }}" title="Show in context">
+    {{ annotation.text }}
+  </p>
+  {% else %}
   <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" onclick="toggleChapterName(this)">
     {{ annotation.text }}
   </p>
+  {% endif %}
 
   <!-- notes -->
   {% if annotation.notes %}

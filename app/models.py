@@ -11,6 +11,7 @@ from pathlib import Path
 
 from flask import current_app
 
+from app import context
 from app.review import SECONDS_PER_DAY, review_weight
 from app.utils import (
     archived_ids_json,
@@ -55,7 +56,7 @@ def _create_views(conn):
     change, and anything keyed on them (favorites, read marks) would detach."""
     books = "SELECT id, title, 'book' AS kind FROM main.books"
     annotations = """
-        SELECT annot_id AS id, book, timestamp,
+        SELECT annot_id AS id, book, format, timestamp,
                JSON_EXTRACT(annot_data, '$.highlighted_text') AS highlighted_text,
                JSON_EXTRACT(annot_data, '$.notes') AS notes,
                JSON_EXTRACT(annot_data, '$.spine_index') AS spine_index,
@@ -72,7 +73,7 @@ def _create_views(conn):
         books += " UNION ALL SELECT -id, title, kind FROM freeform.collections"
         annotations += """
             UNION ALL
-            SELECT id, -collection_id, timestamp, text, notes, NULL, NULL, NULL
+            SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, NULL
             FROM freeform.highlights
             """
 
@@ -822,6 +823,40 @@ def _pick_matching_ids(query, params, favorite_filter, read_filter, count):
     return picked_ids
 
 
+def get_highlight_source(annotation_id):
+    """One highlight with what the context view needs, or None. Archived highlights
+    are included: this is only asked for one the user tapped."""
+    rows = _fetch(
+        """
+        SELECT a.id, a.highlighted_text, a.notes, a.format, a.spine_index, a.start_cfi,
+               a.chapter_array, b.id AS book_id, b.title AS book_title
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.id = ? AND a.highlighted_text != '';
+        """,
+        (annotation_id,),
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    state = load_state()
+    is_fav, last_read = read_flags(state, row["id"])
+    return {
+        "is_archived": read_archived(state, row["id"]),
+        "id": row["id"],
+        "text": row["highlighted_text"],
+        "notes": row["notes"],
+        "format": row["format"],
+        "spine_index": row["spine_index"],
+        "start_cfi": row["start_cfi"],
+        "chapter_name": chapter_array_to_str(row["chapter_array"]),
+        "book_id": row["book_id"],
+        "book_title": row["book_title"],
+        "is_favorite": is_fav,
+        "last_read": last_read,
+    }
+
+
 def _get_annotations_by_ids(annotation_ids):
     """Load full annotation dicts for the given ids, returned in the same order."""
     if not annotation_ids:
@@ -868,3 +903,28 @@ def _get_annotations_by_ids(annotation_ids):
             }
         )
     return annotations
+
+
+def _context_db():
+    """A read-only connection to the extracted book text, or None if there is none."""
+    path = current_app.config["CONTEXT_DB"]
+    if not os.path.exists(path):
+        return None
+    return sqlite3.connect(_read_only_uri(path), uri=True)
+
+
+def get_context_books():
+    """Ids of the books whose text has been extracted."""
+    conn = _context_db()
+    if conn is None:
+        return frozenset()
+    with closing(conn):
+        return frozenset(book_id for book_id, _ in context.stored_books(conn))
+
+
+def get_book_sections(book_id, fmt):
+    conn = _context_db()
+    if conn is None:
+        return []
+    with closing(conn):
+        return context.load_sections(conn, book_id, fmt)

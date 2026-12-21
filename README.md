@@ -17,6 +17,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Show notes attached to highlights, and browse all highlights that have notes.
+- Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
@@ -81,6 +82,7 @@ All settings are environment variables.
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags and read timestamps. |
 | `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
+| `CONTEXT_DB` | `data/context.db` | Text of the highlighted books, for the context view. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
@@ -101,6 +103,26 @@ User state (favorites, archived flags and read timestamps) is kept in the state 
 The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**.
 
 On Fly that file is the only copy of what you add there, and `deploy.sh` doesn't back it up. Fetch a copy now and then with `fly ssh sftp get /data/freeform.db`.
+
+### Highlights in context
+
+Tapping a highlight's text opens the passage in its book, with the highlight marked and a **show more** link for a wider window. This needs no Calibre on the device you're reading on.
+
+The app can't read your book files, so their text is extracted first, on the machine that has the library:
+
+```bash
+venv/bin/python -m tools.extract_context --library ~/"Calibre Library"
+```
+
+`deploy.sh` runs this for you and uploads the result, so on Fly there is nothing extra to do. Run it by hand for local use.
+
+- Only books with highlights are extracted, as plain text, into `data/context.db`. Books that haven't changed are skipped.
+- EPUB is read directly. MOBI, AZW3 and PDF are converted with Calibre's `ebook-convert` first; PDF text can come out with odd line breaks or page headers. DRM-protected files can't be read, and the tool lists the books it failed on.
+- The highlight is found by searching for its text, so imported highlights with no position work too. Freeform highlights have no book, so no context.
+- A highlight you just made shows its context after the next deploy (or run).
+- Add `--report` to count how many of your highlights are found.
+
+For a book whose text isn't extracted, tapping shows the chapter name, as before.
 
 ### Importing from Readwise (one time)
 
@@ -132,6 +154,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
+- `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload runs in parallel with `fly deploy`, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
@@ -196,7 +219,8 @@ app/__init__.py         routes
 app/models.py           SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
 app/freeform.py         highlights that aren't in Calibre
-tools/                  one-time Readwise import
+app/context.py          finds a highlight in its book's text
+tools/                  book text extraction, one-time Readwise import
 app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)

@@ -81,6 +81,19 @@ function showArchived(btn, isArchived) {
     }
 }
 
+// Tapping a highlight's text opens it in context. Not when the tap ends a text selection.
+function openContext(element) {
+  if (window.getSelection().toString()) return;
+  window.location.href = element.dataset.contextUrl;
+}
+
+document.querySelectorAll('[data-context-url]').forEach((element) => {
+  element.addEventListener('click', () => openContext(element));
+  element.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') openContext(element);
+  });
+});
+
 function toggleChapterName(element) {
     const chapterName = element.previousElementSibling;
     chapterName.classList.toggle('hidden');

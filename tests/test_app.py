@@ -63,6 +63,7 @@ CREATE TABLE annotations (
     id INTEGER PRIMARY KEY,
     book INTEGER NOT NULL REFERENCES books(id),
     annot_id TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT 'EPUB',
     timestamp REAL NOT NULL,
     annot_data TEXT NOT NULL
 );
@@ -136,12 +137,13 @@ class CapsuleTestCase(unittest.TestCase):
         cls.digest_path = os.path.join(cls._tmpdir.name, "digests.json")
         cls.freeform_path = os.path.join(cls._tmpdir.name, "freeform.db")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "AUTH_PASSWORD")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
             DIGEST_FILE=cls.digest_path,
             FREEFORM_DB=cls.freeform_path,
+            CONTEXT_DB=os.path.join(cls._tmpdir.name, "context.db"),
             PUSH_FILE=os.path.join(cls._tmpdir.name, "push.json"),
             AUTH_PASSWORD=TEST_PASSWORD,
             TESTING=True,

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from 'macros.html' import toggle_favorite, last_read %}
+{% block title %}Context{% endblock %}
+{% block content %}
+<div class="px-2">
+  <!-- A home-screen app has no back button of its own. -->
+  <a href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None) }}"
+     id="context-back" class="text-sky-600 dark:text-sky-400 hover:underline">← back</a>
+
+  <h2 class="mt-3 text-xl font-semibold text-sky-700 dark:text-sky-400">{{ annotation.book_title }}</h2>
+  {% if annotation.chapter_name %}
+  <p class="text-sm text-slate-500 dark:text-sky-300">{{ annotation.chapter_name }}</p>
+  {% endif %}
+
+  {% if problem %}
+    <p class="mt-4 text-sm text-slate-500 dark:text-sky-300">{{ problem }}</p>
+    <p class="mt-3 whitespace-pre-line text-slate-700 dark:text-sky-200">{{ annotation.text }}</p>
+  {% else %}
+    {% if approximate %}
+    <p class="mt-2 text-sm text-slate-500 dark:text-sky-300">Approximate match: the book's text differs from the highlight.</p>
+    {% endif %}
+    <div class="mt-4 space-y-3 leading-relaxed text-slate-600 dark:text-slate-400">
+      {% if has_before %}<p class="text-center">⋯</p>{% endif %}
+      {% for paragraph in paragraphs %}
+      <p class="whitespace-pre-line break-words {{ 'font-semibold' if paragraph.heading }}">
+        {%- for text, marked in paragraph.segments -%}
+          {%- if marked -%}
+            <mark class="bg-amber-200 text-slate-900 dark:bg-sky-800 dark:text-sky-50">{{ text }}</mark>
+          {%- else -%}
+            {{ text }}
+          {%- endif -%}
+        {%- endfor -%}
+      </p>
+      {% endfor %}
+      {% if has_after %}<p class="text-center">⋯</p>{% endif %}
+    </div>
+    {% if has_more %}
+    <p class="mt-4 text-center">
+      <a href="{{ url_for('highlight_context', annotation_id=annotation.id, more=more + 1) }}"
+         class="text-sky-600 dark:text-sky-400 hover:underline" id="context-more">show more</a>
+    </p>
+    {% endif %}
+  {% endif %}
+
+  {% if annotation.notes %}
+  <div class="p-2 mt-4 bg-sky-100 rounded border border-sky-200 dark:bg-sky-950 dark:border-sky-900">
+    <p class="text-sm text-sky-800 dark:text-sky-300">{{ annotation.notes }}</p>
+  </div>
+  {% endif %}
+
+  <div class="flex items-center gap-x-3 mt-4">
+    {{ toggle_favorite(annotation) }}
+    {{ last_read(annotation) }}
+  </div>
+</div>
+
+<script>
+  // Go back where we came from, keeping the list's scroll position. "show more"
+  // replaces the page, so back doesn't step through every size.
+  document.getElementById("context-back").addEventListener("click", function (event) {
+    if (history.length > 1 && document.referrer.startsWith(location.origin)) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+  const more = document.getElementById("context-more");
+  if (more) {
+    more.addEventListener("click", function (event) {
+      event.preventDefault();
+      sessionStorage.setItem("contextScroll", window.scrollY);
+      location.replace(more.href);
+    });
+  }
+  // Start with the highlight in view.
+  const mark = document.querySelector("mark");
+  if (mark && !location.search.includes("more=")) mark.scrollIntoView({ block: "center" });
+</script>
+{% endblock %}

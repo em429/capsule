@@ -41,6 +41,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 - `app/__init__.py`: all routes, plus `get_filter_params()` which reads filter state from the session.
 - `app/models.py`: every SQL query and the annotation dict shape. Filtering rule is `_matches_filters`.
 - `app/push.py`: Web Push (VAPID key, subscriptions, daily digest sender thread). Only runs the thread when `PUSH_SCHEDULER=1`. The service worker is `app/static/js/sw.js`, served at `/sw.js`.
+- `app/context.py`: the context view's matching (find a highlight in book text, cut the excerpt) and the schema of `CONTEXT_DB`. `tools/extract_context.py` writes that file on the machine with the library; the app only reads it.
 - `app/freeform.py`: the freeform store. `app/seed.py`: loads the importer's seed file (`python3 -m app.seed <file>`).
 - `tools/import_readwise.py`: one-time Readwise CSV import (`match`, then `apply`). Runs on the machine with the Calibre library; not part of the Docker image.
 - `app/review.py`: spaced-repetition rules (interval after each mark, pick weight). No app imports, so it can be used from `utils.py` and `models.py`.
@@ -54,6 +55,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 - **The app never writes to the Calibre DB.** `get_db_connection()` opens it with `mode=ro`. The one exception in the repo is the one-time importer (`tools/`), which writes through Calibre's own API under the annotation user `readwise`.
 - **Freeform highlights live in `FREEFORM_DB`** (`app/freeform.py`), a second SQLite file the app does write. The temp views union it in, and each collection appears as a book with a negative id (`b.kind` is `book` or `other`), so ordinary queries include it without extra code. Book routes use `<int(signed=True):book_id>`.
+- **Book text for the context view lives in `CONTEXT_DB`**, built from the library by `tools/extract_context.py` and uploaded by `deploy.sh`. The app can't read book files. Highlights are located by their text; `spine_index` / `start_cfi` only say where to look first. Bump `EXTRACTOR_VERSION` when extraction changes. `/context/<id>` shows any highlight by id, archived ones too, since the user asked for that one.
 - **A highlight may have no position** (`spine_index` / `start_cfi` are NULL for imported and freeform ones). Don't build a viewer link for those.
 - **A highlight's id is Calibre's `annot_id`, never `annotations.id`.** Calibre re-inserts a book's rows when the viewer saves, so row ids change. Queries read the temp views from `models._create_views`, which expose `annot_id` as `id`. `app/migrate.py` moves old row-id keys once; keys it can't match are kept as `row:<id>`.
 - **User state lives outside the DB**, in a JSON file keyed by that id: `{"<id>": {"favorite": bool, "archived": bool, "last_read": float|null, "read_count": int, "interval_days": int}}`. `read_count` and `interval_days` may be missing on entries written before they were added; read them through `read_count(state, id)` and `read_interval(state, id)`, which fill in defaults. Only `update_last_read` writes them. Path comes from `HIGHLIGHTS_STATE_FILE`.

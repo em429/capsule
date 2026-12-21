@@ -3,9 +3,9 @@ import re
 import secrets
 from datetime import date
 
-from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
+from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
-from app import freeform as freeform_store, push
+from app import context as book_context, freeform as freeform_store, push
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -23,6 +23,9 @@ from app.models import (
     get_review_info,
     get_due_annotations,
     get_digest_annotations,
+    get_highlight_source,
+    get_context_books,
+    get_book_sections,
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
@@ -42,6 +45,16 @@ def csrf_token():
 
 
 app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+def has_context(book_id):
+    """Whether a tap on this book's highlights can open the context view. Looked up once per request."""
+    if "context_books" not in g:
+        g.context_books = get_context_books()
+    return book_id in g.context_books
+
+
+app.jinja_env.globals["has_context"] = has_context
 
 
 def _credentials_ok(given_user, given_pass):
@@ -312,6 +325,44 @@ def focus_annotation(annotation_id):
     archived = request.args.get("archived", type=int)
     return redirect(
         url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived)
+    )
+
+
+@app.route("/context/<annotation_id>", methods=["GET"])
+def highlight_context(annotation_id):
+    """A highlight inside the surrounding text of its book."""
+    annotation = get_highlight_source(annotation_id)
+    if annotation is None:
+        abort(404)
+    more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
+    paragraphs, has_before, has_after, problem = None, False, False, None
+    found = None
+
+    sections = get_book_sections(annotation["book_id"], annotation["format"])
+    if annotation["book_id"] < 0:
+        problem = "Context is only available for highlights from books in your Calibre library."
+    elif not sections:
+        problem = "This book's text hasn't been extracted yet. Deploy again, or run tools.extract_context."
+    else:
+        found = book_context.locate(
+            sections, annotation["text"], annotation["spine_index"], annotation["start_cfi"]
+        )
+        if found is None:
+            problem = "Couldn't find this passage in the book's text. The file may have changed."
+        else:
+            radius = book_context.CONTEXT_CHARS + more * book_context.MORE_CHARS
+            paragraphs, has_before, has_after = book_context.excerpt(found, radius)
+
+    return render_template(
+        "context.html",
+        annotation=annotation,
+        paragraphs=paragraphs,
+        approximate=found is not None and not found["exact"],
+        more=more,
+        has_more=(has_before or has_after) and more < book_context.MAX_MORE,
+        has_before=has_before,
+        has_after=has_after,
+        problem=problem,
     )
 
 
