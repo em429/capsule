@@ -44,6 +44,8 @@ def _read_only_uri(path):
 def get_db_connection():
     conn = sqlite3.connect(_read_only_uri(current_app.config["DB_PATH"]), uri=True)
     conn.row_factory = sqlite3.Row
+    # LIKE and lower() only ignore case for ASCII, which misses names such as "Örkény".
+    conn.create_function("casefold", 1, lambda text: (text or "").casefold(), deterministic=True)
     _create_views(conn)
     return conn
 
@@ -54,7 +56,15 @@ def _create_views(conn):
     A highlight's `id` is Calibre's annot_id (the highlight's uuid), not the row id:
     Calibre deletes and re-inserts a book's rows whenever the viewer saves, so row ids
     change, and anything keyed on them (favorites, read marks) would detach."""
-    books = "SELECT id, title, 'book' AS kind FROM main.books"
+    # Calibre stores a comma inside an author's name as '|'.
+    books = """
+        SELECT id, title, 'book' AS kind,
+               (SELECT REPLACE(GROUP_CONCAT(au.name, ' & '), '|', ',')
+                FROM main.books_authors_link l
+                JOIN main.authors au ON au.id = l.author
+                WHERE l.book = bk.id) AS authors
+        FROM main.books bk
+        """
     annotations = """
         SELECT annot_id AS id, book, format, timestamp,
                JSON_EXTRACT(annot_data, '$.highlighted_text') AS highlighted_text,
@@ -70,7 +80,7 @@ def _create_views(conn):
     freeform = current_app.config["FREEFORM_DB"]
     if os.path.exists(freeform):
         conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
-        books += " UNION ALL SELECT -id, title, kind FROM freeform.collections"
+        books += " UNION ALL SELECT -id, title, kind, NULL FROM freeform.collections"
         # A highlight's source takes the chapter's place. A file that hasn't been
         # written to since the column was added doesn't have it yet.
         columns = [row[1] for row in conn.execute("PRAGMA freeform.table_info(highlights)")]
@@ -249,12 +259,12 @@ def get_review_stats(now=None):
 
 def get_books_with_annotations():
     query = f"""
-    SELECT b.id, b.title, b.kind, COUNT(a.id) AS annotation_count
+    SELECT b.id, b.title, b.kind, b.authors, COUNT(a.id) AS annotation_count
     FROM all_books b
     JOIN all_annotations a ON a.book = b.id
     WHERE a.highlighted_text != ''
       AND {NOT_ARCHIVED}
-    GROUP BY b.id, b.title, b.kind
+    GROUP BY b.id, b.title, b.kind, b.authors
     ORDER BY b.title;
     """
 
@@ -264,6 +274,7 @@ def get_books_with_annotations():
             "book_title": row["title"],
             "annotation_count": row["annotation_count"],
             "kind": row["kind"],
+            "authors": row["authors"] or "",
         }
         for row in _fetch(query, (archived_ids_json(load_state()),))
     ]
@@ -726,21 +737,27 @@ def _escape_like(term):
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None):
+def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None,
+                       match_authors=False):
     """Newest-first highlights whose text or notes contain `term` (case-insensitive),
-    limited to `book_id` when given. An empty term matches every highlight, so a
-    book alone can be browsed."""
+    limited to `book_id` when given. With match_authors, highlights from books whose
+    author name contains `term` match too. An empty term matches every highlight, so
+    a book alone can be browsed."""
     term = term.strip()
     conditions = ["a.highlighted_text != ''"]
     params = []
 
     if term:
         pattern = f"%{_escape_like(term)}%"
-        conditions.append(
-            "(a.highlighted_text LIKE ? ESCAPE '\\'"
-            " OR a.notes LIKE ? ESCAPE '\\')"
-        )
+        matches = [
+            "a.highlighted_text LIKE ? ESCAPE '\\'",
+            "a.notes LIKE ? ESCAPE '\\'",
+        ]
         params += [pattern, pattern]
+        if match_authors:
+            matches.append("instr(casefold(b.authors), ?) > 0")
+            params.append(term.casefold())
+        conditions.append(f"({' OR '.join(matches)})")
 
     if book_id is not None:
         conditions.append("a.book = ?")

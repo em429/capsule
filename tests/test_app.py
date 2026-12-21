@@ -61,6 +61,8 @@ EMPTY_TEXT_ID = _uid(7)        # highlighted_text is '' and must never appear
 
 SCHEMA = """
 CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL, author INTEGER NOT NULL);
 CREATE TABLE annotations (
     id INTEGER PRIMARY KEY,
     book INTEGER NOT NULL REFERENCES books(id),
@@ -93,6 +95,15 @@ def create_database(path, with_rows=True):
     conn.executemany(
         "INSERT INTO books (id, title) VALUES (?, ?)",
         [(BOOK_ONE, "Book One"), (BOOK_TWO, "Book Two"), (BOOK_THREE, "Book Three")],
+    )
+    # Calibre stores a comma inside an author's name as '|'. Book Three has no author.
+    conn.executemany(
+        "INSERT INTO authors (id, name) VALUES (?, ?)",
+        [(1, "Ada Writer"), (2, "Örkény Example"), (3, "Sample| Jr.")],
+    )
+    conn.executemany(
+        "INSERT INTO books_authors_link (book, author) VALUES (?, ?)",
+        [(BOOK_ONE, 1), (BOOK_TWO, 2), (BOOK_TWO, 3)],
     )
     if with_rows:
         rows = [
@@ -442,6 +453,39 @@ class TestRoutes(CapsuleTestCase):
         self.assertIn(b"Third book highlight", response.data)
         self.assertNotIn(b"Favorited highlight", response.data)
 
+    def test_search_ignores_author_names_by_default(self):
+        response = self.client.get("/search?q=ada+writer")
+        self.assertIn(b"No highlights or notes match that search.", response.data)
+        self.assertNotIn(b"checked", response.data.split(b'id="search-authors"')[1].split(b">")[0])
+
+    def test_search_authors_option_matches_the_books_author(self):
+        response = self.client.get("/search?q=ada+writer&authors=1")
+        self.assertIn(b"3 results", response.data)
+        self.assertIn(b"Flashback one year ago", response.data)
+        self.assertNotIn(b"Favorited highlight", response.data)
+        self.assertIn(b"checked", response.data.split(b'id="search-authors"')[1].split(b">")[0])
+
+    def test_search_authors_option_still_matches_text_and_notes(self):
+        response = self.client.get("/search?q=a+note&authors=1")
+        self.assertIn(b"Highlight with a note", response.data)
+        self.assertIn(b"1 result ", response.data)
+
+    def test_search_authors_match_ignores_case_beyond_ascii(self):
+        response = self.client.get("/search", query_string={"q": "örkény", "authors": "1"})
+        self.assertIn(b"2 results", response.data)
+        self.assertIn(b"Favorited highlight", response.data)
+
+    def test_search_authors_option_respects_book_filter(self):
+        response = self.client.get("/search?q=ada&authors=1&book=Book+Two")
+        self.assertIn(b"No highlights or notes match that search.", response.data)
+
+    def test_books_page_list_items_carry_authors_for_the_filter(self):
+        page = self.client.get("/books").get_data(as_text=True)
+        self.assertIn('data-author="ada writer"', page)
+        self.assertIn('data-author="örkény example &amp; sample, jr."', page)
+        self.assertIn('data-author=""', page)
+        self.assertIn('placeholder="Search books or authors"', page)
+
     def test_search_applies_filters(self):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
@@ -508,6 +552,15 @@ class TestQueries(CapsuleTestCase):
         for book in books:
             for key in ("book_id", "book_title", "annotation_count"):
                 self.assertIn(key, book)
+
+    def test_get_books_with_annotations_lists_authors(self):
+        with app.app_context():
+            authors = {b["book_title"]: b["authors"] for b in get_books_with_annotations()}
+        self.assertEqual(authors, {
+            "Book One": "Ada Writer",
+            "Book Two": "Örkény Example & Sample, Jr.",
+            "Book Three": "",
+        })
 
     def test_get_book_annotations(self):
         with app.app_context():

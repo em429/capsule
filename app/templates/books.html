@@ -68,17 +68,19 @@
      {% if show == value %}aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </div>
-<label for="books-search" class="sr-only">Search {{ 'other items' if show == 'other' else 'books' }}</label>
+{# Other items have no authors. #}
+{% set search_hint = 'Search other items' if show == 'other' else 'Search books or authors' %}
+<label for="books-search" class="sr-only">{{ search_hint }}</label>
 <input
   id="books-search"
   type="search"
-  placeholder="Search {{ 'other items' if show == 'other' else 'books' }}"
+  placeholder="{{ search_hint }}"
   autocomplete="off"
   class="p-2 mb-4 w-full bg-white rounded shadow text-slate-900 placeholder-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500"
 >
 <ul id="books-list" class="space-y-2">
   {% for book in books %}
-  <li data-title="{{ (book.book_title or '') | lower }}">
+  <li data-title="{{ (book.book_title or '') | lower }}" data-author="{{ book.authors | lower }}">
     <a
       href="/book/{{ book.book_id }}"
       class="text-sky-600 dark:text-sky-300 hover:underline"

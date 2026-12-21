@@ -33,6 +33,17 @@
       {% endfor %}
     </datalist>
   </div>
+  <label class="flex items-center space-x-2 text-slate-700 dark:text-sky-200">
+    <input
+      id="search-authors"
+      type="checkbox"
+      name="authors"
+      value="1"
+      class="accent-sky-700 dark:accent-sky-400"
+      {% if match_authors %}checked{% endif %}
+    />
+    <span>Also search author names</span>
+  </label>
   <button
     type="submit"
     class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800"
