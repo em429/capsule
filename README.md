@@ -205,7 +205,7 @@ Routes (all need the login):
 
 - `/digest/today`: the page, with the full highlight cards.
 - `/digest/today.txt`: plain text for the Shortcut.
-- `/digest/2026-12-21` and `/digest/2026-12-21.txt`: a past day's stored digest. Days with no stored digest, and future days, return 404.
+- `/digest/2026-12-21` and `/digest/2026-12-21.txt`: a past day's stored digest. Days with no stored digest, and future days, return 404. The digest page links to the previous and next stored day, so days you never opened are skipped.
 
 #### Alternative: an iOS Shortcut (iPhone)
 
