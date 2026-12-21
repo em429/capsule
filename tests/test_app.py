@@ -193,11 +193,10 @@ class CapsuleTestCase(unittest.TestCase):
             sess["csrf_token"] = "test-csrf-token"
         return {"X-CSRFToken": "test-csrf-token"}
 
-    def apply_filters(self, favorite_filter, read_filter):
+    def favorites_only(self, on=True):
+        """Press the star in the navigation bar."""
         return self.client.post(
-            "/apply_filters",
-            data={"favorite_filter": favorite_filter, "read_filter": read_filter},
-            headers=self.csrf_headers(),
+            "/favorites_only", data={"on": "1" if on else "0"}, headers=self.csrf_headers()
         )
 
 
@@ -348,8 +347,8 @@ class TestRoutes(CapsuleTestCase):
         response = self.client.get("/")
         self.assertIn(b'name="csrf-token"', response.data)
 
-    def test_apply_filters_rejects_get(self):
-        response = self.client.get("/apply_filters?favorite_filter=favorites&read_filter=off")
+    def test_favorites_only_rejects_get(self):
+        response = self.client.get("/favorites_only?on=1")
         self.assertEqual(response.status_code, 405)
 
     def test_favorites_route(self):
@@ -385,21 +384,6 @@ class TestRoutes(CapsuleTestCase):
             response = self.client.get("/focused")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"No highlights to show", response.data)
-
-    def test_focused_view_with_filter_matching_nothing_shows_message(self):
-        self.apply_filters("favorites", "off")
-        response = self.client.get(f"/focused?book_id={BOOK_ONE}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"No highlights to show", response.data)
-
-    def test_filters_apply_to_focused_view(self):
-        with app.app_context():
-            toggle_favorite(FAVORITE_ID)
-        self.apply_filters("favorites", "off")
-        response = self.client.get(f"/focused?book_id={BOOK_TWO}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"1 / 1", response.data)
-        self.assertIn(b"Favorited highlight", response.data)
 
     def test_search_route_matches_highlights_case_insensitively(self):
         response = self.get_unmarked("/search?q=THIRD+BOOK")
@@ -460,8 +444,7 @@ class TestRoutes(CapsuleTestCase):
     def test_search_read_filter_applies(self):
         with app.app_context():
             update_last_read(THIRD_BOOK_ID)
-        self.apply_filters("off", "read")
-        response = self.get_unmarked("/search?q=highlight")
+        response = self.get_unmarked("/search?q=highlight&read=read")
         self.assertIn(b"Third book highlight", response.data)
         self.assertNotIn(b"Favorited highlight", response.data)
 
@@ -555,11 +538,9 @@ class TestRoutes(CapsuleTestCase):
     def test_search_applies_filters(self):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
-        self.apply_filters("favorites", "off")
-        response = self.get_unmarked("/search?q=highlight")
+        response = self.get_unmarked("/search?q=highlight&fav=yes")
         self.assertIn(b"Favorited highlight", response.data)
         self.assertNotIn(b"Third book highlight", response.data)
-        self.apply_filters("off", "off")
 
 
     def marked_words(self, url, **kwargs):
@@ -647,12 +628,10 @@ class TestRoutes(CapsuleTestCase):
     def test_search_filters_apply_before_paging(self):
         with app.app_context():
             update_last_read(FAVORITE_ID)
-        self.apply_filters("off", "unread")
-        response = self.get_unmarked("/search?q=highlight")
+        response = self.get_unmarked("/search?q=highlight&read=unread")
         self.assertIn(b"2 results", response.data)
         self.assertIn(b"Third book", response.data)
         self.assertNotIn(b"Page 1 of", response.data)
-        self.apply_filters("off", "off")
 
     def test_search_results_that_fit_one_page_have_no_page_links(self):
         response = self.client.get("/search?q=highlight")
@@ -663,12 +642,9 @@ class TestRoutes(CapsuleTestCase):
 class TestRequestedHighlight(CapsuleTestCase):
     """Focused view shows the highlight it is asked for by id, and its arrows step from it."""
 
-    def favorite(self, *annotation_ids):
-        """Favorite these, then filter to favorites, which hides every other highlight."""
-        with app.app_context():
-            for annotation_id in annotation_ids:
-                toggle_favorite(annotation_id)
-        self.apply_filters("favorites", "off")
+    def archive(self, *annotation_ids):
+        for annotation_id in annotation_ids:
+            self.client.post(f"/toggle_archived/{annotation_id}", headers=self.csrf_headers())
 
     def open(self, url):
         response = self.client.get(url)
@@ -694,27 +670,21 @@ class TestRequestedHighlight(CapsuleTestCase):
         html = self.open(f"/focused?book_id={BOOK_ONE}&index=2")
         self.assertEqual(self.arrows(html)[2], _uid(1))
 
-    def test_highlight_hidden_by_filters_is_shown_in_its_place_in_the_book(self):
-        self.favorite(_uid(3), _uid(1))
+    def test_archived_highlight_is_shown_in_its_place_in_the_book(self):
+        self.archive(_uid(2))
         html = self.open(f"/focused?book_id={BOOK_ONE}&annotation_id={_uid(2)}")
         self.assertIn("Flashback two years ago", html)
         self.assertIn("2 / 3", html)
         self.assertEqual(self.arrows(html), [_uid(3), _uid(3), _uid(1), _uid(1)])
 
-    def test_hidden_highlight_is_placed_newest_first_across_all_books(self):
-        self.favorite(FAVORITE_ID, _uid(1))
+    def test_archived_highlight_is_placed_newest_first_across_all_books(self):
+        self.archive(NOTE_ID)
         html = self.open(f"/focused?annotation_id={NOTE_ID}")
-        self.assertIn("2 / 3", html)
-        self.assertEqual(self.arrows(html)[1:3], [FAVORITE_ID, _uid(1)])
-
-    def test_highlight_is_shown_even_when_the_filters_hide_all_others(self):
-        self.apply_filters("favorites", "off")
-        html = self.open(f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}")
-        self.assertIn("Highlight with a note", html)
-        self.assertIn("1 / 1", html)
+        self.assertIn("2 / 6", html)
+        self.assertEqual(self.arrows(html)[1:3], [FAVORITE_ID, THIRD_BOOK_ID])
 
     def test_archived_highlight_is_shown_when_asked_for_by_id(self):
-        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
+        self.archive(NOTE_ID)
         html = self.open(f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}")
         self.assertIn("Highlight with a note", html)
         self.assertIn("1 / 2", html)
@@ -724,10 +694,13 @@ class TestRequestedHighlight(CapsuleTestCase):
         self.assertEqual(response.status_code, 404)
 
 
-class TestFilterNotice(CapsuleTestCase):
-    FILTERED_PAGES = (
-        "/", f"/book/{BOOK_TWO}", "/highlights_with_notes", "/due",
-        "/search?q=highlight", "/focused", f"/focused?book_id={BOOK_TWO}", "/books",
+class TestPageFilters(CapsuleTestCase):
+    """The filter menu's choice is part of the page's own address, and goes no further."""
+
+    FILTERABLE = ("/", f"/book/{BOOK_TWO}", "/highlights_with_notes", "/search?q=highlight")
+    OTHERS = (
+        "/books", "/due", "/focused", f"/focused?book_id={BOOK_TWO}", "/favorites",
+        "/archived", "/freeform", "/stats", "/digest/today", "/search",
     )
 
     def page(self, url):
@@ -735,53 +708,119 @@ class TestFilterNotice(CapsuleTestCase):
         self.assertEqual(response.status_code, 200, url)
         return response.get_data(as_text=True)
 
-    def test_no_notice_while_filters_are_off(self):
-        for url in self.FILTERED_PAGES:
+    def with_filters(self, url, query):
+        return url + ("&" if "?" in url else "?") + query
+
+    def test_no_notice_without_filters(self):
+        for url in self.FILTERABLE + self.OTHERS:
             self.assertNotIn('id="filter-notice"', self.page(url), url)
 
     def test_filtered_pages_name_the_filters_and_offer_to_clear(self):
-        for values, label in (
-            (("off", "unread"), "unread only"),
-            (("off", "read"), "read only"),
-            (("favorites", "off"), "favorites only"),
-            (("non_favorites", "off"), "non-favorites only"),
-            (("non_favorites", "unread"), "unread only · non-favorites only"),
+        for query, label in (
+            ("read=unread", "unread only"),
+            ("read=read", "read only"),
+            ("fav=yes", "favorites only"),
+            ("fav=no", "non-favorites only"),
+            ("read=unread&fav=no", "unread only · non-favorites only"),
         ):
-            self.apply_filters(*values)
-            for url in self.FILTERED_PAGES:
-                html = self.page(url)
+            for url in self.FILTERABLE:
+                html = self.page(self.with_filters(url, query))
                 self.assertIn(f"<span>{label}</span>", html, url)
                 self.assertIn('id="clear-filters"', html, url)
 
-    def test_notice_shows_when_the_filters_hide_everything(self):
-        # Nothing is favorited, so each of these pages comes up empty.
-        self.apply_filters("favorites", "off")
-        for url in self.FILTERED_PAGES:
-            html = self.page(url)
-            self.assertNotIn("Highlight with a note", html.split('id="books-list"')[0], url)
-            self.assertIn('id="filter-notice"', html, url)
+    def test_clear_leads_to_the_same_page_without_the_filters(self):
+        html = self.page("/search?q=highlight&read=unread&fav=no&page=1")
+        href = re.search(r'<a href="([^"]*)"[^>]*id="clear-filters"', html).group(1)
+        self.assertEqual(unescape(href), "/search?q=highlight")
 
-    def test_books_page_says_the_filters_apply_to_flashback(self):
-        self.apply_filters("off", "unread")
-        self.assertIn("Flashback: <span>unread only</span>", self.page("/books"))
-
-    def test_unfiltered_views_have_no_notice(self):
-        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
-        self.apply_filters("favorites", "unread")
-        for url in (
-            "/favorites", "/archived", "/freeform", "/stats", "/digest/today",
-            "/search", "/search?book=No+such+book", "/focused?archived=1",
-            f"/focused?archived=1&book_id={BOOK_ONE}",
-        ):
+    def test_filters_do_not_follow_to_other_pages(self):
+        self.page("/?fav=yes&read=read")
+        for url in self.FILTERABLE + self.OTHERS:
             self.assertNotIn('id="filter-notice"', self.page(url), url)
+        self.assertIn("Highlight with a note", self.page(f"/book/{BOOK_TWO}"))
 
-    def test_clearing_from_focused_view_stays_on_the_highlight(self):
-        self.apply_filters("off", "unread")
-        html = self.page(f"/focused?book_id={BOOK_TWO}&index=1")
-        current = FAVORITE_ID if "Favorited highlight" in html else NOTE_ID
-        self.assertIn(
-            f'data-next="/focused?book_id={BOOK_TWO}&amp;annotation_id={current}"', html
-        )
+    def test_only_the_filterable_pages_offer_the_menu(self):
+        for url in self.FILTERABLE:
+            self.assertIn('id="filter-menu"', self.page(url), url)
+        for url in self.OTHERS:
+            if url != "/search":
+                self.assertNotIn('id="filter-menu"', self.page(url), url)
+
+    def test_menu_shows_the_filters_in_the_address(self):
+        html = self.page("/?read=unread&fav=yes")
+        self.assertRegex(html, r'name="read" value="unread"[^>]*checked')
+        self.assertRegex(html, r'name="fav" value="yes"[^>]*checked')
+
+    def test_searching_again_keeps_the_filters(self):
+        html = self.page("/search?q=highlight&fav=yes")
+        self.assertIn('<input type="hidden" name="fav" value="yes"', html)
+
+    @mock.patch("app.SEARCH_PAGE_SIZE", 2)
+    def test_result_pages_keep_the_filters(self):
+        html = self.page("/search?q=highlight&fav=no")
+        href = re.search(r'<a href="([^"]*)" rel="next"', html).group(1)
+        self.assertIn("fav=no", href)
+
+    def test_book_sort_links_keep_the_filters(self):
+        html = self.page(f"/book/{BOOK_ONE}?read=unread")
+        links = re.findall(r'href="(/book/[^"]*sort=position[^"]*)"', html)
+        self.assertTrue(all("read=unread" in link for link in links))
+
+
+class TestFavoritesOnly(CapsuleTestCase):
+    """The star in the navigation bar narrows what is up for review, and nothing else."""
+
+    def favorite(self, *annotation_ids):
+        with app.app_context():
+            for annotation_id in annotation_ids:
+                toggle_favorite(annotation_id)
+
+    def page(self, url):
+        response = self.get_unmarked(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.get_data(as_text=True)
+
+    def test_every_page_has_the_toggle_and_shows_whether_it_is_on(self):
+        self.assertIn('id="favorites-only" aria-pressed="false"', self.page("/stats"))
+        self.favorites_only()
+        self.assertIn('id="favorites-only" aria-pressed="true"', self.page("/stats"))
+
+    def test_due_lists_only_favorites(self):
+        self.favorite(NOTE_ID)
+        self.favorites_only()
+        html = self.page("/due")
+        self.assertIn("Highlight with a note", html)
+        self.assertNotIn("Favorited highlight", html)
+        self.assertIn("1 due", html)
+        self.assertIn('id="favorites-notice"', html)
+
+    def test_review_session_draws_only_favorites(self):
+        self.favorite(NOTE_ID)
+        self.favorites_only()
+        response = self.client.get("/review")
+        self.assertEqual(parse_qs(urlsplit(response.location).query)["ids"], [NOTE_ID])
+
+    def test_flashback_shows_only_favorites(self):
+        self.favorites_only()
+        html = self.page("/books")
+        self.assertNotIn("year ago", html)
+        self.assertNotIn("years ago", html)
+        self.assertIn('id="favorites-notice"', html)
+
+    def test_turning_it_off_shows_everything_again(self):
+        self.favorites_only()
+        self.favorites_only(on=False)
+        html = self.page("/due")
+        self.assertIn("Favorited highlight", html)
+        self.assertNotIn('id="favorites-notice"', html)
+
+    def test_other_pages_are_not_narrowed(self):
+        self.favorites_only()
+        for url in (f"/book/{BOOK_TWO}", "/search?q=highlight", f"/focused?book_id={BOOK_TWO}",
+                    "/highlights_with_notes"):
+            html = self.page(url)
+            self.assertIn("Highlight with a note", html, url)
+            self.assertNotIn('id="favorites-notice"', html, url)
 
 
 class TestStatsLinks(CapsuleTestCase):
@@ -1720,7 +1759,7 @@ class TestArchive(CapsuleTestCase):
         self.archive(_uid(2))
         link = f"/focus/hl-2?book_id={BOOK_ONE}&amp;archived=1"
         self.assertIn(link.encode(), self.client.get("/archived").data)
-        self.apply_filters("favorites", "off")  # filters don't apply here
+        self.favorites_only()  # doesn't apply here
         page = self.client.get(link.replace("&amp;", "&"), follow_redirects=True).data
         self.assertIn(b"Flashback two years ago", page)
         self.assertIn(b"1 / 2", page)  # oldest first, and 2 is older than 1
@@ -1997,8 +2036,7 @@ class TestBookPositionOrder(CapsuleTestCase):
                 "ninth-char": {"favorite": True, "last_read": None},
             }, f)
         with self.book_of(self.MADE):
-            self.apply_filters("favorites", "off")
-            self.assertEqual(self.shown(self.page()), [
+            self.assertEqual(self.shown(self.page("?sort=position&fav=yes")), [
                 "# Opening", "ninth-char", "# Part Two Ending", "late",
             ])
 
@@ -2027,11 +2065,11 @@ class TestBookPositionOrder(CapsuleTestCase):
             walked = [self.focused(f"book_id={BOOK_ONE}&index={i}")[0] for i in range(6)]
             self.assertEqual(walked, self.IN_BOOK)
 
-    def test_focused_view_puts_a_filtered_out_highlight_at_its_place_in_the_book(self):
+    def test_focused_view_puts_a_left_out_highlight_at_its_place_in_the_book(self):
         with open(self.state_path, "w") as f:
-            json.dump({name: {"favorite": True, "last_read": None} for name in ("ninth-char", "late", "imported-later")}, f)
+            json.dump({name: {"favorite": False, "last_read": None, "archived": True}
+                       for name in ("tenth-node", "tenth-char", "imported")}, f)
         with self.book_of(self.MADE):
-            self.apply_filters("favorites", "off")
             for name, place, before, after in (
                 ("tenth-node", "2 / 4", "ninth-char", "late"),
                 ("imported", "3 / 4", "late", "imported-later"),

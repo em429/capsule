@@ -154,10 +154,19 @@ function toggleChapterName(element) {
     chapterName.classList.toggle('hidden');
 }
 
-// Clears both filters from the "unread only · clear" line.
+// "Favorites only": the star in the navigation bar, and "show all" on the views it narrows.
 document.addEventListener('click', function(e) {
-    const btn = e.target.closest('#clear-filters');
-    if (btn) applyFilters('off', 'off', btn.dataset.next);
+    const btn = e.target.closest('#favorites-only, #favorites-off');
+    if (!btn) return;
+    const on = btn.id === 'favorites-only' && btn.getAttribute('aria-pressed') !== 'true';
+
+    fetch('/favorites_only', { method: 'POST', headers: postHeaders(), body: new URLSearchParams({ on: on ? '1' : '0' }) })
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (btn.dataset.next) location.assign(btn.dataset.next);
+            else location.reload();
+        })
+        .catch(reportSaveFailure);
 });
 
 // Filter dropdown
@@ -174,11 +183,16 @@ document.addEventListener('DOMContentLoaded', function() {
         filterMenu.classList.toggle('hidden');
     });
 
+    // The choice goes into this page's address, so links to other pages don't take it along.
     applyFiltersButton.addEventListener('click', function() {
-        const readFilter = document.querySelector('input[name="read_filter"]:checked').value;
-        const favoriteFilter = document.querySelector('input[name="favorite_filter"]:checked').value;
-
-        applyFilters(readFilter, favoriteFilter);
+        const url = new URL(location.href);
+        ['read', 'fav'].forEach((name) => {
+            const value = document.querySelector(`input[name="${name}"]:checked`).value;
+            if (value === 'off') url.searchParams.delete(name);
+            else url.searchParams.set(name, value);
+        });
+        url.searchParams.delete('page'); // the result pages are counted after filtering
+        location.assign(url);
     });
 
     // Close the dropdown when clicking outside of it
@@ -188,28 +202,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
-
-// Reloads the page afterwards, or goes to nextUrl if given.
-function applyFilters(readFilter, favoriteFilter, nextUrl) {
-    const params = new URLSearchParams();
-    params.append('read_filter', readFilter);
-    params.append('favorite_filter', favoriteFilter);
-
-    fetch('/apply_filters', { method: 'POST', headers: postHeaders(), body: params })
-        .then(response => {
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            if (nextUrl) location.assign(nextUrl);
-            else location.reload();
-        })
-        .catch(reportSaveFailure);
-}
-
-
-
-
-
-
-
 
 // Books page search
 ////////////////////

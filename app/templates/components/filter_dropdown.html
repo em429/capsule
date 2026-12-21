@@ -1,4 +1,5 @@
 <!-- Filter dropdown -->
+{% set chosen = filter_args() %}
 <div class="inline-block relative text-left">
 
   <div class="hidden absolute bottom-0 right-14 w-56 text-sky-900 bg-sky-50 rounded-md divide-y divide-indigo-200 ring-1 ring-indigo-200 shadow-lg origin-top-right dark:ring-0 dark:divide-sky-950 dark:text-sky-50 dark:bg-sky-800 focus:outline-none"
@@ -7,15 +8,15 @@
       <p class="block px-4 py-2 text-sm text-sky-900 dark:text-sky-50" role="menuitem">Read filter</p>
       <div class="px-4 space-y-1 accent-indigo-300 dark:accent-sky-400">
         <label class="flex items-center">
-          <input type="radio" name="read_filter" value="off" class="form-radio" {% if session.get('read_filter') is none %}checked{% endif %}>
+          <input type="radio" name="read" value="off" class="form-radio" {% if not chosen.read %}checked{% endif %}>
           <span class="ml-2">Off</span>
         </label>
         <label class="flex items-center">
-          <input type="radio" name="read_filter" value="read" class="form-radio" {% if session.get('read_filter') == True %}checked{% endif %}>
+          <input type="radio" name="read" value="read" class="form-radio" {% if chosen.read == 'read' %}checked{% endif %}>
           <span class="ml-2">Read-only</span>
         </label>
         <label class="flex items-center">
-          <input type="radio" name="read_filter" value="unread" class="form-radio" {% if session.get('read_filter') == False %}checked{% endif %}>
+          <input type="radio" name="read" value="unread" class="form-radio" {% if chosen.read == 'unread' %}checked{% endif %}>
           <span class="ml-2">Unread-only</span>
         </label>
       </div>
@@ -24,15 +25,15 @@
       <p class="block px-4 py-2 text-sm text-sky-900 dark:text-sky-50" role="menuitem">Favorited filter</p>
       <div class="px-4 space-y-1 accent-indigo-300 dark:accent-sky-400">
         <label class="flex items-center">
-          <input type="radio" name="favorite_filter" value="off" class="form-radio" {% if session.get('favorite_filter') is none %}checked{% endif %}>
+          <input type="radio" name="fav" value="off" class="form-radio" {% if not chosen.fav %}checked{% endif %}>
           <span class="ml-2">Off</span>
         </label>
         <label class="flex items-center">
-          <input type="radio" name="favorite_filter" value="favorites" class="form-radio" {% if session.get('favorite_filter') == True %}checked{% endif %}>
+          <input type="radio" name="fav" value="yes" class="form-radio" {% if chosen.fav == 'yes' %}checked{% endif %}>
           <span class="ml-2">Favorites-only</span>
         </label>
         <label class="flex items-center">
-          <input type="radio" name="favorite_filter" value="non_favorites" class="form-radio" {% if session.get('favorite_filter') == False %}checked{% endif %}>
+          <input type="radio" name="fav" value="no" class="form-radio" {% if chosen.fav == 'no' %}checked{% endif %}>
           <span class="ml-2">Non-favorites only</span>
         </label>
       </div>

@@ -280,8 +280,8 @@ async function smoke() {
     // 5. Front page with favorites + read filters: exactly the one highlight that passes both.
     await page.goto(base + '/');
     await page.click('#filter-menu-button');
-    await page.check('input[name="favorite_filter"][value="favorites"]');
-    await page.check('input[name="read_filter"][value="read"]');
+    await page.check('input[name="fav"][value="yes"]');
+    await page.check('input[name="read"][value="read"]');
     await page.click('#apply-filters');
     await page.waitForFunction(() => document.querySelectorAll('.highlight').length === 1);
     check(
@@ -294,35 +294,35 @@ async function smoke() {
     );
     await shot('04-filtered-random.png');
 
-    // 6. Focused view applies the same filters.
-    await page.goto(base + '/focused?book_id=2&index=0');
-    check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'focused view shows 1 / 1 under filters');
-    await shot('05-focused-filtered.png');
-
-    // "clear" turns the filters off and stays on the highlight being read.
-    const focusedText = await page.locator('.highlight').innerText();
-    await Promise.all([page.waitForURL(/annotation_id=/), page.click('#clear-filters')]);
-    check(
-      (await page.locator('.highlight').innerText()) === focusedText &&
-        (await page.locator('#filter-notice').count()) === 0,
-      'clearing from focused view keeps the highlight and removes the notice',
-    );
-    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-    await context.request.post(base + '/apply_filters', {
-      form: { read_filter: 'read', favorite_filter: 'favorites' },
-      headers: { 'X-CSRFToken': csrf },
-    });
-
-    // 7. A book with nothing matching shows the empty state, not a 500.
-    await page.goto(base + '/focused?book_id=3');
-    check((await page.getByText('No highlights to show').count()) > 0, 'empty focused view shows a message');
-    await shot('06-focused-empty.png');
-
-    // 8. "clear" resets the filters, and the book shows everything again.
-    await page.click('#clear-filters');
-    await page.locator('#next-link').waitFor();
+    // 6. The filters stay on the page they were set on.
     await page.goto(base + '/book/2');
-    check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
+    check(
+      (await page.locator('.highlight').count()) === 2 && (await page.locator('#filter-notice').count()) === 0,
+      'another page is not filtered',
+    );
+    await page.goto(base + '/?fav=yes&read=read');
+    await page.click('#clear-filters');
+    await page.waitForFunction(() => document.querySelectorAll('.highlight').length === 3);
+    check((await page.locator('#filter-notice').count()) === 0, '"clear" turns the filters off');
+
+    // 7. The star in the bar narrows flashback and review, and leaves other pages alone.
+    const star = page.locator('#favorites-only');
+    await page.goto(base + '/due');
+    const allDue = await page.locator('.highlight').count();
+    await star.click();
+    await page.locator('#favorites-only[aria-pressed="true"]').waitFor();
+    const favoriteIds = Object.entries(readState()).filter(([, entry]) => entry.favorite).map(([id]) => id);
+    const dueIds = await page.locator('.highlight .favorite-btn').evaluateAll((buttons) => buttons.map((b) => b.dataset.annotationId));
+    check(dueIds.length < allDue && dueIds.every((id) => favoriteIds.includes(id)), 'the due page lists only favorites');
+    check((await page.locator('#favorites-notice').count()) === 1, 'the due page says it is narrowed');
+    await shot('04b-favorites-due.png');
+    await page.goto(base + '/book/2');
+    check((await page.locator('.highlight').count()) === 2, 'a book page is not narrowed');
+    await page.goto(base + '/books');
+    await shot('05-favorites-books.png');
+    await page.click('#favorites-off');
+    await page.locator('#favorites-only[aria-pressed="false"]').waitFor();
+    check((await page.locator('#favorites-notice').count()) === 0, '"show all" turns it off');
 
     // 9. Digest page offers push notifications, and the service worker installs from the root.
     await page.goto(base + '/digest/today');
@@ -519,7 +519,7 @@ async function smoke() {
     await page.goto(base + '/books');
     const nav = page.locator('nav[data-main-nav]');
     check((await nav.locator('a[aria-current="page"]').innerText()) === 'books', 'navigation marks the current page');
-    const rows = await nav.locator('a:visible, summary').evaluateAll(
+    const rows = await nav.locator('a:visible, summary, button').evaluateAll(
       (items) => new Set(items.map((item) => Math.round(item.getBoundingClientRect().top))).size,
     );
     check(rows === 1, `navigation is one line on a 375px phone (got ${rows})`);

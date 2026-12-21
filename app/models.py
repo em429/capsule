@@ -525,7 +525,7 @@ def get_freeform_annotations():
     return collections
 
 
-def get_all_annotations(favorite_filter=None, read_filter=None):
+def get_all_annotations():
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes,
@@ -563,7 +563,7 @@ def get_all_annotations(favorite_filter=None, read_filter=None):
             }
         )
 
-    return filter_annotations(annotations, favorite_filter, read_filter)
+    return annotations
 
 
 def get_recent_books():
@@ -1062,7 +1062,7 @@ def _related_index():
     return index
 
 
-def get_related_annotations(annotation_id, favorite_filter=None, read_filter=None):
+def get_related_annotations(annotation_id):
     """Up to RELATED_COUNT highlights from other books that share unusual words with this
     one, the most related first and at most one per book. Each has `shared_words`."""
     index = _related_index()
@@ -1072,9 +1072,6 @@ def get_related_annotations(annotation_id, favorite_filter=None, read_filter=Non
         book_id = index.book_of[other]
         passage = index.passage_of[other]
         if book_id in books or passage in passages or read_archived(state, other):
-            continue
-        is_fav, last_read = read_flags(state, other)
-        if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
             continue
         books.add(book_id)
         passages.add(passage)

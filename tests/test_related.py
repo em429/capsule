@@ -148,15 +148,10 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         self.assertNotIn("best", found)
         self.assertEqual(found[0], "second-of-book")
 
-    def test_session_filters_apply(self):
+    def test_focused_view_suggests_passages_whatever_the_filters(self):
         self.mark(toggle_favorite, "source", "third")
-        self.apply_filters("favorites", "off")
-        self.assertEqual(self.related_ids(), ["third"])
-
-    def test_archived_view_is_unfiltered(self):
-        self.mark(toggle_archived, "source")
-        self.apply_filters("favorites", "off")
-        self.assertEqual(self.related_ids("/focused?annotation_id=source&archived=1")[0], "best")
+        self.client.post("/favorites_only", data={"on": "1"}, headers=self.csrf_headers())
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&fav=yes")[0], "best")
 
     def test_a_highlight_added_later_is_found(self):
         self.assertEqual(self.related_ids("/focused?annotation_id=unrelated"), [])

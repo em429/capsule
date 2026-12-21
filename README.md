@@ -20,9 +20,10 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
-- Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
+- Mark highlights as read. The front page, book pages, notes and search can be filtered by read / unread and favorite / non-favorite; a filter is part of that page's address and doesn't follow you to other pages.
+- **Favorites only** (the star in the navigation bar) narrows what is up for review: flashback, the due page and review sessions. It stays on until you turn it off. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
-- Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows your filters, and lives in the page address, so reloading keeps the same set.
+- Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows **favorites only**, and lives in the page address, so reloading keeps the same set.
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
 - The stats page shows your current streak and a calendar of the days you read over the last 26 weeks.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
@@ -94,7 +95,7 @@ All settings are environment variables.
 | `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
-| `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
+| `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (the favorites only setting) reset on every restart. |
 | `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it doesn't log out existing sessions; change `SECRET_KEY` to do that. |
 | `AUTH_USERNAME` | `capsule` | Username for the login form and for basic auth (used by the Shortcut). |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
@@ -222,7 +223,7 @@ How the three are chosen:
 
 - Due highlights first, weighted the same way as the random picks. Unread highlights count as due.
 - If fewer than three are due, the rest come from read highlights that aren't due yet.
-- Digests ignore the read and favorite filters, because the Shortcut can't set them.
+- Digests ignore **favorites only**, because the Shortcut can't set it.
 - The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. If you archive one of today's picks, another takes its place the next time the digest is loaded. Opening a digest never marks anything read.
 - "Today" is the date in `DIGEST_TIMEZONE`.
 

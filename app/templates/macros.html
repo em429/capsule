@@ -209,21 +209,32 @@
 </p>
 {% endmacro %}
 
-{# Says which session filters are hiding highlights, on the views they apply to.
-   clear_url is where to go after clearing; without it the page just reloads. #}
-{% macro filter_notice(prefix='', clear_url=None) %}
+{# Says which filters are hiding highlights on this page, with a link to turn them off. #}
+{% macro filter_notice() %}
+  {% set chosen = filter_args() %}
   {% set active = [] %}
-  {% if session.get('read_filter') is not none %}
-    {% set _ = active.append('read only' if session.get('read_filter') else 'unread only') %}
+  {% if chosen.read %}
+    {% set _ = active.append(chosen.read + ' only') %}
   {% endif %}
-  {% if session.get('favorite_filter') is not none %}
-    {% set _ = active.append('favorites only' if session.get('favorite_filter') else 'non-favorites only') %}
+  {% if chosen.fav %}
+    {% set _ = active.append('favorites only' if chosen.fav == 'yes' else 'non-favorites only') %}
   {% endif %}
   {% if active %}
   <p id="filter-notice" class="mb-4 ml-2 text-sm text-slate-500 dark:text-sky-300">
-    {{ prefix }}<span>{{ active | join(' · ') }}</span> ·
-    <button type="button" id="clear-filters" class="underline hover:text-sky-700 dark:hover:text-sky-100"
-      {% if clear_url %}data-next="{{ clear_url }}"{% endif %}>clear</button>
+    <span>{{ active | join(' · ') }}</span> ·
+    <a href="{{ url_without_filters() }}" id="clear-filters" class="underline hover:text-sky-700 dark:hover:text-sky-100">clear</a>
+  </p>
+  {% endif %}
+{% endmacro %}
+
+{# The same, on the views the star in the navigation bar narrows.
+   next_url is where to go after turning it off; without it the page just reloads. #}
+{% macro favorites_notice(prefix='', next_url=None) %}
+  {% if session.get('favorites_only') %}
+  <p id="favorites-notice" class="mb-4 ml-2 text-sm text-slate-500 dark:text-sky-300">
+    {{ prefix }}<span>favorites only</span> ·
+    <button type="button" id="favorites-off" class="underline hover:text-sky-700 dark:hover:text-sky-100"
+      {% if next_url %}data-next="{{ next_url }}"{% endif %}>show all</button>
   </p>
   {% endif %}
 {% endmacro %}

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Books{% endblock %}
-{% from 'macros.html' import filter_notice %}
+{% from 'macros.html' import favorites_notice %}
 {% block content %}
 <div class="ml-2">
-{# The book lists are unfiltered; only Flashback obeys the filters, and they can empty it. #}
-{{ filter_notice('Flashback: ') }}
+{# The book lists are unfiltered; "favorites only" narrows Flashback, and can empty it. #}
+{{ favorites_notice('Flashback: ') }}
 {% if flashback_data and flashback_data.books %}
   <div class="mb-8">
     <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">

@@ -4,6 +4,10 @@
 {% block content %}
 {% set input_classes = "w-full px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 dark:placeholder:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500" %}
 <form method="get" action="{{ url_for('search') }}" role="search" class="mb-8 space-y-3">
+  {# Searching again keeps the filters that are on. #}
+  {% for name, value in filter_args().items() %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
   <div>
     <label for="search-q" class="sr-only">Search highlights and notes</label>
     <input
@@ -69,7 +73,7 @@
   </div>
   {% if page_count > 1 %}
     {% macro page_url(number) -%}
-      {{ url_for('search', q=query or none, book=book_title or none, authors='1' if match_authors else none, page=number) }}
+      {{ url_for('search', q=query or none, book=book_title or none, authors='1' if match_authors else none, page=number, **filter_args()) }}
     {%- endmacro %}
     {% set link_classes = "px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800" %}
     <nav aria-label="Result pages" class="grid grid-cols-3 items-center mt-8 text-sm text-slate-500 dark:text-sky-300">

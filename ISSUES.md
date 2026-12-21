@@ -9,7 +9,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - **The offline digest is not confirmed to work on a phone.** The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
-- look into filtering in flashbacks, and anywhere else where the filter is not changeable but remains from another pages filters, flashbacks being an example of this
 
 ## Feature roadmap
 
@@ -29,6 +28,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] search on the books page, right below the 'Books' heading; the list filters as you type (flashback and recently annotated books are not filtered)
 - [x] installable on your phone: web app manifest and icons, so Capsule can be added to the home screen
 - [x] make a 'due' page that only displays highlights due for review
+- [x] filters stay on the page they are set on, and a "favorites only" star narrows flashback and review
 - [x] daily digest: three highlights per day at `/digest/today`, picked due-first and stored per day so the page and the iOS Shortcut show the same ones. The Shortcut pulls `/digest/today.txt` (documented in the README)
 - [x] one-command dev server (`./dev.sh`): sets up venv and npm packages on first run, builds CSS, and reloads Flask on every change
 - [x] ngrok tunnel from `./dev.sh` (on by default, `NGROK=0` to skip), so the dev server can be opened on a phone without deploying
