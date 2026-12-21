@@ -28,6 +28,8 @@ from app.models import (
     review_weight,
     get_review_stats,
     get_due_annotations,
+    get_digest_annotations,
+    get_or_create_digest,
     _weighted_pick_ids,
 )
 from app.review import (
@@ -1019,6 +1021,68 @@ class PushTestCase(CapsuleTestCase):
         self.assertEqual(sender.call_count, 1)
         self.assertEqual(self.post("/push/unsubscribe", SUBSCRIPTION).status_code, 204)
         self.assertEqual(self.post("/push/test", SUBSCRIPTION).status_code, 404)
+
+
+class TestArchive(CapsuleTestCase):
+    def archive(self, annotation_id):
+        return self.client.post(f"/toggle_archived/{annotation_id}", headers=self.csrf_headers())
+
+    def test_toggle_route_stores_and_restores(self):
+        self.assertTrue(self.archive(NOTE_ID).get_json()["is_archived"])
+        self.assertIn(b"Highlight with a note", self.client.get("/archived").data)
+        self.assertFalse(self.archive(NOTE_ID).get_json()["is_archived"])
+        self.assertIn(b"No archived highlights", self.client.get("/archived").data)
+        self.assertIn(b"Highlight with a note", self.client.get(f"/book/{BOOK_TWO}").data)
+
+    def test_toggle_requires_csrf_token(self):
+        self.assertEqual(self.client.post(f"/toggle_archived/{NOTE_ID}").status_code, 403)
+
+    def test_archived_highlight_is_hidden_from_every_view(self):
+        with app.app_context():
+            toggle_favorite(NOTE_ID)
+        self.archive(NOTE_ID)
+        for url in (
+            f"/book/{BOOK_TWO}", "/favorites", "/highlights_with_notes", "/due",
+            "/search?q=note", "/focused", f"/focused?book_id={BOOK_TWO}",
+        ):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertNotIn(b"Highlight with a note", response.data, url)
+        with app.app_context():
+            for _ in range(20):
+                self.assertNotIn(NOTE_ID, [a["id"] for a in get_random_annotations()])
+            self.assertEqual(get_review_stats()["total"], 5)
+            self.assertEqual(get_review_stats()["favorites"], 0)
+            counts = {b["book_id"]: b["annotation_count"] for b in get_books_with_annotations()}
+        self.assertEqual(counts[BOOK_TWO], 1)
+
+    def test_book_with_everything_archived_leaves_lists_but_page_still_loads(self):
+        self.archive(THIRD_BOOK_ID)
+        with app.app_context():
+            self.assertNotIn(BOOK_THREE, [b["book_id"] for b in get_books_with_annotations()])
+            self.assertNotIn(BOOK_THREE, [b["book_id"] for b in get_recent_books()])
+        self.assertEqual(self.client.get(f"/book/{BOOK_THREE}").status_code, 200)
+
+    def test_archived_highlights_leave_flashback(self):
+        for annotation_id in FLASHBACK_IDS:
+            self.archive(annotation_id)
+        with app.app_context():
+            self.assertEqual(get_flashback_annotations()["books"], [])
+
+    def test_digest_skips_archived_highlights(self):
+        self.archive(FAVORITE_ID)
+        with app.app_context():
+            for day in range(1, 21):
+                self.assertNotIn(FAVORITE_ID, get_or_create_digest(f"2026-01-{day:02d}"))
+
+    def test_stored_digest_drops_highlights_archived_later(self):
+        with app.app_context():
+            first = get_digest_annotations("2026-01-01", create=True)[0]["id"]
+        self.archive(first)
+        with app.app_context():
+            ids = [a["id"] for a in get_digest_annotations("2026-01-01", create=False)]
+        self.assertEqual(len(ids), 2)
+        self.assertNotIn(first, ids)
 
 
 if __name__ == "__main__":

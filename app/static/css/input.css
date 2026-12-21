@@ -12,4 +12,10 @@
     .favorite-btn[data-is-favorite="false"] {
         @apply fill-none;
     }
+    .archive-btn {
+        @apply fill-none text-slate-400/70 dark:text-sky-900;
+    }
+    .archive-btn[data-is-archived="true"] {
+        @apply fill-slate-400/30 dark:fill-sky-900;
+    }
 }

@@ -229,6 +229,26 @@ async function smoke() {
     });
     check(scope === base + '/', 'digest page offers notifications and the service worker is active');
     await shot('07-digest.png');
+
+    // 10. Archive a highlight: it leaves the book page, shows on the archived page, and can be restored.
+    await page.goto(base + '/book/2');
+    await noteCard.locator('.archive-btn').click();
+    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="true"]');
+    await page.goto(base + '/book/2');
+    check((await page.locator('.highlight').count()) === 1, 'archived highlight is gone from its book page');
+    await page.goto(base + '/archived');
+    check((await page.locator('.highlight').count()) === 1, 'archived page lists the archived highlight');
+    await shot('08-archived.png');
+    await page.locator('.archive-btn').click();
+    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="false"]');
+    await page.goto(base + '/book/2');
+    check((await page.locator('.highlight').count()) === 2, 'unarchiving restores the highlight');
+
+    // 11. Focused view: after archiving, "next" stays on the same index so nothing is skipped.
+    await page.goto(base + '/focused?book_id=1&index=0');
+    await page.locator('.archive-btn').click();
+    await page.waitForSelector('.archive-btn[data-is-archived="true"]');
+    check((await page.locator('#next-link').getAttribute('href')).includes('index=0'), 'focused next link keeps the index');
   } finally {
     await browser.close();
   }

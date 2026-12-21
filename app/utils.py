@@ -49,6 +49,15 @@ def read_flags(state, annotation_id):
     return bool(entry.get("favorite", False)), (float(last_read) if last_read else None)
 
 
+def read_archived(state, annotation_id):
+    return bool(state.get(str(annotation_id), {}).get("archived", False))
+
+
+def archived_ids_json(state):
+    """Archived annotation ids as a JSON array, the parameter for models.NOT_ARCHIVED."""
+    return json.dumps([int(key) for key, entry in state.items() if entry.get("archived")])
+
+
 def read_count(state, annotation_id):
     """How many times the annotation has been marked read. Entries written before
     this counter existed count as one mark if they have a last_read."""
@@ -130,6 +139,17 @@ def toggle_favorite(annotation_id):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
         entry["favorite"] = not entry.get("favorite", False)
         return entry["favorite"]
+
+    return update_state(change)
+
+
+def toggle_archived(annotation_id):
+    """Flip the archived flag and return the new value."""
+
+    def change(state):
+        entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        entry["archived"] = not entry.get("archived", False)
+        return entry["archived"]
 
     return update_state(change)
 

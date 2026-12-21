@@ -15,6 +15,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Focused mode shows one annotation at a time. It can be limited to a single book.
 - Each book has its own page with all of its highlights.
 - Favorite highlights, and view them on a favorites page.
+- Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them.
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
@@ -78,7 +79,7 @@ All settings are environment variables.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
-| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites and read timestamps. |
+| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags and read timestamps. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
@@ -92,7 +93,7 @@ All settings are environment variables.
 | `FLASK_DEBUG` | off | Set to `1` to turn on auto-reload and the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 | `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
-User state (favorites and read timestamps) is kept in the state file, not in your Calibre database, so Capsule never writes to Calibre.
+User state (favorites, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so Capsule never writes to Calibre.
 
 ### Deployment (Fly.io)
 
