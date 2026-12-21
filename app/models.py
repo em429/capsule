@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import current_app
 
-from app import context
+from app import context, related
 from app.review import SECONDS_PER_DAY, review_weight
 from app.utils import (
     archived_ids_json,
@@ -29,6 +29,8 @@ from app.utils import (
 
 RANDOM_PICK_COUNT = 3
 DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
+RELATED_COUNT = 3     # Related highlights shown under focused view.
+RELATED_WORDS = 6     # Shared words named for each, rarest first.
 
 # Archived highlights are hidden everywhere except the archived page. Every query that
 # lists or counts highlights ends its WHERE with this and passes archived_ids_json(state).
@@ -934,6 +936,64 @@ def _get_annotations_by_ids(annotation_ids):
             }
         )
     return annotations
+
+
+# The word index behind related highlights, with the versions of the files it was built from.
+# Splitting every highlight into words is too slow to repeat on each page view.
+_related_cache = (None, None)
+
+
+def _file_version(path):
+    try:
+        stat = os.stat(path)
+    except FileNotFoundError:
+        return (path, None)
+    return (path, stat.st_mtime_ns, stat.st_size)
+
+
+def _related_index():
+    global _related_cache
+    # Taken before reading, so a change made meanwhile is picked up next time.
+    version = tuple(_file_version(current_app.config[name]) for name in ("DB_PATH", "FREEFORM_DB"))
+    cached_version, index = _related_cache
+    if version != cached_version:
+        rows = _fetch(
+            """
+            SELECT a.id, a.book, a.highlighted_text
+            FROM all_annotations a
+            JOIN all_books b ON a.book = b.id
+            WHERE a.highlighted_text != '';
+            """
+        )
+        index = related.build_index(tuple(row) for row in rows)
+        _related_cache = (version, index)
+    return index
+
+
+def get_related_annotations(annotation_id, favorite_filter=None, read_filter=None):
+    """Up to RELATED_COUNT highlights from other books that share unusual words with this
+    one, the most related first and at most one per book. Each has `shared_words`."""
+    index = _related_index()
+    state = load_state()
+    shared_words, books, passages = {}, set(), set()
+    for other, shared in related.rank(index, annotation_id):
+        book_id = index.book_of[other]
+        passage = index.passage_of[other]
+        if book_id in books or passage in passages or read_archived(state, other):
+            continue
+        is_fav, last_read = read_flags(state, other)
+        if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
+            continue
+        books.add(book_id)
+        passages.add(passage)
+        shared_words[other] = shared[:RELATED_WORDS]
+        if len(shared_words) == RELATED_COUNT:
+            break
+
+    return [
+        {**annotation, "shared_words": shared_words[annotation["id"]]}
+        for annotation in _get_annotations_by_ids(list(shared_words))
+    ]
 
 
 def _context_db():
