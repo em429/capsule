@@ -38,6 +38,10 @@ def load_digests():
     return _read_json(current_app.config["DIGEST_FILE"])
 
 
+def load_push():
+    return _read_json(current_app.config["PUSH_FILE"])
+
+
 def read_flags(state, annotation_id):
     """(is_favorite, last_read) for one annotation, from a state dict already loaded."""
     entry = state.get(str(annotation_id), {})
@@ -104,6 +108,11 @@ def update_state(change):
 def update_digests(change):
     """Locked read-modify-write of the digest file. See _locked_update."""
     return _locked_update(current_app.config["DIGEST_FILE"], change)
+
+
+def update_push(change):
+    """Locked read-modify-write of the push file. See _locked_update."""
+    return _locked_update(current_app.config["PUSH_FILE"], change)
 
 
 def is_favorite(annotation_id):

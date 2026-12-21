@@ -12,5 +12,14 @@
     <p class="text-slate-700 dark:text-slate-300">No highlights to show yet.</p>
     {% endfor %}
   </div>
+
+  <div id="push-panel" class="mt-8 space-y-2 text-sm text-slate-700 dark:text-slate-300" data-public-key="{{ push_public_key }}">
+    <p id="push-status" role="status"></p>
+    <div class="flex flex-wrap gap-2">
+      <button id="push-enable" type="button" class="hidden px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">Enable notifications</button>
+      <button id="push-test" type="button" class="hidden px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">Send a test</button>
+      <button id="push-disable" type="button" class="hidden px-3 py-2 rounded border border-slate-400 dark:border-slate-600">Turn off</button>
+    </div>
+  </div>
 </div>
 {% endblock %}

@@ -11,6 +11,14 @@ class Config:
     DIGEST_FILE = os.getenv("DIGEST_FILE", "data/digests.json")
     # A digest is per calendar day in this zone, so "today" doesn't depend on the server's clock.
     DIGEST_TIMEZONE = os.getenv("DIGEST_TIMEZONE", "Europe/Paris")
+    # Push notifications: the server's key pair, subscribed devices, last day sent.
+    PUSH_FILE = os.getenv("PUSH_FILE", "data/push.json")
+    # When the daily notification goes out (HH:MM in DIGEST_TIMEZONE).
+    PUSH_TIME = os.getenv("PUSH_TIME", "08:00")
+    # Off by default, so dev servers and tests don't send. fly.toml turns it on.
+    PUSH_SCHEDULER = os.getenv("PUSH_SCHEDULER") == "1"
+    # Contact for the push service, sent with each message: an https: or mailto: URL.
+    VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "https://capsul.fly.dev")
     # If SECRET_KEY is unset, use a random key generated at startup. Sessions then
     # reset on restart (only the filter settings are lost). Set SECRET_KEY to keep them.
     SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)

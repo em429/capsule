@@ -18,7 +18,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Mark highlights as read, and filter by read / unread and favorite / non-favorite.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
-- Optional daily digest: three highlights per day at `/digest/today`, which an iOS Shortcut can show as a morning notification. See [Daily digest](#daily-digest-optional).
+- Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
 
 ### Requirements
 
@@ -81,6 +81,10 @@ All settings are environment variables.
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites and read timestamps. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
+| `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
+| `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
+| `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
+| `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
 | `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it doesn't log out existing sessions; change `SECRET_KEY` to do that. |
 | `AUTH_USERNAME` | `capsule` | Username for the login form and for basic auth (used by the Shortcut). |
@@ -95,14 +99,28 @@ User state (favorites and read timestamps) is kept in the state file, not in you
 The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume for the database and state file.
 
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
-- `deploy.sh` starts the Fly machine if it has auto-stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload runs in parallel with `fly deploy`, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
+- The app runs on one always-on 256 MB machine, so it can send the daily notification.
+- `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload runs in parallel with `fly deploy`, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
 ### Daily digest (optional)
 
-Each day Capsule picks three highlights and shows them at `/digest/today`. An iOS Shortcut can fetch them each morning and show them as a notification. Nothing is sent by the server, so this needs no push service and no email.
+Each day Capsule picks three highlights and shows them at `/digest/today`. It can push a notification to your phone each morning, or an iOS Shortcut can fetch the digest instead.
+
+#### Push notifications
+
+No account or third-party service is needed. The app sends straight to the browser's push service (Apple's, for an iPhone), encrypted so that service can't read it. The key pair is generated on first use and stored in `PUSH_FILE`.
+
+1. Deploy (`./deploy.sh`). On iPhone you need iOS 16.4 or later.
+2. Open Capsule in Safari, tap **Share**, then **Add to Home Screen**.
+3. Open it from the home screen, go to **digest**, tap **Enable notifications**, and allow them.
+4. Tap **Send a test** to check that it arrives.
+
+The notification shows the start of the first highlight; tapping it opens that day's digest. It goes out at `PUSH_TIME`. If the app is down at that moment, it is sent when it comes back the same day.
+
+The sender is a thread inside the app, so the machine has to stay running: `fly.toml` turns auto-stop off, which means it is billed around the clock. If you already use the Shortcut below, turn off its automation to avoid two notifications.
 
 How the three are chosen:
 
@@ -118,7 +136,7 @@ Routes (all need the login):
 - `/digest/today.txt`: plain text for the Shortcut.
 - `/digest/2026-12-21` and `/digest/2026-12-21.txt`: a past day's stored digest. Days with no stored digest, and future days, return 404.
 
-#### Set up the Shortcut (iPhone)
+#### Alternative: an iOS Shortcut (iPhone)
 
 The Shortcut stores your login password, so keep the phone locked with a passcode and don't share the Shortcut.
 
@@ -135,7 +153,7 @@ The Shortcut stores your login password, so keep the phone locked with a passcod
 
 The text is built on the server, so the date is correct even if your phone is in another time zone. If the notification is truncated, open `/digest/today` in Safari instead, which shows the full cards.
 
-To enable the digest on Fly.io, `fly.toml` already sets `DIGEST_FILE=/data/digests.json` so it survives deploys. Nothing else is needed.
+On Fly.io, `fly.toml` already puts `DIGEST_FILE` and `PUSH_FILE` on the volume so they survive deploys.
 
 ### Project layout
 
@@ -145,6 +163,7 @@ config.py               settings from environment variables
 app/__init__.py         routes
 app/models.py           SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
+app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)
 app/static/css/         Tailwind input (input.css) and generated output.css

@@ -8,8 +8,8 @@ COPY app/templates app/templates
 COPY app/static app/static
 RUN npm run build-css:prod
 
-# Stage 2: Python dependencies in a virtualenv. Every pinned package ships a wheel,
-# so the slim image is enough (no compiler needed).
+# Stage 2: Python dependencies in a virtualenv. Every pinned package ships a wheel or is
+# pure Python (http_ece), so the slim image is enough (no compiler needed).
 FROM python:3.12.6-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
