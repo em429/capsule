@@ -1443,7 +1443,7 @@ class TestReadTimeOnPages(CapsuleTestCase):
 
 class TestNavigation(CapsuleTestCase):
     PRIMARY = ["/", "/books", "/favorites", "/due", "/digest/today", "/search"]
-    MORE = ["/freeform", "/highlights_with_notes", "/archived", "/stats"]
+    MORE = ["/freeform", "/highlights_with_notes", "/tags", "/archived", "/stats"]
 
     def page(self, path):
         response = self.client.get(path)

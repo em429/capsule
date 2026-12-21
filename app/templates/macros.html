@@ -82,6 +82,8 @@
   </div>
   {% endif %}
 
+  {{ tag_row(annotation) }}
+
   <div class="flex flex-wrap justify-between items-center gap-x-3 gap-y-2">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <!-- favorite button-->
@@ -89,6 +91,9 @@
 
       <!-- archive button -->
       {{ toggle_archived(annotation) }}
+
+      <!-- tag button -->
+      {{ edit_tags() }}
 
       <!-- open in epub-viewer button, only for highlights with a position in the book -->
       {% if annotation.spine_index is not none and annotation.start_cfi is not none %}
@@ -115,6 +120,30 @@
     </a>
   </div>
 </div>
+{% endmacro %}
+
+{# The highlight's tags. The tag button sets data-editing, which shows the field for adding
+   one and the buttons for taking them off. #}
+{% macro tag_row(annotation) %}
+<div class="mb-2 group tag-row" data-annotation-id="{{ annotation.id }}">
+  {% with tags = annotation.tags %}{% include "components/tags.html" %}{% endwith %}
+</div>
+{% endmacro %}
+
+{% macro edit_tags() %}
+<button type="button" class="edit-tags-btn text-slate-400/70 dark:text-sky-900" title="Tags" aria-label="Tags" aria-expanded="false">
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke-width="1.5"
+    stroke="currentColor"
+    class="size-6"
+  >
+    <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" />
+    <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6Z" />
+  </svg>
+</button>
 {% endmacro %}
 
 {% macro open_in_epub_viewer(annotation) %}

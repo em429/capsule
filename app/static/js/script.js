@@ -121,6 +121,47 @@ document.addEventListener('click', function(e) {
     }
 });
 
+// Tags. The tag button opens a card's tag row; a change answers with the row's new contents.
+function changeTags(row, action, fields) {
+    return fetch(`/tags/${action}/${row.dataset.annotationId}`, {
+        method: 'POST', headers: postHeaders(), body: new URLSearchParams(fields),
+    })
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+        })
+        .then(data => {
+            row.innerHTML = data.html;
+            document.getElementById('tag-options').replaceChildren(...data.known_tags.map(tag => new Option(tag)));
+            // Ready for the next one.
+            if (row.hasAttribute('data-editing')) row.querySelector('input').focus();
+        })
+        .catch(reportSaveFailure);
+}
+
+document.addEventListener('click', function(e) {
+    const edit = e.target.closest('.edit-tags-btn');
+    if (edit) {
+        const row = edit.closest('.highlight').querySelector('.tag-row');
+        const editing = row.toggleAttribute('data-editing');
+        edit.setAttribute('aria-expanded', editing);
+        if (editing) row.querySelector('input').focus();
+    }
+
+    const remove = e.target.closest('.tag-remove-btn');
+    if (remove) changeTags(remove.closest('.tag-row'), 'remove', { tag: remove.dataset.tag });
+});
+
+document.addEventListener('submit', function(e) {
+    const form = e.target.closest('.tag-form');
+    if (!form) return;
+    e.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true; // off until the answer replaces the form
+    changeTags(form.closest('.tag-row'), 'add', { tags: form.elements.tags.value })
+        .finally(() => { button.disabled = false; });
+});
+
 // Dim a card that no longer belongs to the list it is in: archived in a normal list,
 // or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {

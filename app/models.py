@@ -1,10 +1,12 @@
 import calendar
 import heapq
+import json
 import math
 import os
 import random
 import sqlite3
 import time
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timedelta
 from itertools import groupby
@@ -16,6 +18,7 @@ from flask import current_app
 from app import context, history, related
 from app.review import SECONDS_PER_DAY, review_weight
 from app.utils import (
+    all_tags,
     archived_ids_json,
     chapter_array_to_str,
     fold_text,
@@ -25,6 +28,7 @@ from app.utils import (
     read_count,
     read_flags,
     read_interval,
+    read_tags,
     update_digests,
 )
 
@@ -343,6 +347,7 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": read_archived(state, row["id"]),
+                "tags": read_tags(state, row["id"]),
             }
         )
 
@@ -434,11 +439,57 @@ def get_favorited_annotations():
                 "is_favorite": True,
                 "last_read": last_read,
                 "is_archived": read_archived(state, row["id"]),
+                "tags": read_tags(state, row["id"]),
                 "chapter_name": chapter_array_to_str(row["chapter_array"]),
             }
         )
 
     return favorited_annotations
+
+
+def get_tag_counts():
+    """(name, number of highlights) for every tag on a highlight that can be shown."""
+    state = load_state()
+    rows = _fetch(
+        f"""
+        SELECT DISTINCT a.id
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != ''
+          AND {NOT_ARCHIVED};
+        """,
+        (archived_ids_json(state),),
+    )
+    counts = Counter(fold_text(name) for row in rows for name in read_tags(state, row["id"]))
+    return [(name, counts[fold_text(name)]) for name in all_tags(state) if counts[fold_text(name)]]
+
+
+def get_tagged_annotations(name):
+    """(tag as written, highlights grouped by book). Not filtered, like the favorites page."""
+    state = load_state()
+    key = fold_text(name)
+    spelling = next((tag for tag in all_tags(state) if fold_text(tag) == key), name)
+    ids = [i for i in state if any(fold_text(tag) == key for tag in read_tags(state, i))]
+    rows = _fetch(
+        f"""
+        SELECT a.id, a.book
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != ''
+          AND a.id IN (SELECT value FROM json_each(?))
+          AND {NOT_ARCHIVED}
+        ORDER BY b.title, b.id, a.timestamp;
+        """,
+        (json.dumps(ids), archived_ids_json(state)),
+    )
+    books = {}
+    # A highlight can have a row per Calibre user, so ids are listed once.
+    for annotation in _get_annotations_by_ids(list(dict.fromkeys(row["id"] for row in rows))):
+        book = books.setdefault(
+            annotation["book_id"], {"book_title": annotation["book_title"], "annotations": []}
+        )
+        book["annotations"].append(annotation)
+    return spelling, books
 
 
 def get_archived_annotations():
@@ -479,6 +530,7 @@ def get_archived_annotations():
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": True,
+                "tags": read_tags(state, row["id"]),
             }
         )
     return archived
@@ -520,6 +572,7 @@ def get_freeform_annotations():
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": False,
+                "tags": read_tags(state, row["id"]),
             }
         )
     return collections
@@ -560,6 +613,7 @@ def get_all_annotations(favorite_filter=None, read_filter=None):
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": read_archived(state, row["id"]),
+                "tags": read_tags(state, row["id"]),
             }
         )
 
@@ -814,6 +868,7 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
             "is_favorite": is_fav,
             "last_read": last_read,
             "is_archived": read_archived(state, row["id"]),
+            "tags": read_tags(state, row["id"]),
             "chapter_name": chapter_array_to_str(row["chapter_array"]),
         }
 
@@ -887,6 +942,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": read_archived(state, row["id"]),
+                "tags": read_tags(state, row["id"]),
             }
         )
 
@@ -953,6 +1009,7 @@ def get_highlight_source(annotation_id):
     is_fav, last_read = read_flags(state, row["id"])
     return {
         "is_archived": read_archived(state, row["id"]),
+        "tags": read_tags(state, row["id"]),
         "id": row["id"],
         "text": row["highlighted_text"],
         "notes": row["notes"],
@@ -1025,6 +1082,7 @@ def _get_annotations_by_ids(annotation_ids):
                 "is_favorite": is_fav,
                 "last_read": last_read,
                 "is_archived": read_archived(state, row["id"]),
+                "tags": read_tags(state, row["id"]),
             }
         )
     return annotations

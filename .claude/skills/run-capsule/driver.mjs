@@ -708,6 +708,52 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '35-history-dark.png'), fullPage: true });
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // Tags: typed on a card, gathered on a page of their own across books.
+    const tagFirstCard = async (path, tag) => {
+      await page.goto(base + path);
+      const card = page.locator('.highlight').first();
+      await card.locator('.edit-tags-btn').click();
+      await card.locator('.tag-form input').pressSequentially(tag);
+      await page.keyboard.press('Enter');
+      await card.locator('.tag-row a', { hasText: tag }).waitFor();
+      return card;
+    };
+    const tagged = await tagFirstCard('/book/1', 'fathers and sons');
+    check(await tagged.locator('.tag-form input').isVisible(), 'the tag field stays open for another tag');
+    await shot('36-tag-card.png');
+
+    // In focused view single letters are shortcuts, but not while typing a tag.
+    await page.goto(base + '/book/2');
+    const focusedId = await page.locator('.highlight .favorite-btn').first().getAttribute('data-annotation-id');
+    const before = readState()[focusedId] ?? {};
+    await tagFirstCard(`/focused?annotation_id=${focusedId}`, 'fathers and sons');
+    const after = readState()[focusedId];
+    check(
+      Boolean(after.favorite) === Boolean(before.favorite) && Boolean(after.archived) === Boolean(before.archived),
+      'typing a tag presses no shortcuts',
+    );
+
+    await page.goto(base + '/tags');
+    await page.click('main a[data-tag="fathers and sons"]');
+    await page.waitForURL(/\/tag\?name=/);
+    check((await page.locator('.book-section').count()) === 2, 'the tag page gathers passages from two books');
+    await page.setViewportSize({ width: 375, height: 700 });
+    check(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'the tag page fits a 375px phone',
+    );
+    await shot('37-tag-page.png');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const darkCard = page.locator('.highlight').first();
+    await darkCard.locator('.edit-tags-btn').click();
+    await shot('38-tag-edit-dark.png');
+    await darkCard.locator('.tag-remove-btn').click();
+    await darkCard.locator('.tag-row a').waitFor({ state: 'detached' });
+    await page.reload();
+    check((await page.locator('.book-section').count()) === 1, 'a removed tag takes the passage off the page');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 430, height: 900 });
+
     // 20. The latest digest is kept on the phone, and opens without a connection.
     network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
     const phone = await browser.newContext({ viewport: { width: 375, height: 700 }, permissions: ['notifications'] });

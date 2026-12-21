@@ -30,6 +30,7 @@
     {% set more_links = [
         ('freeform', 'freeform', url_for('freeform')),
         ('highlights_with_notes', 'notes', url_for('highlights_with_notes')),
+        ('tags', 'tags', url_for('tags')),
         ('archived', 'archived', url_for('archived')),
         ('stats', 'stats', url_for('stats')),
     ] %}
@@ -75,7 +76,7 @@
         <div class="fixed right-0 bottom-0 left-0 pointer-events-none">
             <div class="container px-3 pb-5 max-w-2xl">
                 <div class="flex flex-col items-end space-y-2 pointer-events-auto">
-                    {% if request.path not in [url_for('focused_view'), url_for('books_list'), url_for('favorites'), url_for('archived'), url_for('freeform')] %}
+                    {% if request.path not in [url_for('focused_view'), url_for('books_list'), url_for('favorites'), url_for('archived'), url_for('freeform'), url_for('tags'), url_for('tag_page')] %}
                         {% include "components/filter_dropdown.html" %}
                     {% endif %}
                     <button id="prevHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↑</button>
@@ -86,6 +87,13 @@
         {% endif %}
         
     </main>
+
+    {# Not on the login page: tags are the user's own words. #}
+    {% if request.endpoint != 'login' %}
+    <datalist id="tag-options">
+        {% for tag in known_tags() %}<option value="{{ tag }}">{% endfor %}
+    </datalist>
+    {% endif %}
 
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 

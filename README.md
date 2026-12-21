@@ -17,6 +17,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Each book has its own page with all of its highlights, in the order you made them or by position in the book under chapter headings. Highlights without a position (imported ones) are listed last.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
+- Tag highlights with the tag button on a card (several at once, separated by commas). Each tag has its own page that gathers its passages from all your books, and the **tags** page, under "more", lists them. Tags ignore case and accents, and are kept in the state file.
 - Show notes attached to highlights, and browse all highlights that have notes.
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
@@ -85,7 +86,7 @@ All settings are environment variables.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BOOKS_DB_PATH` | `data/metadata.db` | Path to Calibre's `metadata.db`. Opened read-only. |
-| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, archived flags, read timestamps and the log of reads. |
+| `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, tags, archived flags, read timestamps and the log of reads. |
 | `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
 | `CONTEXT_DB` | `data/context.db` | Text of the highlighted books, for the context view. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
@@ -101,7 +102,7 @@ All settings are environment variables.
 | `FLASK_DEBUG` | off | Set to `1` to turn on auto-reload and the Werkzeug debugger in `run.py`. Don't use it on a network you don't control. |
 | `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
-User state (favorites, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so the app never writes to Calibre.
+User state (favorites, tags, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so the app never writes to Calibre.
 
 ### Freeform highlights
 

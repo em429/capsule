@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from 'macros.html' import highlight_component %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
+{% if books %}
+{% set highlight_count = books.values() | map(attribute='annotations') | map('length') | sum %}
+<p class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
+  {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} across {{ books | length }} book{{ 's' if books | length != 1 }} ·
+  <a href="{{ url_for('tags') }}" class="hover:underline">all tags</a>
+</p>
+<div class="space-y-12">
+  {% for book_id, book in books.items() %}
+  <div class="book-section">
+    <h3 class="mb-4 ml-2 text-xl font-semibold text-sky-600 dark:text-sky-400">
+      <a href="{{ url_for('book_annotations', book_id=book_id) }}" class="hover:underline">{{ book.book_title }}</a>
+    </h3>
+    <div class="space-y-4">
+      {% for annotation in book.annotations %}
+      <div>{{ highlight_component(annotation, show_title=False) }}</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="mt-4 ml-2 text-slate-700 dark:text-slate-300">
+  No highlights with this tag. <a href="{{ url_for('tags') }}" class="underline">All tags</a>
+</p>
+{% endif %}
+{% endblock %}

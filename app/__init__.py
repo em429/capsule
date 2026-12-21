@@ -25,6 +25,8 @@ from app.models import (
     get_review_stats,
     get_reading_history,
     get_review_info,
+    get_tag_counts,
+    get_tagged_annotations,
     get_due_annotations,
     count_due,
     pick_review_ids,
@@ -39,7 +41,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, load_state, remove_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -73,8 +75,16 @@ def has_context(book_id):
 app.jinja_env.globals["has_context"] = has_context
 
 
+def known_tags():
+    """Every tag in use, offered when typing one."""
+    return all_tags(load_state())
+
+
+app.jinja_env.globals["known_tags"] = known_tags
+
+
 # Pages listed under another page's navigation link.
-NAV_SECTIONS = {"book_annotations": "books_list", "freeform_edit": "freeform", "review_session": "due"}
+NAV_SECTIONS = {"book_annotations": "books_list", "freeform_edit": "freeform", "review_session": "due", "tag_page": "tags"}
 
 
 def nav_section():
@@ -257,6 +267,39 @@ def undo_last_read_route(annotation_id):
         "display": time_ago(last_read) if last_read else None,
         "title": exact_time(last_read) if last_read else None,
     })
+
+
+def _tag_row(annotation_id, tags):
+    """The answer to a tag change: the card's tag row as it now is, and every tag in use."""
+    html = render_template("components/tags.html", tags=tags)
+    return jsonify({"success": True, "html": html, "known_tags": known_tags()})
+
+
+@app.route("/tags/add/<annotation_id>", methods=["POST"])
+def add_tags_route(annotation_id):
+    _reject_row_id(annotation_id)
+    names = clean_tags(request.form.get("tags", ""))
+    if not names or any(len(name) > MAX_TAG_LENGTH for name in names):
+        abort(400)
+    return _tag_row(annotation_id, add_tags(annotation_id, names))
+
+
+@app.route("/tags/remove/<annotation_id>", methods=["POST"])
+def remove_tag_route(annotation_id):
+    _reject_row_id(annotation_id)
+    return _tag_row(annotation_id, remove_tag(annotation_id, request.form.get("tag", "")))
+
+
+@app.route("/tags", methods=["GET"])
+def tags():
+    return render_template("tags.html", tag_counts=get_tag_counts())
+
+
+@app.route("/tag", methods=["GET"])
+def tag_page():
+    # The name is a query parameter, since a tag may hold "/" or be "..".
+    name, books = get_tagged_annotations(request.args.get("name", ""))
+    return render_template("tag.html", name=name, books=books)
 
 
 @app.route("/favorites", methods=["GET"])

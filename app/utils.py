@@ -215,6 +215,59 @@ def forget_state(annotation_id):
     update_state(lambda state: state.pop(str(annotation_id), None))
 
 
+MAX_TAG_LENGTH = 50
+
+
+def clean_tags(text):
+    """The tag names in a comma-separated string, without blanks, extra spaces or repeats."""
+    names = {}
+    for part in text.split(","):
+        name = " ".join(part.split())
+        if name:
+            names.setdefault(fold_text(name), name)
+    return list(names.values())
+
+
+def read_tags(state, annotation_id):
+    return list(state.get(str(annotation_id), {}).get("tags", []))
+
+
+def all_tags(state):
+    """Every tag in use, in alphabetical order."""
+    names = {fold_text(name): name for entry in state.values() for name in entry.get("tags", [])}
+    return [names[key] for key in sorted(names)]
+
+
+def add_tags(annotation_id, names):
+    """Put these tags on the highlight and return all it now has. Tags that differ only
+    in case or accents are one tag, spelled as it was first written."""
+
+    def change(state):
+        spelling = {fold_text(name): name for name in all_tags(state)}
+        entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        tags = entry.setdefault("tags", [])
+        for name in names:
+            name = spelling.get(fold_text(name), name)
+            if name not in tags:
+                tags.append(name)
+        return list(tags)
+
+    return update_state(change)
+
+
+def remove_tag(annotation_id, name):
+    """Take the tag off the highlight and return the ones left."""
+
+    def change(state):
+        entry = state.get(str(annotation_id), {})
+        tags = [tag for tag in entry.get("tags", []) if fold_text(tag) != fold_text(name)]
+        if "tags" in entry:
+            entry["tags"] = tags
+        return tags
+
+    return update_state(change)
+
+
 # What a mark changes, saved so that it can be undone.
 _MARK_FIELDS = ("last_read", "read_count", "interval_days")
 

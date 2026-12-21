@@ -61,6 +61,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] swipe left or right to move between highlights in focused view and review sessions; on a computer the arrows move and f, r, a favorite, mark read and archive
 - [x] focused view of a book resumes where you stopped stepping through it
 - [x] reading history on the stats page: the current streak and a 26-week calendar of reading days
+- [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
 - [ ] ability to edit existing notes, and add new notes -- should new notes be stored in calibre or no?
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
@@ -72,7 +73,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 ### Writing and sharing
 
 - **Add your own note to any highlight**, stored in Capsule's own files, never in Calibre.
-- **Tags**, with a page per tag, to group passages about one theme across books.
 - **Copy button** that puts the passage, book and author on the clipboard.
 - **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
 - **Export to Markdown**: one book, the favorites, or a search result.
