@@ -165,7 +165,8 @@ async function smoke() {
     page.on('response', (r) => {
       if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`);
     });
-    page.on('dialog', (d) => d.accept()); // the favorite button asks with confirm()
+    const accept = (d) => d.accept();
+    page.on('dialog', accept); // the favorite button asks with confirm()
     const shot = (name) => page.screenshot({ path: join(paths.shots, name), fullPage: true });
 
     // 1. Front page: three random highlights.
@@ -320,6 +321,29 @@ async function smoke() {
     await page.waitForURL(/show=other/);
     check((await page.locator('#books-list li').count()) === 1, 'Other items lists only the other collection');
     await shot('10-other-items.png');
+
+    // 12b. Delete a freeform highlight from its edit page. Saying no to the question keeps it.
+    await page.goto(base + '/freeform');
+    await page.selectOption('#freeform-kind', 'other');
+    await page.fill('#freeform-title', 'Scratch');
+    await page.fill('#freeform-text', 'Typed by mistake');
+    await page.click('form button[type="submit"]');
+    const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
+    await mistake.locator('a', { hasText: 'edit' }).click();
+    await shot('19-freeform-delete.png');
+    page.off('dialog', accept);
+    const asked = page.waitForEvent('dialog').then(async (d) => {
+      await d.dismiss();
+      return d.message();
+    });
+    await page.click('text=Delete highlight');
+    check((await asked).includes('cannot be undone'), 'delete asks first');
+    const kept = await context.request.get(base + '/freeform');
+    check((await kept.text()).includes('Typed by mistake'), 'saying no keeps the highlight');
+    page.on('dialog', accept);
+    await page.click('text=Delete highlight');
+    await page.waitForURL(/\/freeform$/);
+    check((await mistake.count()) === 0, 'saying yes deletes the highlight');
 
     // 13. Tap a highlight's text to see it in the book, then go back.
     await page.goto(base + '/book/2');

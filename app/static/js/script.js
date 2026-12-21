@@ -44,6 +44,12 @@ function offerUndo(btn, markedAt) {
     btn.after(undo);
 }
 
+// A form with data-confirm asks before it is sent. For what can't be undone.
+document.addEventListener('submit', function(e) {
+    const question = e.target.dataset.confirm;
+    if (question && !confirm(question)) e.preventDefault();
+});
+
 // Favorite and last read toggle event listeners
 document.addEventListener('click', function(e) {
     if (e.target.closest('.favorite-btn')) {

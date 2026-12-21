@@ -85,6 +85,14 @@ def update_highlight(highlight_id, kind, title, text, notes=None):
             "UPDATE highlights SET collection_id = ?, text = ?, notes = ? WHERE id = ?",
             (_collection_id(conn, kind, title), text, notes or None, highlight_id),
         )
-        conn.execute(
-            "DELETE FROM collections WHERE id NOT IN (SELECT collection_id FROM highlights)"
-        )
+        _drop_empty_collections(conn)
+
+
+def delete_highlight(highlight_id):
+    with closing(_connect()) as conn, conn:
+        conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
+        _drop_empty_collections(conn)
+
+
+def _drop_empty_collections(conn):
+    conn.execute("DELETE FROM collections WHERE id NOT IN (SELECT collection_id FROM highlights)")

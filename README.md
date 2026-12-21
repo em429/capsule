@@ -101,7 +101,7 @@ User state (favorites, archived flags and read timestamps) is kept in the state 
 
 ### Freeform highlights
 
-The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**.
+The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**. A highlight's **edit** page can also delete it for good, along with its favorite, archive and read data (archiving only hides it).
 
 On Fly that file is the only copy of what you add there; see [Backups](#backups).
 

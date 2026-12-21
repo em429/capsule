@@ -37,6 +37,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] deploy on push: pushing `main` runs the tests and `deploy.sh` through a git `pre-push` hook on the machine with the Calibre library; merging stays a manual approval
 - [x] previous and next day links on the digest page, stepping through the days that have a stored digest
 - [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
+- [x] delete a freeform highlight from its edit page, after a confirmation; its favorite, archive and read data go with it
 - [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter
@@ -46,10 +47,6 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 
 
 ## Feature ideas
-
-### Keeping data safe
-
-- **Delete a freeform highlight.** You can add and edit one, but a mistake can only be archived.
 
 ### Reviewing
 

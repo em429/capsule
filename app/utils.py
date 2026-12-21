@@ -174,6 +174,11 @@ def toggle_archived(annotation_id):
     return update_state(change)
 
 
+def forget_state(annotation_id):
+    """Drop everything stored about a highlight that has been deleted."""
+    update_state(lambda state: state.pop(str(annotation_id), None))
+
+
 # What a mark changes, saved so that it can be undone.
 _MARK_FIELDS = ("last_read", "read_count", "interval_days")
 

@@ -3,7 +3,8 @@
     python3 -m app.seed data/readwise_seed.json
 
 Safe to run again: existing highlights are left alone, and a favorite that was
-applied once is not re-applied, so unfavoriting something sticks.
+applied once is not re-applied, so unfavoriting something sticks. A highlight
+that was deleted in the app does come back.
 """
 import json
 import sys

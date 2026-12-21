@@ -31,7 +31,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import digest_today, fold_text, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
+from app.utils import digest_today, fold_text, forget_state, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
 
 SEARCH_PAGE_SIZE = 50
 
@@ -284,6 +284,15 @@ def freeform_edit(highlight_id):
     if error:
         return _freeform_page("freeform_edit.html", values, error)
     freeform_store.update_highlight(highlight_id, **values)
+    return redirect(url_for("freeform"))
+
+
+@app.route("/freeform/<highlight_id>/delete", methods=["POST"])
+def freeform_delete(highlight_id):
+    if freeform_store.get_highlight(highlight_id) is None:
+        abort(404)
+    freeform_store.delete_highlight(highlight_id)
+    forget_state(highlight_id)
     return redirect(url_for("freeform"))
 
 

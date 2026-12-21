@@ -69,7 +69,7 @@ Commands:
 | `smoke` | Runs the browser flow against the running server and writes screenshots |
 | `down` | Stops the server started by `up` |
 
-Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; a read mark can be undone, and the offer expires; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added; tapping a highlight opens it in context and back returns; the books list and search match author names; and search marks what matched and splits long results into pages.
+Each `smoke` pass checks: the front page shows 3 highlights; a favorite and a read mark are written to the state file; a read mark can be undone, and the offer expires; the front page under favorites+read filters returns exactly the one highlight that passes both and says which filters are on; focused view obeys the same filters, and "clear" there keeps the current highlight; an empty focused view shows a message; "clear" resets the filters; the digest page offers notifications with an active service worker; its day links step to a past digest and back; a highlight can be archived and restored; freeform highlights can be added, and deleted after a confirmation; tapping a highlight opens it in context and back returns; the books list and search match author names; and search marks what matched and splits long results into pages.
 
 Screenshots go to `/tmp/capsule-run/shots/`:
 
@@ -77,7 +77,7 @@ Screenshots go to `/tmp/capsule-run/shots/`:
 ls /tmp/capsule-run/shots/
 ```
 
-Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`, `07b-past-digest.png`, `08-archived.png`, `09-freeform.png`, `10-other-items.png`, `11-context.png`, `12-context-dark.png`, `13-books-by-author.png`, `14-search-by-author.png`, `15-undo.png`, `16-search-marks.png`, `17-search-page-2.png`, `18-search-page-2-dark.png`. Open one with the Read tool to check the page actually rendered.
+Files: `01-random.png`, `02-books.png`, `03-book.png`, `04-filtered-random.png`, `05-focused-filtered.png`, `06-focused-empty.png`, `07-digest.png`, `07b-past-digest.png`, `08-archived.png`, `09-freeform.png`, `10-other-items.png`, `11-context.png`, `12-context-dark.png`, `13-books-by-author.png`, `14-search-by-author.png`, `15-undo.png`, `16-search-marks.png`, `17-search-page-2.png`, `18-search-page-2-dark.png`, `19-freeform-delete.png`. Open one with the Read tool to check the page actually rendered.
 
 Server log: `/tmp/capsule-run/server.log`. Fixture library and state: `/tmp/capsule-run/metadata.db` and `/tmp/capsule-run/state.json`. The driver never reads or writes `data/`.
 
