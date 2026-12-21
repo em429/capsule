@@ -3,9 +3,9 @@
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
 
-## Open problems
+## Bugs
 
-- **The browser smoke run stops other sessions' test servers.** `driver.mjs` uses the same folder (`/tmp/capsule-run`) and port in every worktree, and `run` calls `down` even when `up` fails with "already running".
+- **The `run-capsule` driver is not safe for two sessions at once.** Every copy uses `/tmp/capsule-run` and port 5055, and `run` calls `down` even when `up` refused because a server was already running, so it stops the other session's server.
 
 ## Feature roadmap
 

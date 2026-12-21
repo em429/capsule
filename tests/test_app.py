@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import sqlite3
 import tempfile
 import threading
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -535,6 +536,20 @@ class TestRoutes(CapsuleTestCase):
         page = self.search(book="Résumé")
         self.assertIn("about a career", page)
         self.assertNotIn("about going on", page)
+
+    def test_search_matches_accents_stored_as_separate_characters(self):
+        # Some books store an accent as its own character after the letter.
+        with app.app_context():
+            add_highlight("book", "Physical Book", unicodedata.normalize("NFD", "Egy régi történet"))
+        for query in ("régi történet", "regi tortenet"):
+            with self.subTest(query=query):
+                self.assertIn("1 result ", self.search(q=query))
+
+    def test_search_keeps_marks_that_make_a_different_letter(self):
+        with app.app_context():
+            add_highlight("book", "Physical Book", "がらす")
+        self.assertIn("1 result ", self.search(q="がら"))
+        self.assertIn("0 results", self.search(q="から"))
 
     def test_search_applies_filters(self):
         with app.app_context():
