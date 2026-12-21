@@ -321,7 +321,7 @@ def shared_length(first, second):
 
 def build_plan(export, library, existing, matches):
     """Decide where every highlight goes. Writes nothing."""
-    per_book, freeform, favorites, dropped_notes = {}, [], [], []
+    per_book, freeform, favorites, notes = {}, [], [], {}
     counts = dict.fromkeys(("calibre", "freeform", "duplicate", "skipped", "unanswered"), 0)
 
     for (title, author), highlights in export.items():
@@ -357,8 +357,10 @@ def build_plan(export, library, existing, matches):
                     counts["duplicate"] += 1
                     if h["favorite"]:
                         favorites.append(same)
-                    if h["notes"] and not has_note:
-                        dropped_notes.append((title, h["notes"]))
+                    if h["notes"] and not has_note:  # and it hands over its note
+                        earlier = notes.get(same, (title, ""))[1]
+                        if h["notes"] not in earlier:
+                            notes[same] = (title, f"{earlier}\n\n{h['notes']}".strip())
                     continue
                 new_id = f"readwise-{h['hash']}"
                 annotation = {
@@ -381,7 +383,7 @@ def build_plan(export, library, existing, matches):
         "books": books,
         "seed": {"freeform": freeform, "favorites": sorted(set(favorites))},
         "counts": counts,
-        "dropped_notes": dropped_notes,
+        "notes": notes,  # {annot_id: (title, note)} for Calibre highlights that have none
     }
 
 
@@ -392,8 +394,8 @@ def _calibre_is_running():
                           stdout=subprocess.DEVNULL).returncode == 0
 
 
-def write_to_calibre(library, books, calibre_debug, backup_dir):
-    """Back up metadata.db, then add the highlights through calibre-debug."""
+def write_to_calibre(library, books, notes, calibre_debug, backup_dir):
+    """Back up metadata.db, then add the highlights and notes through calibre-debug."""
     database = library_db(library).resolve()
     os.makedirs(backup_dir, exist_ok=True)
     backup = os.path.join(backup_dir, f"metadata.before-readwise-{datetime.now():%Y%m%d-%H%M%S}.db")
@@ -404,7 +406,7 @@ def write_to_calibre(library, books, calibre_debug, backup_dir):
     script = Path(__file__).with_name("calibre_write.py").resolve()
     with tempfile.TemporaryDirectory() as tmp:
         plan_path = os.path.join(tmp, "plan.json")
-        _save_json(plan_path, {"library": str(database.parent), "books": books})
+        _save_json(plan_path, {"library": str(database.parent), "books": books, "notes": notes})
         subprocess.run([calibre_debug, "-e", str(script), "--", plan_path], check=True)
 
 
@@ -422,10 +424,10 @@ def apply(args):
     print(f"{counts['duplicate']} left out as near-duplicates of Calibre highlights, {counts['skipped']} skipped by you,"
           f" {counts['unanswered']} not answered yet")
 
-    if plan["dropped_notes"]:
-        print(f"\n{len(plan['dropped_notes'])} of the near-duplicates have a note that Calibre's copy lacks."
-              " These notes are not imported:")
-        for title, note in plan["dropped_notes"]:
+    notes = {annot_id: note for annot_id, (_, note) in plan["notes"].items()}
+    if notes:
+        print(f"\n{len(notes)} Calibre highlights without a note get the one from their near-duplicate:")
+        for title, note in plan["notes"].values():
             print(f"  {title}: {note}")
 
     if not args.write:
@@ -433,8 +435,8 @@ def apply(args):
         return
     if _calibre_is_running():
         sys.exit("Calibre is running. Close it (and its viewer) first.")
-    if plan["books"]:
-        write_to_calibre(args.library, plan["books"], args.calibre_debug,
+    if plan["books"] or notes:
+        write_to_calibre(args.library, plan["books"], notes, args.calibre_debug,
                          os.path.dirname(os.path.abspath(args.seed)))
     _save_json(args.seed, seed)
     print(f"Wrote {args.seed}. Load it with: python3 -m app.seed {args.seed}")

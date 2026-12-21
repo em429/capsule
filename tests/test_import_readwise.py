@@ -194,7 +194,14 @@ class ImportTestCase(unittest.TestCase):
             plan = self.plan_for(text, note="only in readwise", favorite=True)
             self.assertEqual((plan["books"], plan["counts"]["duplicate"]), ([], 1), text)
             self.assertEqual(plan["seed"]["favorites"], ["calibre-uuid"], text)
-            self.assertEqual(plan["dropped_notes"], [("Dune", "only in readwise")], text)
+            self.assertEqual(plan["notes"], {"calibre-uuid": ("Dune", "only in readwise")}, text)
+
+    def test_a_calibre_note_is_not_replaced(self):
+        self.plan_for(ALREADY_THERE)  # sets the annotation user
+        with sqlite3.connect(os.path.join(self.tmp.name, "metadata.db")) as conn:
+            conn.execute("UPDATE annotations SET annot_data = json_set(annot_data, '$.notes', 'mine')")
+        plan = self.plan_for(ALREADY_THERE, note="from readwise")
+        self.assertEqual((plan["notes"], plan["counts"]["duplicate"]), ({}, 1))
 
     def test_different_and_short_highlights_are_imported(self):
         for text in ("Something else entirely, also long enough to be compared properly.", "library"):

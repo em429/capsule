@@ -53,7 +53,7 @@ CALIBRE_DB=/path/to/metadata.db ./deploy.sh
 
 ## Architecture rules
 
-- **The app never writes to the Calibre DB.** `get_db_connection()` opens it with `mode=ro`. The one exception in the repo is the one-time importer (`tools/`), which writes through Calibre's own API under the annotation user `readwise`.
+- **The app never writes to the Calibre DB.** `get_db_connection()` opens it with `mode=ro`. The one exception in the repo is the one-time importer (`tools/`), which writes through Calibre's own API: new highlights under the annotation user `readwise`, and notes onto existing highlights that have none.
 - **Freeform highlights live in `FREEFORM_DB`** (`app/freeform.py`), a second SQLite file the app does write. The temp views union it in, and each collection appears as a book with a negative id (`b.kind` is `book` or `other`), so ordinary queries include it without extra code. Book routes use `<int(signed=True):book_id>`.
 - **Book text for the context view lives in `CONTEXT_DB`**, built from the library by `tools/extract_context.py` and uploaded by `deploy.sh`. The app can't read book files. Highlights are located by their text; `spine_index` / `start_cfi` only say where to look first. Bump `EXTRACTOR_VERSION` when extraction changes. `/context/<id>` shows any highlight by id, archived ones too, since the user asked for that one.
 - **A highlight may have no position** (`spine_index` / `start_cfi` are NULL for imported and freeform ones). Don't build a viewer link for those.
