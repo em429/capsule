@@ -2,9 +2,12 @@
 
 The single tracker for open problems, bugs, and the feature roadmap. When you fix an item, delete it here. Git history keeps the record.
 
-
 ## Bugs
 
+- **1,859 highlights carry a deletion marker from a web user.** Review them and find out why they were deleted, and whether that was intentional or a mistake. The desktop viewer's copy is still live, so Capsule shows them. Known so far (local `metadata.db`, 2026-12-21):
+  - They are mostly not duplicates: only 6 have the same text as another live highlight in the same book (4 of those at the same position too).
+  - The markers fall on four days: 2023-03-27 (1,364), 2024-10-19 (414), 2023-01-09 (79) and 2024-06-01 (2). That suggests bulk operations, such as a sync, more than one-by-one deletion (not verified).
+  - They come from 29 of the 84 books with highlights.
 - **The `run-capsule` driver is not safe for two sessions at once.** Every copy uses `/tmp/capsule-run` and port 5055, and `run` calls `down` even when `up` refused because a server was already running, so it stops the other session's server.
 
 ## Feature roadmap
@@ -44,7 +47,7 @@ The single tracker for open problems, bugs, and the feature roadmap. When you fi
 - [x] undo "mark as read" for ten seconds after the tap
 - [x] log every read time, for a future reading history and streak view
 - [x] search results mark the matched words, and long result lists are split into pages of 50
-
+- [ ] would it make sense to merge context view into focused? when opening focused view from timestamp, it wouldnt show the context. when clicking the text it would.
 
 ## Feature ideas
 

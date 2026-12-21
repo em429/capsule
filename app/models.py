@@ -56,7 +56,11 @@ def _create_views(conn):
 
     A highlight's `id` is Calibre's annot_id (the highlight's uuid), not the row id:
     Calibre deletes and re-inserts a book's rows whenever the viewer saves, so row ids
-    change, and anything keyed on them (favorites, read marks) would detach."""
+    change, and anything keyed on them (favorites, read marks) would detach.
+
+    Calibre keeps a row per user, so one id can have several. A deletion leaves a row
+    without text, even where another user's copy still has it; those are left out, or a
+    lookup by id can land on one."""
     # Calibre stores a comma inside an author's name as '|'.
     books = """
         SELECT id, title, 'book' AS kind,
@@ -74,6 +78,7 @@ def _create_views(conn):
                JSON_EXTRACT(annot_data, '$.start_cfi') AS start_cfi,
                JSON_EXTRACT(annot_data, '$.toc_family_titles') AS chapter_array
         FROM main.annotations
+        WHERE JSON_EXTRACT(annot_data, '$.highlighted_text') != ''
         """
 
     # Freeform collections appear as books with negative ids. The file only exists
