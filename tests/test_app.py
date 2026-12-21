@@ -1311,6 +1311,18 @@ class TestFreeform(CapsuleTestCase):
             self.assertEqual(get_review_stats()["total"], 7)
             self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
 
+    def test_adding_keeps_the_type_and_title_for_the_next_passage(self):
+        self.csrf_headers()
+        page = self.client.post("/freeform", follow_redirects=True, data={
+            "csrf_token": "test-csrf-token", "kind": "other", "title": "Salt & Pepper #2",
+            "text": "From paper", "notes": "margin",
+        }).get_data(as_text=True)
+        form = page.split('<form method="post" action="/freeform"')[1].split("</form>")[0]
+        self.assertIn('<option value="other" selected>', form)
+        self.assertIn('value="Salt &amp; Pepper #2"', form)
+        self.assertNotIn("From paper", form)
+        self.assertNotIn("margin", form)
+
     def test_a_source_shows_where_the_chapter_name_would(self):
         with app.app_context():
             add_highlight("other", "Essays", "Filed", highlight_id="ff-src", source="On Gambling")
