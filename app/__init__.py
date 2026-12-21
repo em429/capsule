@@ -5,13 +5,15 @@ from datetime import date
 
 from flask import Flask, Response, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
-from app import push
+from app import freeform as freeform_store, push
+from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
     get_books_with_annotations,
     get_book_annotations,
     get_favorited_annotations,
     get_archived_annotations,
+    get_freeform_annotations,
     get_all_annotations,
     get_recent_books,
     get_flashback_annotations,
@@ -105,6 +107,11 @@ def check_csrf_token():
         abort(403)
 
 
+@app.before_request
+def migrate_state():
+    migrate_row_ids()
+
+
 def get_filter_params():
     favorite_filter = session.get('favorite_filter')
     read_filter = session.get('read_filter')
@@ -122,18 +129,21 @@ def index():
 @app.route("/books", methods=["GET"])
 def books_list():
     favorite_filter, read_filter = get_filter_params()
-    books = get_books_with_annotations()
+    # "Books" and "Other items" share the list at the bottom; ?show=other picks the second.
+    show = "other" if request.args.get("show") == "other" else "book"
+    books = [b for b in get_books_with_annotations() if b["kind"] == show]
     recent_books = get_recent_books()
     flashback_data = get_flashback_annotations(favorite_filter, read_filter)
     return render_template(
         "books.html",
         recent_books=recent_books,
         books=books,
+        show=show,
         flashback_data=flashback_data
     )
 
 
-@app.route("/book/<int:book_id>", methods=["GET"])
+@app.route("/book/<int(signed=True):book_id>", methods=["GET"])
 def book_annotations(book_id):
     favorite_filter, read_filter = get_filter_params()
     book_data = get_book_annotations(book_id, favorite_filter, read_filter)
@@ -142,20 +152,30 @@ def book_annotations(book_id):
     return render_template("book.html", book_data=book_data, favorite_filter=favorite_filter, read_filter=read_filter)
 
 
-@app.route("/toggle_favorite/<int:annotation_id>", methods=["POST"])
+def _reject_row_id(annotation_id):
+    # A page opened before the move to annot_id still posts row ids. Storing one would
+    # let the migration attach it to whichever highlight has that row now.
+    if annotation_id.isdigit():
+        abort(404)
+
+
+@app.route("/toggle_favorite/<annotation_id>", methods=["POST"])
 def toggle_favorite_route(annotation_id):
+    _reject_row_id(annotation_id)
     # Return the state the server actually stored, so a page open in two tabs
     # doesn't flip its button to the wrong value.
     return jsonify({"success": True, "is_favorite": toggle_favorite(annotation_id)})
 
 
-@app.route("/toggle_archived/<int:annotation_id>", methods=["POST"])
+@app.route("/toggle_archived/<annotation_id>", methods=["POST"])
 def toggle_archived_route(annotation_id):
+    _reject_row_id(annotation_id)
     return jsonify({"success": True, "is_archived": toggle_archived(annotation_id)})
 
 
-@app.route("/update_last_read/<int:annotation_id>", methods=["POST"])
+@app.route("/update_last_read/<annotation_id>", methods=["POST"])
 def update_last_read_route(annotation_id):
+    _reject_row_id(annotation_id)
     new_timestamp = update_last_read(annotation_id)
     # Format on the server so the displayed time matches the one rendered into the page.
     return jsonify({
@@ -178,11 +198,63 @@ def archived():
     return render_template("archived.html", archived_annotations=get_archived_annotations())
 
 
+def _freeform_form():
+    """The submitted add/edit fields, and what is wrong with them (or None)."""
+    values = {
+        name: request.form.get(name, "").replace("\r\n", "\n").strip()
+        for name in ("kind", "title", "text", "notes")
+    }
+    if values["kind"] not in freeform_store.KINDS:
+        return values, "Pick a type."
+    if not values["title"] or not values["text"]:
+        return values, "A title and some text are required."
+    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > 20000:
+        return values, "That is too long."
+    return values, None
+
+
+def _freeform_page(template, values, error):
+    collections = get_freeform_annotations()
+    return render_template(
+        template,
+        collections=collections,
+        titles=sorted({c["book_title"] for c in collections.values()}),
+        kinds=freeform_store.KINDS,
+        values=values,
+        error=error,
+    ), 400 if error else 200
+
+
+@app.route("/freeform", methods=["GET", "POST"])
+def freeform():
+    if request.method == "GET":
+        return _freeform_page("freeform.html", {}, None)
+    values, error = _freeform_form()
+    if error:
+        return _freeform_page("freeform.html", values, error)
+    freeform_store.add_highlight(**values)
+    return redirect(url_for("freeform"))
+
+
+@app.route("/freeform/<highlight_id>/edit", methods=["GET", "POST"])
+def freeform_edit(highlight_id):
+    stored = freeform_store.get_highlight(highlight_id)
+    if stored is None:
+        abort(404)
+    if request.method == "GET":
+        return _freeform_page("freeform_edit.html", stored, None)
+    values, error = _freeform_form()
+    if error:
+        return _freeform_page("freeform_edit.html", values, error)
+    freeform_store.update_highlight(highlight_id, **values)
+    return redirect(url_for("freeform"))
+
+
 @app.route("/focused", methods=["GET"])
 def focused_view():
     favorite_filter, read_filter = get_filter_params()
     book_id = request.args.get("book_id", type=int)
-    annotation_id = request.args.get("annotation_id", type=int)
+    annotation_id = request.args.get("annotation_id")
     index = request.args.get("index", 0, type=int)
     # archived=1 (from the archived page) steps through archived highlights only,
     # unfiltered, like that page. None keeps it out of the URLs otherwise.
@@ -234,7 +306,7 @@ def focused_view():
     )
 
 
-@app.route("/focus/<int:annotation_id>", methods=["GET"])
+@app.route("/focus/<annotation_id>", methods=["GET"])
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
     archived = request.args.get("archived", type=int)

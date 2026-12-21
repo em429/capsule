@@ -34,13 +34,50 @@ DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total
 NOT_ARCHIVED = "a.id NOT IN (SELECT value FROM json_each(?))"
 
 
-def get_db_connection():
-    # Read-only. as_uri() escapes characters such as '?' and '#' in the path,
+def _read_only_uri(path):
+    # as_uri() escapes characters such as '?' and '#' in the path,
     # which a plain f-string would let break the URI.
-    path = Path(os.path.abspath(current_app.config["DB_PATH"])).as_uri()
-    conn = sqlite3.connect(f"{path}?mode=ro", uri=True)
+    return f"{Path(os.path.abspath(path)).as_uri()}?mode=ro"
+
+
+def get_db_connection():
+    conn = sqlite3.connect(_read_only_uri(current_app.config["DB_PATH"]), uri=True)
     conn.row_factory = sqlite3.Row
+    _create_views(conn)
     return conn
+
+
+def _create_views(conn):
+    """Every query reads these two temporary views, never the Calibre tables directly.
+
+    A highlight's `id` is Calibre's annot_id (the highlight's uuid), not the row id:
+    Calibre deletes and re-inserts a book's rows whenever the viewer saves, so row ids
+    change, and anything keyed on them (favorites, read marks) would detach."""
+    books = "SELECT id, title, 'book' AS kind FROM main.books"
+    annotations = """
+        SELECT annot_id AS id, book, timestamp,
+               JSON_EXTRACT(annot_data, '$.highlighted_text') AS highlighted_text,
+               JSON_EXTRACT(annot_data, '$.notes') AS notes,
+               JSON_EXTRACT(annot_data, '$.spine_index') AS spine_index,
+               JSON_EXTRACT(annot_data, '$.start_cfi') AS start_cfi,
+               JSON_EXTRACT(annot_data, '$.toc_family_titles') AS chapter_array
+        FROM main.annotations
+        """
+
+    # Freeform collections appear as books with negative ids. The file only exists
+    # once something has been added to it.
+    freeform = current_app.config["FREEFORM_DB"]
+    if os.path.exists(freeform):
+        conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
+        books += " UNION ALL SELECT -id, title, kind FROM freeform.collections"
+        annotations += """
+            UNION ALL
+            SELECT id, -collection_id, timestamp, text, notes, NULL, NULL, NULL
+            FROM freeform.highlights
+            """
+
+    conn.execute(f"CREATE TEMP VIEW all_books AS {books}")
+    conn.execute(f"CREATE TEMP VIEW all_annotations AS {annotations}")
 
 
 def _fetch(query, params=()):
@@ -78,8 +115,8 @@ def _weighted_pick_ids(favorite_filter, read_filter, count, now):
     rows = _fetch(
         f"""
         SELECT a.id
-        FROM annotations a
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
         (archived_ids_json(state),),
@@ -132,8 +169,8 @@ def get_review_stats(now=None):
     rows = _fetch(
         f"""
         SELECT a.id
-        FROM annotations a
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
         (archived_ids_json(state),),
@@ -190,8 +227,8 @@ def get_review_stats(now=None):
     stats["archived"] = _fetch(
         """
         SELECT COUNT(*) AS count
-        FROM annotations a
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
           AND a.id IN (SELECT value FROM json_each(?));
         """,
         (archived_ids_json(state),),
@@ -207,12 +244,12 @@ def get_review_stats(now=None):
 
 def get_books_with_annotations():
     query = f"""
-    SELECT b.id, b.title, COUNT(a.id) AS annotation_count
-    FROM books b
-    JOIN annotations a ON a.book = b.id
-    WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+    SELECT b.id, b.title, b.kind, COUNT(a.id) AS annotation_count
+    FROM all_books b
+    JOIN all_annotations a ON a.book = b.id
+    WHERE a.highlighted_text != ''
       AND {NOT_ARCHIVED}
-    GROUP BY b.id, b.title
+    GROUP BY b.id, b.title, b.kind
     ORDER BY b.title;
     """
 
@@ -221,6 +258,7 @@ def get_books_with_annotations():
             "book_id": row["id"],
             "book_title": row["title"],
             "annotation_count": row["annotation_count"],
+            "kind": row["kind"],
         }
         for row in _fetch(query, (archived_ids_json(load_state()),))
     ]
@@ -228,15 +266,15 @@ def get_books_with_annotations():
 
 def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
     query = """
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.title, b.id as book_id
-    FROM annotations a
-    JOIN books b ON a.book = b.id
-    WHERE a.book = ? AND JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
+    WHERE a.book = ? AND a.highlighted_text != ''
     ORDER BY a.timestamp;
     """
 
@@ -280,15 +318,15 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
 
 def get_favorited_annotations():
     query = f"""
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
-    FROM annotations a
-    JOIN books b ON a.book = b.id
-    WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
+    WHERE a.highlighted_text != ''
       AND {NOT_ARCHIVED}
     ORDER BY b.title, a.timestamp;
     """
@@ -332,15 +370,15 @@ def get_archived_annotations():
     state = load_state()
     rows = _fetch(
         """
-        SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-               JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-               JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-               JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-               JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+        SELECT a.id, a.highlighted_text,
+               a.notes,
+               a.spine_index,
+               a.start_cfi,
+               a.chapter_array,
                a.timestamp, b.id as book_id, b.title as book_title
-        FROM annotations a
-        JOIN books b ON a.book = b.id
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != ''
           AND a.id IN (SELECT value FROM json_each(?))
         ORDER BY b.title, a.timestamp;
         """,
@@ -370,17 +408,58 @@ def get_archived_annotations():
     return archived
 
 
+def get_freeform_annotations():
+    """Freeform highlights grouped by collection. Not filtered, like the favorites page."""
+    state = load_state()
+    rows = _fetch(
+        f"""
+        SELECT a.id, a.highlighted_text, a.notes, a.timestamp,
+               b.id as book_id, b.title as book_title, b.kind
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE b.id < 0 AND {NOT_ARCHIVED}
+        ORDER BY b.kind, b.title, a.timestamp;
+        """,
+        (archived_ids_json(state),),
+    )
+
+    collections = {}
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        collection = collections.setdefault(
+            row["book_id"],
+            {"book_title": row["book_title"], "kind": row["kind"], "annotations": []},
+        )
+        collection["annotations"].append(
+            {
+                "id": row["id"],
+                "book_id": row["book_id"],
+                "book_title": row["book_title"],
+                "text": row["highlighted_text"],
+                "notes": row["notes"],
+                "spine_index": None,
+                "start_cfi": None,
+                "timestamp": row["timestamp"],
+                "chapter_name": "",
+                "is_favorite": is_fav,
+                "last_read": last_read,
+                "is_archived": False,
+            }
+        )
+    return collections
+
+
 def get_all_annotations(favorite_filter=None, read_filter=None):
     query = f"""
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
-    FROM annotations a
-    JOIN books b ON a.book = b.id
-    WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
+    WHERE a.highlighted_text != ''
       AND {NOT_ARCHIVED}
     ORDER BY a.timestamp DESC, b.title;
     """
@@ -420,10 +499,11 @@ def get_recent_books():
             MAX(a.timestamp) AS latest_annotation,
             ROW_NUMBER() OVER (ORDER BY MAX(a.timestamp) DESC) AS rank
         FROM
-            books b
-            JOIN annotations a ON b.id = a.book
+            all_books b
+            JOIN all_annotations a ON b.id = a.book
         WHERE
-            JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+            a.highlighted_text != ''
+            AND b.kind = 'book'
             AND {NOT_ARCHIVED}
         GROUP BY
             b.id, b.title
@@ -462,9 +542,9 @@ def get_flashback_annotations(favorite_filter=None, read_filter=None):
         picked_ids = _pick_matching_ids(
             f"""
             SELECT a.id
-            FROM annotations a
-            JOIN books b ON a.book = b.id
-            WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+            FROM all_annotations a
+            JOIN all_books b ON a.book = b.id
+            WHERE a.highlighted_text != ''
               AND a.timestamp BETWEEN ? AND ?
               AND {NOT_ARCHIVED}
             ORDER BY RANDOM();
@@ -493,8 +573,8 @@ def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=
     rows = _fetch(
         f"""
         SELECT a.id
-        FROM annotations a
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
         (archived_ids_json(state),),
@@ -569,8 +649,8 @@ def _pick_for_digest(state, now, exclude):
     for row in _fetch(
         f"""
         SELECT a.id
-        FROM annotations a
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
         (archived_ids_json(state),),
@@ -590,16 +670,16 @@ def _pick_for_digest(state, now, exclude):
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     query = f"""
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
-    FROM annotations a
-    JOIN books b ON a.book = b.id
-    WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
-      AND JSON_EXTRACT(a.annot_data, '$.notes') != ''
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
+    WHERE a.highlighted_text != ''
+      AND a.notes != ''
       AND {NOT_ARCHIVED}
     ORDER BY b.title, a.timestamp;
     """
@@ -646,14 +726,14 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     limited to `book_id` when given. An empty term matches every highlight, so a
     book alone can be browsed."""
     term = term.strip()
-    conditions = ["JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''"]
+    conditions = ["a.highlighted_text != ''"]
     params = []
 
     if term:
         pattern = f"%{_escape_like(term)}%"
         conditions.append(
-            "(JSON_EXTRACT(a.annot_data, '$.highlighted_text') LIKE ? ESCAPE '\\'"
-            " OR JSON_EXTRACT(a.annot_data, '$.notes') LIKE ? ESCAPE '\\')"
+            "(a.highlighted_text LIKE ? ESCAPE '\\'"
+            " OR a.notes LIKE ? ESCAPE '\\')"
         )
         params += [pattern, pattern]
 
@@ -666,14 +746,14 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     params.append(archived_ids_json(state))
 
     query = f"""
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
-    FROM annotations a
-    JOIN books b ON a.book = b.id
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
     WHERE {' AND '.join(conditions)}
     ORDER BY a.timestamp DESC, b.title;
     """
@@ -749,14 +829,14 @@ def _get_annotations_by_ids(annotation_ids):
 
     placeholders = ",".join("?" for _ in annotation_ids)
     query = f"""
-    SELECT a.id, JSON_EXTRACT(a.annot_data, '$.highlighted_text') as highlighted_text,
-           JSON_EXTRACT(a.annot_data, '$.notes') as notes,
-           JSON_EXTRACT(a.annot_data, '$.spine_index') as spine_index,
-           JSON_EXTRACT(a.annot_data, '$.start_cfi') as start_cfi,
-           JSON_EXTRACT(a.annot_data, '$.toc_family_titles') as chapter_array,
+    SELECT a.id, a.highlighted_text,
+           a.notes,
+           a.spine_index,
+           a.start_cfi,
+           a.chapter_array,
            a.timestamp, b.title as book_title, b.id as book_id
-    FROM annotations a
-    JOIN books b ON a.book = b.id
+    FROM all_annotations a
+    JOIN all_books b ON a.book = b.id
     WHERE a.id IN ({placeholders});
     """
 

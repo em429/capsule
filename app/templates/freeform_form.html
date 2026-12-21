@@ -1,0 +1,22 @@
+{% macro freeform_fields(values, titles) %}
+{% set input_classes = "w-full px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 dark:placeholder:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500" %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="flex space-x-2">
+  <label for="freeform-kind" class="sr-only">Type</label>
+  <select id="freeform-kind" name="kind" class="px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900">
+    {% for value, label in kinds.items() %}
+    <option value="{{ value }}" {% if values.get('kind') == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label for="freeform-title" class="sr-only">Title or category</label>
+  <input id="freeform-title" name="title" required maxlength="500" list="freeform-titles" autocomplete="off"
+         placeholder="Book title or category" value="{{ values.get('title', '') }}" class="{{ input_classes }}">
+  <datalist id="freeform-titles">
+    {% for title in titles %}<option value="{{ title }}"></option>{% endfor %}
+  </datalist>
+</div>
+<label for="freeform-text" class="sr-only">Highlight</label>
+<textarea id="freeform-text" name="text" required maxlength="20000" rows="4" placeholder="What do you want to remember?" class="{{ input_classes }}">{{ values.get('text', '') }}</textarea>
+<label for="freeform-notes" class="sr-only">Note</label>
+<textarea id="freeform-notes" name="notes" maxlength="20000" rows="2" placeholder="Note (optional)" class="{{ input_classes }}">{{ values.get('notes') or '' }}</textarea>
+{% endmacro %}

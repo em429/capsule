@@ -55,7 +55,7 @@ def read_archived(state, annotation_id):
 
 def archived_ids_json(state):
     """Archived annotation ids as a JSON array, the parameter for models.NOT_ARCHIVED."""
-    return json.dumps([int(key) for key, entry in state.items() if entry.get("archived")])
+    return json.dumps([key for key, entry in state.items() if entry.get("archived")])
 
 
 def read_count(state, annotation_id):

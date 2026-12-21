@@ -30,6 +30,7 @@ swap_size_mb = 256
   BOOKS_DB_PATH = "/data/metadata.db"
   HIGHLIGHTS_STATE_FILE = "/data/state.json"
   DIGEST_FILE = "/data/digests.json"
+  FREEFORM_DB = "/data/freeform.db"
   PUSH_FILE = "/data/push.json"
   PUSH_SCHEDULER = "1"
   PUSH_TIME = "14:00"
