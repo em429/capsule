@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from flask import current_app, has_request_context, request
 
+from app.context import CONTEXT_CHARS, MORE_CHARS
 from app.review import default_interval_days, next_interval_days
 
 
@@ -114,6 +115,24 @@ def load_push():
 
 def load_login_failures():
     return _read_json(current_app.config["LOGIN_FAILURES_FILE"])
+
+
+# What the settings page can change: name -> (default, lowest, highest).
+SETTINGS = {
+    "context_chars": (CONTEXT_CHARS, 100, 5000),    # Text first shown on each side of a highlight.
+    "context_more_chars": (MORE_CHARS, 100, 5000),  # Added by "show earlier" or "show later".
+}
+
+
+def read_setting(name):
+    """The saved value, or the default if there is none or it isn't one the page would take."""
+    default, lowest, highest = SETTINGS[name]
+    value = _load("SETTINGS_FILE").get(name)
+    return value if type(value) is int and lowest <= value <= highest else default
+
+
+def save_settings(values):
+    _locked_update(current_app.config["SETTINGS_FILE"], lambda settings: settings.update(values))
 
 
 def read_flags(state, annotation_id):

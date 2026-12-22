@@ -32,6 +32,7 @@ const paths = {
   logins: join(runDir, 'login_failures.json'),
   freeform: join(runDir, 'freeform.db'),
   context: join(runDir, 'context.db'),
+  settings: join(runDir, 'settings.json'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
   port: join(runDir, 'server.port'),
@@ -106,6 +107,7 @@ async function up() {
   // The smoke run is refused once on purpose, and those add up to a lockout.
   rmSync(paths.logins, { force: true });
   rmSync(paths.freeform, { force: true });
+  rmSync(paths.settings, { force: true });
   rmSync(paths.context, { force: true });
 
   execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
@@ -129,6 +131,7 @@ async function up() {
       LOGIN_FAILURES_FILE: paths.logins,
       FREEFORM_DB: paths.freeform,
       CONTEXT_DB: paths.context,
+      SETTINGS_FILE: paths.settings,
       SECRET_KEY: 'run-capsule',
       AUTH_USERNAME: authUser,
       AUTH_PASSWORD: authPassword,
@@ -716,6 +719,38 @@ async function smoke() {
       'stats cards open their pages, and favorites counts what it lists',
     );
     await page.screenshot({ path: join(paths.shots, '27-favorites-summary.png') });
+
+    const viewport = page.viewportSize();
+    // 18b. Settings are saved on their page, and export downloads a file.
+    await page.goto(base + '/settings');
+    await page.fill('input[name="context_chars"]', '900');
+    await page.getByRole('button', { name: 'save' }).click();
+    await page.waitForURL(/saved=1/);
+    check((await page.inputValue('input[name="context_chars"]')) === '900', 'a setting is saved');
+    await page.screenshot({ path: join(paths.shots, '53-settings.png'), fullPage: true });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.screenshot({ path: join(paths.shots, '54-settings-phone-dark.png'), fullPage: true });
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: 'light' });
+    // A download goes without the header this browser logs in with, so log in through the
+    // form, as a person does.
+    const visitor = await browser.newContext();
+    const exporter = await visitor.newPage();
+    await exporter.goto(base + '/settings');
+    await exporter.fill('input[name="username"]', authUser);
+    await exporter.fill('input[name="password"]', authPassword);
+    await exporter.click('form button[type="submit"]');
+    await exporter.waitForURL(/\/settings/);
+    const [download] = await Promise.all([
+      exporter.waitForEvent('download'),
+      exporter.getByRole('link', { name: 'Markdown' }).click(),
+    ]);
+    check(/^capsule-\d{4}-\d\d-\d\d\.md$/.test(download.suggestedFilename()), 'export downloads a dated file');
+    check(readFileSync(await download.path(), 'utf8').startsWith('# Capsule export'), 'the file holds the export');
+    await visitor.close();
+    await page.goto(base + '/book/2');
+    await page.screenshot({ path: join(paths.shots, '55-book-export.png') });
 
     // 19. A book page can be listed by position in the book, under chapter headings.
     await page.goto(base + '/book/2');

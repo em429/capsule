@@ -97,6 +97,7 @@ All settings are environment variables.
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone dates are shown in, and that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
+| `SETTINGS_FILE` | `data/settings.json` | What the settings page saves. |
 | `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
@@ -109,6 +110,10 @@ All settings are environment variables.
 | `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
 User state (favorites, tags, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so the app never writes to Calibre.
+
+### Export
+
+The **settings** page, under "more", downloads every highlight as Markdown or JSON, with its notes, tags and favorite mark. A book page and a tag page have the same two links for their own highlights. Archived highlights are included and marked, the trash is left out, and filters and "favorites only" don't apply.
 
 ### Freeform highlights
 
@@ -134,7 +139,7 @@ The link takes `kind` (`book` or `other`), `title`, `notes`, `tags` (comma-separ
 
 ### Highlights in context
 
-Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked. **show earlier** and **show later** widen one side at a time without moving your place, carrying on into the neighbouring chapter. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on.
+Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked. **show earlier** and **show later** widen one side at a time without moving your place, carrying on into the neighbouring chapter. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on. The **settings** page sets how much text is shown at first and how much each tap adds, 400 characters each to start with.
 
 The app can't read your book files, so their text is extracted first, on the machine that has the library:
 
@@ -191,7 +196,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 
 #### Backups
 
-Favorites, tags, archived flags, read history (`state.json`), freeform highlights and notes written in Capsule (`freeform.db`), notification settings (`push.json`) and past digests (`digests.json`) exist only on the Fly volume. `deploy.sh` copies them into `data/backups/` before it deploys. To do it at any other time:
+Favorites, tags, archived flags, read history (`state.json`), freeform highlights and notes written in Capsule (`freeform.db`), notification settings (`push.json`), past digests (`digests.json`) and the settings page's choices (`settings.json`) exist only on the Fly volume. `deploy.sh` copies them into `data/backups/` before it deploys. To do it at any other time:
 
 ```bash
 venv/bin/python -m tools.backup
@@ -272,7 +277,7 @@ The Shortcut stores your login password, so keep the phone locked with a passcod
 
 The text is built on the server, so the date is correct even if your phone is in another time zone. If the notification is truncated, open `/digest/today` in Safari instead, which shows the full cards.
 
-On Fly.io, `fly.toml` already puts `DIGEST_FILE` and `PUSH_FILE` on the volume so they survive deploys.
+On Fly.io, `fly.toml` already puts `DIGEST_FILE`, `PUSH_FILE` and `SETTINGS_FILE` on the volume so they survive deploys.
 
 ### Project layout
 

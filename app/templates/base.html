@@ -35,6 +35,7 @@
         ('archived', 'archived', url_for('archived')),
         ('trash', 'trash', url_for('trash')),
         ('stats', 'stats', url_for('stats')),
+        ('settings', 'settings', url_for('settings')),
     ] %}
     <nav data-main-nav class="sticky top-0 z-10 text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200">
         <div class="flex flex-wrap justify-between items-center gap-x-1 px-2 py-1 max-w-2xl text-sm sm:justify-start sm:gap-x-4 sm:px-5 sm:text-base">
@@ -92,7 +93,7 @@
             />
         </a>
 
-        {% if request.endpoint not in ['focused_view', 'review_session', 'stats', 'books_list', 'digest', 'login', 'freeform_edit', 'rename_tag_route', 'delete_tag_route', 'trash'] %}
+        {% if request.endpoint not in ['focused_view', 'review_session', 'stats', 'books_list', 'digest', 'login', 'freeform_edit', 'rename_tag_route', 'delete_tag_route', 'trash', 'settings'] %}
         <!-- Navigation HUD. Full-width layer that ignores clicks; the same container width as <main> keeps the buttons at the list's right edge. -->
         <div class="fixed right-0 bottom-0 left-0 pointer-events-none">
             <div class="container px-3 pb-5 max-w-2xl">

@@ -164,7 +164,7 @@ class CapsuleTestCase(unittest.TestCase):
         cls.freeform_path = os.path.join(cls._tmpdir.name, "freeform.db")
         cls.failures_path = os.path.join(cls._tmpdir.name, "login_failures.json")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD", "LOGIN_FAILURES_FILE", "TRUST_FLY_CLIENT_IP")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD", "LOGIN_FAILURES_FILE", "TRUST_FLY_CLIENT_IP", "SETTINGS_FILE")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
@@ -174,6 +174,7 @@ class CapsuleTestCase(unittest.TestCase):
             PUSH_FILE=os.path.join(cls._tmpdir.name, "push.json"),
             AUTH_PASSWORD=TEST_PASSWORD,
             LOGIN_FAILURES_FILE=cls.failures_path,
+            SETTINGS_FILE=os.path.join(cls._tmpdir.name, "settings.json"),
             TRUST_FLY_CLIENT_IP=True,
             TESTING=True,
         )
@@ -185,7 +186,8 @@ class CapsuleTestCase(unittest.TestCase):
 
     def setUp(self):
         # Every test starts with no favorites or read marks.
-        for path in (self.state_path, self.digest_path, self.freeform_path, self.failures_path):
+        for path in (self.state_path, self.digest_path, self.freeform_path, self.failures_path,
+                     app.config["SETTINGS_FILE"]):
             if os.path.exists(path):
                 os.remove(path)
         self.client = app.test_client()
@@ -2012,7 +2014,7 @@ class TestReadTimeOnPages(CapsuleTestCase):
 
 class TestNavigation(CapsuleTestCase):
     PRIMARY = ["/", "/books", "/favorites", "/due", "/digest/today", "/search"]
-    MORE = ["/freeform", "/highlights_with_notes", "/tags", "/archived", "/trash", "/stats"]
+    MORE = ["/freeform", "/highlights_with_notes", "/tags", "/archived", "/trash", "/stats", "/settings"]
 
     def page(self, path):
         response = self.client.get(path)

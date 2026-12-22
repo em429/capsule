@@ -42,6 +42,7 @@ swap_size_mb = 256
   FREEFORM_DB = "/data/freeform.db"
   CONTEXT_DB = "/data/context.db"
   PUSH_FILE = "/data/push.json"
+  SETTINGS_FILE = "/data/settings.json"
   LOGIN_FAILURES_FILE = "/data/login_failures.json"
   PUSH_SCHEDULER = "1"
   PUSH_TIME = "14:00"

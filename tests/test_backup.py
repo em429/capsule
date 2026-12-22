@@ -123,6 +123,15 @@ class TestBackup(unittest.TestCase):
         [digests_copy] = self.copies("digests-*.json")
         self.assertEqual(json.loads(digests_copy.read_text()), digests)
 
+    def test_copies_the_settings(self):
+        (self.server / "data" / "settings.json").write_text(json.dumps({"context_chars": 900}))
+
+        status, _, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        [copy] = self.copies("settings-*.json")
+        self.assertEqual(json.loads(copy.read_text()), {"context_chars": 900})
+
     def test_notes_written_in_the_app_are_in_the_copy(self):
         live = str(self.server / "data" / "freeform.db")
         with mock.patch.dict(app.config, FREEFORM_DB=live), app.app_context():

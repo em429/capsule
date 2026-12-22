@@ -4,8 +4,8 @@
 
 state.json holds favorites, tags, archive flags and read history; freeform.db holds the
 highlights added in the app and the notes written there; push.json the key and devices for
-notifications; digests.json which highlights each day's digest picked. Each run that finds a changed file adds a dated copy,
-and the newest KEEP of each are kept. deploy.sh runs this before it deploys.
+notifications; digests.json which highlights each day's digest picked; settings.json what the
+settings page saved. Each run that finds a changed file adds a dated copy, and the newest KEEP of each are kept. deploy.sh runs this before it deploys.
 """
 import argparse
 import hashlib
@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # fly reads fly.toml from here
-FILES = ("state.json", "freeform.db", "push.json", "digests.json")
+FILES = ("state.json", "freeform.db", "push.json", "digests.json", "settings.json")
 KEEP = 30
 REMOTE_PYTHON = "/app/.venv/bin/python"
 TIMEOUT_SECONDS = 120

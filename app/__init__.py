@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import io
 import math
 import re
 import secrets
@@ -7,10 +8,10 @@ import time
 import sqlite3
 from datetime import date
 
-from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
+from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, send_file, session, get_template_attribute
 from werkzeug.exceptions import HTTPException
 from config import Config
-from app import context as book_context, freeform as freeform_store, login_limit, push, related as related_words
+from app import context as book_context, export as exporting, freeform as freeform_store, login_limit, push, related as related_words
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -45,12 +46,13 @@ from app.models import (
     get_saved_place,
     get_context_books,
     get_book_info,
+    get_export_books,
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, read_setting, save_settings, SETTINGS, VOCABULARY_TAG
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -665,6 +667,7 @@ def _excerpt(annotation, earlier, later):
     elif not sections:
         view["problem"] = "This book's text hasn't been extracted yet. Deploy again, or run tools.extract_context."
     else:
+        first, more = read_setting("context_chars"), read_setting("context_more_chars")
         found = book_context.locate(
             sections, annotation["text"], annotation["spine_index"], annotation["start_cfi"]
         )
@@ -673,8 +676,8 @@ def _excerpt(annotation, earlier, later):
         else:
             view["paragraphs"], view["has_before"], view["has_after"] = book_context.excerpt(
                 found,
-                before=book_context.CONTEXT_CHARS + earlier * book_context.MORE_CHARS,
-                after=book_context.CONTEXT_CHARS + later * book_context.MORE_CHARS,
+                before=first + earlier * more,
+                after=first + later * more,
             )
             view["approximate"] = not found["exact"]
     return view
@@ -1009,6 +1012,54 @@ def stats():
         unread_weight=UNREAD_WEIGHT,
         min_weight=MIN_WEIGHT,
     )
+
+
+EXPORT_FORMATS = {"md": "text/markdown", "json": "application/json"}
+
+
+@app.route("/export", methods=["GET"])
+def export():
+    """A file of every highlight, or with book_id or tag, of that book's or tag's."""
+    extension = request.args.get("format")
+    if extension not in EXPORT_FORMATS:
+        abort(400)
+    book_id = request.args.get("book_id", type=int)
+    tag = request.args.get("tag")
+    books = get_export_books(book_id, tag)
+    if not books and (book_id is not None or tag is not None):
+        abort(404)
+    zone, now = app.config["DIGEST_TIMEZONE"], time.time()
+    if extension == "json":
+        content = exporting.to_json(books, zone, now)
+    else:
+        content = exporting.to_markdown(books, zone)
+    about = tag or (books[0]["title"] if book_id is not None else "")
+    return send_file(
+        io.BytesIO(content.encode()), mimetype=EXPORT_FORMATS[extension], as_attachment=True,
+        download_name=exporting.filename(extension, about, now, zone),
+    )
+
+
+def _settings_page(values, error=None):
+    return render_template(
+        "settings.html", values=values, limits=SETTINGS, error=error,
+        saved=request.args.get("saved"),
+    ), 400 if error else 200
+
+
+@app.route("/settings", methods=["GET", "POST"])
+def settings():
+    if request.method == "GET":
+        return _settings_page({name: read_setting(name) for name in SETTINGS})
+    values = {name: request.form.get(name, type=int) for name in SETTINGS}
+    for name, (_, lowest, highest) in SETTINGS.items():
+        if values[name] is None or not lowest <= values[name] <= highest:
+            return _settings_page(
+                {name: request.form.get(name, "") for name in SETTINGS},
+                f"Each length is a whole number from {lowest} to {highest}.",
+            )
+    save_settings(values)
+    return redirect(url_for("settings", saved=1))
 
 
 @app.route("/search", methods=["GET"])

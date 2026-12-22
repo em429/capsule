@@ -19,6 +19,8 @@ class Config:
     DIGEST_TIMEZONE = os.getenv("DIGEST_TIMEZONE", "Europe/Paris")
     # Push notifications: the server's key pair, subscribed devices, last day sent.
     PUSH_FILE = os.getenv("PUSH_FILE", "data/push.json")
+    # What the settings page saves.
+    SETTINGS_FILE = os.getenv("SETTINGS_FILE", "data/settings.json")
     # When the daily notification goes out (HH:MM in DIGEST_TIMEZONE).
     PUSH_TIME = os.getenv("PUSH_TIME", "08:00")
     # Off by default, so dev servers and tests don't send. fly.toml turns it on.

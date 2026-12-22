@@ -597,6 +597,48 @@ def get_archived_annotations():
     return _group_by_book(rows, state)
 
 
+def get_export_books(book_id=None, tag=None):
+    """Every highlight, or those of one book or with one tag, as what an export holds:
+    books by title, each in the order of the book. Archived and vocabulary highlights are
+    in it, since an export is a copy of everything; the trash isn't. Filters don't apply."""
+    state = load_state()
+    conditions, params = ["a.highlighted_text != ''"], []
+    if book_id is not None:
+        conditions.append("a.book = ?")
+        params.append(book_id)
+    if tag is not None:
+        conditions.append("a.id IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(_tagged_ids(state, tag)))
+    rows = _highlight_rows(" AND ".join(conditions), params, "b.title, b.id, a.timestamp")
+    # A highlight can have a row per Calibre user.
+    rows = list({row["id"]: row for row in rows}.values())
+    info = get_book_info()
+    books = []
+    for found_id, book in _group_by_book(rows, state).items():
+        books.append({
+            "title": book["book_title"],
+            "authors": info[found_id][1],
+            "kind": book["kind"],
+            "highlights": [
+                {
+                    "id": a["id"],
+                    "text": a["text"],
+                    "note": a["notes"] or "",
+                    "capsule_note": a["capsule_note"] or "",
+                    "chapter": a["chapter_name"],
+                    "highlighted_at": a["timestamp"],
+                    "favorite": a["is_favorite"],
+                    "archived": a["is_archived"],
+                    "tags": a["tags"],
+                    "last_read": a["last_read"],
+                    "read_count": read_count(state, a["id"]),
+                }
+                for a in sorted(book["annotations"], key=book_order)
+            ],
+        })
+    return books
+
+
 def get_freeform_annotations(favorite_filter=None):
     """Freeform highlights grouped by collection."""
     state = load_state()

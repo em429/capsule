@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'macros.html' import authors_line, highlight_component, favorites_notice %}
+{% from 'macros.html' import authors_line, export_links, highlight_component, favorites_notice %}
 {% block title %}{{ name }}{% endblock %}
 {% block content %}
 <h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
@@ -12,6 +12,7 @@
 {% endif %}
 
 {% if in_use %}
+{{ export_links('mb-2 ml-2', tag=name) }}
 <details class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
   <summary class="cursor-pointer">rename or delete</summary>
   <form method="post" action="{{ url_for('rename_tag_route') }}" class="flex gap-2 mt-3">

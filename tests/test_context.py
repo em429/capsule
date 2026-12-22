@@ -13,7 +13,7 @@ from html import unescape
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from app import app, context
+from app import app, context, utils
 from app.freeform import add_highlight
 from tools.extract_context import epub_sections, extract, parse_blocks
 
@@ -218,7 +218,7 @@ class TestExtractAndView(unittest.TestCase):
         self.db_path = write_library(self.library)
         self.out = os.path.join(tmp.name, "context.db")
 
-        keys = ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD")
+        keys = ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "FREEFORM_DB", "CONTEXT_DB", "SETTINGS_FILE", "AUTH_PASSWORD")
         saved = {key: app.config[key] for key in keys}
         self.addCleanup(app.config.update, saved)
         app.config.update(
@@ -227,6 +227,7 @@ class TestExtractAndView(unittest.TestCase):
             DIGEST_FILE=os.path.join(tmp.name, "digests.json"),
             FREEFORM_DB=os.path.join(tmp.name, "freeform.db"),
             CONTEXT_DB=self.out,
+            SETTINGS_FILE=os.path.join(tmp.name, "settings.json"),
             AUTH_PASSWORD=PASSWORD,
             TESTING=True,
         )
@@ -297,7 +298,8 @@ class TestExtractAndView(unittest.TestCase):
         self.extract()
         here = {"book_id": "1", "annotation_id": "second-copy", "stay": "1", "context": "1"}
         earlier, later = "Filler about ropes and tar.", "goes home."
-        with mock.patch.object(context, "CONTEXT_CHARS", 1), mock.patch.object(context, "MORE_CHARS", 200):
+        short = {"context_chars": (1, 1, 5000), "context_more_chars": (200, 1, 5000)}
+        with mock.patch.dict(utils.SETTINGS, short):
             url = "/focused?book_id=1&annotation_id=imported&context=1"
             _, html = self.get(url)
             self.assertNotIn("The gulls left at noon.", html)

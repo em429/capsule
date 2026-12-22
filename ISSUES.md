@@ -123,12 +123,13 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] `git push` with nothing new to push syncs the library without deploying the app
 - [x] one gunicorn worker with four threads: less memory on the small machine, and a slow page no longer holds up the next
 - [x] log out from the "more" menu, and changing the password ends every older login
+- [x] export highlights, notes, tags and favorites as Markdown or JSON: all of them, one book or one tag
+- [x] a settings page under "more", with how much text the context view shows at first and per **show earlier** / **show later**
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas
 
 ### Getting highlights in and out
-- **Export** highlights, notes, tags and favorites as Markdown or JSON: all of them, one book or one tag. (E2, V high)
 - **Add from a photo of a page**: an iOS Shortcut reads the text from the picture and opens the freeform form, using the capture link that exists. Mostly a README recipe. (E1, V mid)
 
 ### Reviewing

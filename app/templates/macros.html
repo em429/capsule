@@ -290,3 +290,12 @@
   {%- endfor %}</p>
 </a>
 {% endmacro %}
+
+{# Downloads of one book's or tag's highlights; the other keywords say which. #}
+{% macro export_links(classes) %}
+<p class="text-sm text-slate-500 dark:text-slate-400 {{ classes }}">
+  export:
+  <a href="{{ url_for('export', format='md', **kwargs) }}" download class="underline">Markdown</a> ·
+  <a href="{{ url_for('export', format='json', **kwargs) }}" download class="underline">JSON</a>
+</p>
+{% endmacro %}
