@@ -150,9 +150,64 @@ class TestLocate(unittest.TestCase):
     def test_long_blocks_are_trimmed_around_the_passage(self):
         text = "word " * 1000 + "needle in the haystack " + "word " * 1000
         found = context.locate([(0, [["/2/4/2", 0, text]])], "needle in the haystack")
-        paragraphs, has_before, has_after = context.excerpt(found, radius=100)
+        paragraphs, has_before, has_after = context.excerpt(found, before=100, after=100)
         self.assertLess(sum(len(t) for t, _ in paragraphs[0]["segments"]), 300)
         self.assertTrue(has_before and has_after)
+
+
+def around(paragraphs):
+    """How much text an excerpt has before and after the marked passage."""
+    segments = [segment for p in paragraphs for segment in p["segments"]]
+    marked = [i for i, (_, is_marked) in enumerate(segments) if is_marked]
+    return (sum(len(text) for text, _ in segments[:marked[0]]),
+            sum(len(text) for text, _ in segments[marked[-1] + 1:]))
+
+
+class TestExcerptSize(unittest.TestCase):
+    LONG = "word " * 1000 + "needle in the haystack " + "word " * 1000
+
+    def found(self):
+        return context.locate([(0, [["/2/4/2", 0, self.LONG]])], "needle in the haystack")
+
+    def test_starts_with_400_characters_on_each_side(self):
+        for length in around(context.excerpt(self.found())[0]):
+            self.assertTrue(390 <= length <= 403, length)
+
+    def test_each_side_is_sized_on_its_own(self):
+        before, after = around(context.excerpt(self.found(), before=800)[0])
+        self.assertTrue(790 <= before <= 803, before)
+        self.assertLessEqual(after, 403)
+
+    def test_one_step_is_400_characters(self):
+        self.assertEqual(context.MORE_CHARS, 400)
+
+
+class TestExcerptAcrossSections(unittest.TestCase):
+    SECTIONS = [
+        (0, [["/2/4/2", 0, "End of the first file."]]),
+        (2, [["/2/4/2", 0, "Opening of the middle file."], ["/2/4/4", 0, "The needle in the haystack."],
+             ["/2/4/6", 0, "Close of the middle file."]]),
+        (3, [["/2/4/2", 0, "Start of the last file."]]),
+    ]
+
+    def excerpt(self, **sizes):
+        sections = [(number, context.pack_blocks(blocks)) for number, blocks in self.SECTIONS]
+        return context.excerpt(context.locate(sections, "needle in the haystack", 2), **sizes)
+
+    def test_carries_on_into_the_neighbouring_files_and_marks_where_they_start(self):
+        paragraphs, has_before, has_after = self.excerpt()
+        texts = ["".join(text for text, _ in p["segments"]) for p in paragraphs]
+        self.assertEqual(texts, ["End of the first file.", "Opening of the middle file.",
+                                 "The needle in the haystack.", "Close of the middle file.",
+                                 "Start of the last file."])
+        self.assertEqual([p["new_section"] for p in paragraphs], [False, True, False, False, True])
+        self.assertEqual((has_before, has_after), (False, False))
+
+    def test_says_there_is_more_when_only_another_file_is_left(self):
+        # The sizes end exactly at the edges of the middle file.
+        paragraphs, has_before, has_after = self.excerpt(before=31, after=26)
+        self.assertEqual(len(paragraphs), 3)
+        self.assertEqual((has_before, has_after), (True, True))
 
 
 class TestExtractAndView(unittest.TestCase):
@@ -238,16 +293,34 @@ class TestExtractAndView(unittest.TestCase):
         _, html = self.get("/focused?book_id=1&annotation_id=second-copy")
         self.assertNotIn("context", link(html, "next-link"))
 
-    def test_show_more_widens_the_excerpt(self):
+    def test_show_earlier_and_later_each_widen_their_own_side(self):
         self.extract()
-        with mock.patch.object(context, "CONTEXT_CHARS", 5):
-            _, html = self.get(in_context("plain"))
+        here = {"book_id": "1", "annotation_id": "second-copy", "stay": "1", "context": "1"}
+        earlier, later = "Filler about ropes and tar.", "goes home."
+        with mock.patch.object(context, "CONTEXT_CHARS", 1), mock.patch.object(context, "MORE_CHARS", 200):
+            url = "/focused?book_id=1&annotation_id=imported&context=1"
+            _, html = self.get(url)
             self.assertNotIn("The gulls left at noon.", html)
-            self.assertEqual(link(html, "context-more"),
-                             {"book_id": "1", "annotation_id": "plain", "stay": "1", "context": "1", "more": "1"})
-            _, html = self.get(in_context("plain") + "&more=1")
-        self.assertIn("The gulls left at noon.", html)
-        self.assertNotIn('id="context-more"', html)
+            self.assertEqual(link(html, "context-earlier"), {**here, "annotation_id": "imported", "earlier": "1"})
+            _, html = self.get(url + "&earlier=1")
+            self.assertIn("Nobody keeps a lighthouse", html)
+            _, html = self.get(in_context("plain"))
+            self.assertIn('id="context-earlier"', html)  # the heading is still to come
+            _, html = self.get(in_context("plain") + "&earlier=1")
+            self.assertIn("Opening", html)
+            self.assertNotIn('id="context-earlier"', html)  # the book starts here
+            _, html = self.get(in_context("plain"))
+            self.assertEqual(link(html, "context-later"), {**here, "annotation_id": "plain", "later": "1"})
+            _, html = self.get(in_context("plain") + "&later=1")
+            self.assertIn("The gulls left at noon.", html)
+            self.assertNotIn(later, html)
+            _, html = self.get(in_context("second-copy") + "&earlier=1")
+            self.assertIn(earlier, html)
+            self.assertEqual(link(html, "context-earlier"), {**here, "earlier": "2"})
+            self.assertEqual(link(html, "context-later"), {**here, "earlier": "1", "later": "1"})
+            _, html = self.get(in_context("second-copy") + "&later=1")
+            self.assertIn(later, html)
+            self.assertNotIn('id="context-later"', html)  # the book ends here
 
     def test_highlight_without_position_is_found_by_text(self):
         self.extract()

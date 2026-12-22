@@ -29,6 +29,12 @@ def create_context(path):
         conn.executescript(context.SCHEMA)
         conn.execute("INSERT INTO books VALUES (?, 'EPUB', 0, 0, ?)", (BOOK_TWO, context.EXTRACTOR_VERSION))
         conn.execute("INSERT INTO sections VALUES (?, 'EPUB', 1, ?)", (BOOK_TWO, context.pack_blocks(blocks)))
+        # Long chapters on both sides, for "show earlier" and "show later".
+        for spine_index, name in ((0, "Earlier"), (2, "Later")):
+            chapter = [[f"/2/4/{n * 2}", 0, f"{name} chapter, paragraph {n}. " + "Filler words go here. " * 6]
+                       for n in range(1, 16)]
+            conn.execute("INSERT INTO sections VALUES (?, 'EPUB', ?, ?)",
+                         (BOOK_TWO, spine_index, context.pack_blocks(chapter)))
 
 if __name__ == "__main__":
     create_database(sys.argv[1])

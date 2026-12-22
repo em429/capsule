@@ -134,7 +134,7 @@ The link takes `kind` (`book` or `other`), `title`, `notes`, `tags` (comma-separ
 
 ### Highlights in context
 
-Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked and a **show more** link for a wider window. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on.
+Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked. **show earlier** and **show later** widen one side at a time without moving your place, carrying on into the neighbouring chapter. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on.
 
 The app can't read your book files, so their text is extracted first, on the machine that has the library:
 

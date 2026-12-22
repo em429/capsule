@@ -91,6 +91,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] undo "mark as read" for ten seconds after the tap
 - [x] log every read time, for a future reading history and streak view
 - [x] search results mark the matched words, and long result lists are split into pages of 50
+- [x] context view: 400 characters on each side to start, **show earlier** / **show later** add 400 to one side without losing the scroll position, and carry on across chapter files
 - [x] context view merged into focused view: opened from the timestamp it shows the highlight alone, opened by clicking the text it shows it in context. The arrows keep the context open, and tapping the marked passage hides it
 - [x] favorite with one tap, without an "Are you sure?" prompt
 - [x] read times shown as how long ago ("3 weeks ago"), with the date on hover

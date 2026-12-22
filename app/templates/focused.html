@@ -96,7 +96,7 @@
 <script>
   // The surrounding text is a way of showing this view, not a place of its own: moving
   // within it replaces the history entry, so one "back" returns to where you came from.
-  document.querySelectorAll("#first-link, #prev-link, #next-link, #last-link, #context-more").forEach(function (link) {
+  document.querySelectorAll("#first-link, #prev-link, #next-link, #last-link").forEach(function (link) {
     link.addEventListener("click", function (event) {
       event.preventDefault();
       location.replace(link.href);
@@ -109,9 +109,36 @@
       history.back();
     }
   });
-  // Start with the highlight in view. After "show more", start at the top of the longer text.
+  // "show earlier" and "show later" put the longer text in place of the shorter one,
+  // with the highlight kept where it is on screen, so reading carries on undisturbed.
+  document.documentElement.style.overflowAnchor = "none";  // or the browser moves the page too
+  let widening = false;
+  document.addEventListener("click", async function (event) {
+    const link = event.target.closest("[data-context-more]");
+    if (!link) return;
+    event.preventDefault();
+    if (widening) return;
+    widening = true;
+    try {
+      const response = await fetch(link.href);
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const longer = page.querySelector("[data-excerpt]");
+      if (!response.ok || !longer) throw new Error("no excerpt");
+      const shown = document.querySelector("[data-excerpt]");
+      const top = () => document.querySelector("[data-excerpt] mark").getBoundingClientRect().top;
+      const before = top();
+      shown.replaceWith(longer);
+      window.scrollBy(0, top() - before);
+      history.replaceState(history.state, "", link.href);
+    } catch (error) {
+      location.replace(link.href);  // logged out or offline: let the page load say so
+    } finally {
+      widening = false;
+    }
+  });
+  // Start with the highlight in view. A reload of a widened page keeps its own place.
   const passage = document.querySelector("[data-excerpt] mark");
-  if (passage && !location.search.includes("more=")) passage.scrollIntoView({ block: "center" });
+  if (passage && !/[?&](earlier|later)=/.test(location.search)) passage.scrollIntoView({ block: "center" });
 </script>
 {% endif %}
 {% endblock %} {% macro svg_chevron_left() %}

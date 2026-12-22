@@ -37,9 +37,9 @@ CREATE TABLE IF NOT EXISTS sections (
 
 # A block is [cfi_path, is_heading, text]: one paragraph, heading, list item...
 
-CONTEXT_CHARS = 700  # Text shown on each side of the highlight.
-MORE_CHARS = 2500    # Added per "show more".
-MAX_MORE = 10
+CONTEXT_CHARS = 400  # Text first shown on each side of the highlight.
+MORE_CHARS = 400     # Added to one side per "show earlier" or "show later".
+MAX_MORE = 50        # Taps per side.
 
 # Below this many characters a passage is only trusted where the position points,
 # or when it occurs once in the whole book.
@@ -174,11 +174,24 @@ class Book:
             self._indexed[number] = _Section(blocks)
         return self._indexed[number]
 
+    def blocks_beyond(self, spine_index, step):
+        """(spine_index, block) for every block after the section `spine_index`, going
+        outwards, or before it with step -1."""
+        here = next(i for i, (number, _) in enumerate(self.sections) if number == spine_index)
+        i = here + step
+        while 0 <= i < len(self.sections):
+            number, blocks = self.sections[i]
+            if isinstance(blocks, bytes):
+                blocks = unpack_blocks(blocks)
+            for block in blocks[::step]:
+                yield number, block
+            i += step
+
 
 def locate(book, passage, spine_index=None, start_cfi=None):
     """Find `passage` in `book`, a Book or a list of (spine_index, blocks).
 
-    Returns None, or {"spine_index", "blocks", "start": (block, offset),
+    Returns None, or {"book", "spine_index", "blocks", "start": (block, offset),
     "end": (block, offset), "exact": bool}. `end` points at the last character.
     """
     needle = normalize(passage or "")
@@ -187,6 +200,7 @@ def locate(book, passage, spine_index=None, start_cfi=None):
 
     def result(number, section, start, end, exact):
         return {
+            "book": book,
             "spine_index": number,
             "blocks": section.blocks,
             "start": section.source(start),
@@ -227,13 +241,16 @@ def locate(book, passage, spine_index=None, start_cfi=None):
     return None
 
 
-def excerpt(found, radius=CONTEXT_CHARS):
+def excerpt(found, before=CONTEXT_CHARS, after=CONTEXT_CHARS):
     """The blocks around a located passage, split into marked and unmarked segments.
 
+    `before` and `after` say how much text to take on each side. It comes from the
+    neighbouring sections too, once the passage's own runs out.
+
     Returns (paragraphs, has_before, has_after). A paragraph is
-    {"heading": bool, "segments": [(text, is_marked), ...]}.
+    {"heading": bool, "new_section": bool, "segments": [(text, is_marked), ...]}.
     """
-    blocks = found["blocks"]
+    book, number, blocks = found["book"], found["spine_index"], found["blocks"]
     (first, first_offset), (last, last_offset) = found["start"], found["end"]
 
     def cut_before(text, budget):
@@ -249,47 +266,53 @@ def excerpt(found, radius=CONTEXT_CHARS):
         head = text[:budget]
         return (head.rsplit(None, 1)[0] if len(head.split()) > 1 else head) + " …"
 
+    def take(neighbours, budget, cut):
+        """[(spine_index, block, text)] going outwards, and whether anything is left."""
+        taken = []
+        for section, block in neighbours:
+            if budget <= 0:
+                return taken, True
+            taken.append((section, block, cut(block[2], budget)))
+            budget -= len(block[2])
+        return taken, budget < 0
+
+    def outwards(indexes, step):
+        for index in indexes:
+            yield number, blocks[index]
+        yield from book.blocks_beyond(number, step)
+
     opening = blocks[first][2][:first_offset]
-    budget = radius - len(opening)
-    opening = cut_before(opening, radius)
-    before = []
-    index = first - 1
-    while index >= 0 and budget > 0:
-        text = blocks[index][2]
-        before.append((index, cut_before(text, budget)))
-        budget -= len(text)
-        index -= 1
-    has_before = index >= 0 or budget < 0 or opening != blocks[first][2][:first_offset]
+    opening_cut = cut_before(opening, before)
+    earlier, has_before = take(
+        outwards(range(first - 1, -1, -1), -1), before - len(opening), cut_before)
 
     closing = blocks[last][2][last_offset + 1:]
-    budget = radius - len(closing)
-    closing_cut = cut_after(closing, radius)
-    after = []
-    index = last + 1
-    while index < len(blocks) and budget > 0:
-        text = blocks[index][2]
-        after.append((index, cut_after(text, budget)))
-        budget -= len(text)
-        index += 1
-    has_after = index < len(blocks) or budget < 0 or closing_cut != closing
+    closing_cut = cut_after(closing, after)
+    later, has_after = take(
+        outwards(range(last + 1, len(blocks)), 1), after - len(closing), cut_after)
 
-    paragraphs = [_paragraph(blocks[i], [(text, False)]) for i, text in reversed(before)]
+    shown = [(section, _paragraph(block, [(text, False)])) for section, block, text in reversed(earlier)]
     for i in range(first, last + 1):
         text = blocks[i][2]
         start = first_offset if i == first else 0
         end = last_offset + 1 if i == last else len(text)
         segments = [
-            (opening if i == first else "", False),
+            (opening_cut if i == first else "", False),
             (text[start:end], True),
             (closing_cut if i == last else "", False),
         ]
-        paragraphs.append(_paragraph(blocks[i], segments))
-    paragraphs += [_paragraph(blocks[i], [(text, False)]) for i, text in after]
-    return paragraphs, has_before, has_after
+        shown.append((number, _paragraph(blocks[i], segments)))
+    shown += [(section, _paragraph(block, [(text, False)])) for section, block, text in later]
+
+    for (previous, _), (section, paragraph) in zip(shown, shown[1:]):
+        paragraph["new_section"] = section != previous
+    return ([paragraph for _, paragraph in shown],
+            has_before or opening_cut != opening, has_after or closing_cut != closing)
 
 
 def _paragraph(block, segments):
-    return {"heading": bool(block[1]), "segments": [s for s in segments if s[0]]}
+    return {"heading": bool(block[1]), "new_section": False,
+            "segments": [s for s in segments if s[0]]}
 
 
 def stored_books(conn):

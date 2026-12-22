@@ -631,7 +631,7 @@ def _position(annotations, requested, one_book):
     return sum(a["timestamp"] > requested["timestamp"] for a in annotations)
 
 
-def _excerpt(annotation, more):
+def _excerpt(annotation, earlier, later):
     """`annotation`, from get_highlight_source, in the surrounding text of its book.
     `problem` says why there is none."""
     view = {"paragraphs": [], "has_before": False, "has_after": False,
@@ -648,8 +648,11 @@ def _excerpt(annotation, more):
         if found is None:
             view["problem"] = "Couldn't find this passage in the book's text. The file may have changed."
         else:
-            radius = book_context.CONTEXT_CHARS + more * book_context.MORE_CHARS
-            view["paragraphs"], view["has_before"], view["has_after"] = book_context.excerpt(found, radius)
+            view["paragraphs"], view["has_before"], view["has_after"] = book_context.excerpt(
+                found,
+                before=book_context.CONTEXT_CHARS + earlier * book_context.MORE_CHARS,
+                after=book_context.CONTEXT_CHARS + later * book_context.MORE_CHARS,
+            )
             view["approximate"] = not found["exact"]
     return view
 
@@ -750,12 +753,19 @@ def focused_view():
 
     excerpt = None
     if context:
-        more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
-        excerpt = _excerpt(get_highlight_source(current_annotation["id"]), more)
+        # How many times each side has been widened.
+        steps_out = {side: max(0, min(request.args.get(side, 0, type=int), book_context.MAX_MORE))
+                     for side in ("earlier", "later")}
+        excerpt = _excerpt(get_highlight_source(current_annotation["id"]), **steps_out)
         here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"], "stay": 1}
         excerpt["hide_url"] = url_for("focused_view", **here)
-        has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
-        excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
+        for side, has_side in (("earlier", "has_before"), ("later", "has_after")):
+            wider = {name: n or None for name, n in steps_out.items()}
+            wider[side] = steps_out[side] + 1
+            excerpt[f"{side}_url"] = (
+                url_for("focused_view", **here, context=1, **wider)
+                if excerpt[has_side] and steps_out[side] < book_context.MAX_MORE else None
+            )
 
     related = get_related_annotations(current_annotation["id"], favorite_filter)
 

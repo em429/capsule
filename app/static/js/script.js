@@ -282,11 +282,14 @@ function openContext(element) {
   else window.location.href = element.dataset.contextUrl;
 }
 
-document.querySelectorAll('[data-context-url]').forEach((element) => {
-  element.addEventListener('click', () => openContext(element));
-  element.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') openContext(element);
-  });
+// Listened for on the document: "show earlier" and "show later" replace the marked passage.
+document.addEventListener('click', (event) => {
+  const element = event.target.closest('[data-context-url]');
+  if (element) openContext(element);
+});
+document.addEventListener('keydown', (event) => {
+  const element = event.target.closest('[data-context-url]');
+  if (element && event.key === 'Enter') openContext(element);
 });
 
 function toggleChapterName(element) {

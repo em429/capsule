@@ -537,6 +537,23 @@ async function smoke() {
     await shot('12-context-dark.png');
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // "show earlier" and "show later" add text in place: no page load, and the passage stays put.
+    await page.evaluate(() => { window.samePage = true; });
+    const markTop = () => page.locator('[data-excerpt] mark').evaluate((m) => m.getBoundingClientRect().top);
+    for (const [button, side] of [['#context-later', 'later'], ['#context-earlier', 'earlier'], ['#context-earlier', 'earlier']]) {
+      await page.locator(button).evaluate((link) => link.scrollIntoView({ block: 'center' }));
+      const before = await markTop();
+      const length = (await page.locator('[data-excerpt]').innerText()).length;
+      const url = page.url();
+      await page.click(button);
+      await page.waitForURL((now) => now.href !== url && now.searchParams.has(side));
+      check((await page.locator('[data-excerpt]').innerText()).length > length + 200, `show ${side} adds text`);
+      const moved = (await markTop()) - before;
+      check(Math.abs(moved) < 2, `show ${side} keeps the reading place (moved ${moved}px)`);
+    }
+    check(await page.evaluate(() => window.samePage === true), 'widening the context loads no new page');
+    await shot('12b-context-wider.png');
+
     // The arrows, by tap or key, step through the book with the context still open.
     await page.click('#next-link');
     await page.waitForURL(/context=1/);
