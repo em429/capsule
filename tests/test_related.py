@@ -174,6 +174,32 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
             self.assertEqual(len(set(found)), 1, word)
         self.assertEqual(len({found[0] for found in styles.values()}), 3)
 
+    def styles_in(self, html):
+        return {written.lower(): style for style, written
+                in re.findall(r'<span class="([^"]*)" data-shared>([^<]+)</span>', html)}
+
+    def test_the_highlight_in_focus_is_colored_like_the_cards(self):
+        for url in ("/focused?annotation_id=source", "/focused?annotation_id=source&context=1"):
+            html = self.client.get(url).get_data(as_text=True)
+            own, cards = html.split("Related highlights")
+            self.assertEqual(sorted(self.styles_in(own)), ["keeper", "lantern", "lighthouse"], url)
+            self.assertEqual(self.styles_in(own), self.styles_in(cards), url)
+
+    def test_coloring_leaves_the_text_to_share_as_it_was(self):
+        html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
+        shown = re.search(r"<p [^>]*data-highlight-text[^>]*>(.*?)</p>", html, re.S).group(1)
+        self.assertEqual(re.sub(r"<[^>]+>", "", shown).strip(), dict((i, t) for i, _, t in PASSAGES)["source"])
+
+    def test_colored_inside_the_book_text_but_not_around_the_highlight(self):
+        excerpt = {"problem": None, "approximate": False, "has_before": False, "has_after": False,
+                   "hide_url": "/focused", "more_url": None, "paragraphs": [
+                       {"heading": False, "segments": [("A keeper before. ", False), ("The keeper slept.", True)]}]}
+        with app.test_request_context():
+            in_context = app.jinja_env.get_template("macros.html").module.in_context
+            html = str(in_context({"text": "The keeper slept."}, excerpt, {"keeper": 0}))
+        self.assertEqual(html.count("data-shared"), 1)
+        self.assertLess(html.index("A keeper before. "), html.index("data-shared"))
+
     def test_marked_text_stays_escaped(self):
         self.insert([("markup", 4, "<b>lantern</b> keeper")])
         self.mark(toggle_archived, "best", "second-of-book", "third", "fourth", "fifth")
