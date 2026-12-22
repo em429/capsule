@@ -33,6 +33,7 @@ RANDOM_PICK_COUNT = 3
 DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
 RELATED_COUNT = 3     # Related highlights shown under focused view.
 RELATED_WORDS = 6     # Shared words named for each, rarest first.
+RELATED_COLORS = 7    # As many as `word_colors` in macros.html.
 
 # Archived highlights are hidden everywhere except the archived page. Every query that
 # lists or counts highlights ends its WHERE with this and passes archived_ids_json(state).
@@ -284,27 +285,44 @@ def get_reading_history(now=None):
     }
 
 
-def get_books_with_annotations():
-    query = f"""
-    SELECT b.id, b.title, b.kind, b.authors, COUNT(a.id) AS annotation_count
-    FROM all_books b
-    JOIN all_annotations a ON a.book = b.id
-    WHERE a.highlighted_text != ''
-      AND {NOT_ARCHIVED}
-    GROUP BY b.id, b.title, b.kind, b.authors
-    ORDER BY b.title;
-    """
+def get_book_info():
+    """{book id: (title, authors)} for every book and freeform collection."""
+    return {row["id"]: (row["title"], row["authors"] or "")
+            for row in _fetch("SELECT id, title, authors FROM all_books")}
 
-    return [
-        {
-            "book_id": row["id"],
+
+def get_books_with_annotations(favorite_filter=None):
+    """Books and collections by title, with how many highlights pass the filter and
+    when the latest of those was made. One with none passing is left out."""
+    state = load_state()
+    rows = _fetch(
+        f"""
+        SELECT b.id AS book_id, b.title, b.kind, b.authors, a.id, a.timestamp
+        FROM all_books b
+        JOIN all_annotations a ON a.book = b.id
+        WHERE a.highlighted_text != ''
+          AND {NOT_ARCHIVED}
+        ORDER BY b.title, b.id;
+        """,
+        (archived_ids_json(state),),
+    )
+
+    books = {}
+    for row in rows:
+        is_fav, last_read = read_flags(state, row["id"])
+        if not _matches_filters(is_fav, last_read, favorite_filter, None):
+            continue
+        book = books.setdefault(row["book_id"], {
+            "book_id": row["book_id"],
             "book_title": row["title"],
-            "annotation_count": row["annotation_count"],
+            "annotation_count": 0,
+            "latest_annotation": row["timestamp"],
             "kind": row["kind"],
             "authors": row["authors"] or "",
-        }
-        for row in _fetch(query, (archived_ids_json(load_state()),))
-    ]
+        })
+        book["annotation_count"] += 1
+        book["latest_annotation"] = max(book["latest_annotation"], row["timestamp"])
+    return list(books.values())
 
 
 def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
@@ -484,8 +502,8 @@ def get_archived_annotations():
     return archived
 
 
-def get_freeform_annotations():
-    """Freeform highlights grouped by collection. Not filtered, like the favorites page."""
+def get_freeform_annotations(favorite_filter=None):
+    """Freeform highlights grouped by collection."""
     state = load_state()
     rows = _fetch(
         f"""
@@ -502,6 +520,8 @@ def get_freeform_annotations():
     collections = {}
     for row in rows:
         is_fav, last_read = read_flags(state, row["id"])
+        if not _matches_filters(is_fav, last_read, favorite_filter, None):
+            continue
         collection = collections.setdefault(
             row["book_id"],
             {"book_title": row["book_title"], "kind": row["kind"], "annotations": []},
@@ -525,7 +545,7 @@ def get_freeform_annotations():
     return collections
 
 
-def get_all_annotations(favorite_filter=None, read_filter=None):
+def get_all_annotations(favorite_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes,
@@ -563,41 +583,13 @@ def get_all_annotations(favorite_filter=None, read_filter=None):
             }
         )
 
-    return filter_annotations(annotations, favorite_filter, read_filter)
+    return filter_annotations(annotations, favorite_filter, None)
 
 
-def get_recent_books():
-    query = f"""
-    WITH RankedBooks AS (
-        SELECT
-            b.id AS book_id,
-            b.title AS book_title,
-            MAX(a.timestamp) AS latest_annotation,
-            ROW_NUMBER() OVER (ORDER BY MAX(a.timestamp) DESC) AS rank
-        FROM
-            all_books b
-            JOIN all_annotations a ON b.id = a.book
-        WHERE
-            a.highlighted_text != ''
-            AND b.kind = 'book'
-            AND {NOT_ARCHIVED}
-        GROUP BY
-            b.id, b.title
-    )
-    SELECT book_id, book_title, latest_annotation
-    FROM RankedBooks
-    WHERE rank <= 3
-    ORDER BY latest_annotation DESC;
-    """
-
-    return [
-        {
-            "book_id": row["book_id"],
-            "book_title": row["book_title"],
-            "latest_annotation": row["latest_annotation"],
-        }
-        for row in _fetch(query, (archived_ids_json(load_state()),))
-    ]
+def get_recent_books(favorite_filter=None):
+    """The three books (not other items) annotated last."""
+    books = [b for b in get_books_with_annotations(favorite_filter) if b["kind"] == "book"]
+    return sorted(books, key=lambda b: b["latest_annotation"], reverse=True)[:3]
 
 
 def get_flashback_annotations(favorite_filter=None, read_filter=None):
@@ -1062,9 +1054,10 @@ def _related_index():
     return index
 
 
-def get_related_annotations(annotation_id, favorite_filter=None, read_filter=None):
+def get_related_annotations(annotation_id, favorite_filter=None):
     """Up to RELATED_COUNT highlights from other books that share unusual words with this
-    one, the most related first and at most one per book. Each has `shared_words`."""
+    one, the most related first and at most one per book. Each has `shared_words`,
+    `text_parts` (see related.mark) and `word_colors` (see related.color_words)."""
     index = _related_index()
     state = load_state()
     shared_words, books, passages = {}, set(), set()
@@ -1073,8 +1066,7 @@ def get_related_annotations(annotation_id, favorite_filter=None, read_filter=Non
         passage = index.passage_of[other]
         if book_id in books or passage in passages or read_archived(state, other):
             continue
-        is_fav, last_read = read_flags(state, other)
-        if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
+        if not _matches_filters(*read_flags(state, other), favorite_filter, None):
             continue
         books.add(book_id)
         passages.add(passage)
@@ -1082,8 +1074,14 @@ def get_related_annotations(annotation_id, favorite_filter=None, read_filter=Non
         if len(shared_words) == RELATED_COUNT:
             break
 
+    colors = related.color_words(list(shared_words.values()), RELATED_COLORS)
     return [
-        {**annotation, "shared_words": shared_words[annotation["id"]]}
+        {
+            **annotation,
+            "shared_words": shared_words[annotation["id"]],
+            "text_parts": related.mark(annotation["text"], shared_words[annotation["id"]]),
+            "word_colors": colors,
+        }
         for annotation in _get_annotations_by_ids(list(shared_words))
     ]
 

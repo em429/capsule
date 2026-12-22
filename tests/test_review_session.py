@@ -59,10 +59,10 @@ class TestReviewSession(SessionTestCase):
             update_last_read(_uid(4))
         self.assertEqual(set(self.start()), ALL_IDS - {_uid(4)})
 
-    def test_the_filters_apply_and_the_page_says_so(self):
+    def test_favorites_only_applies_and_the_page_says_so(self):
         with app.app_context():
             toggle_favorite(_uid(5))
-        self.apply_filters("favorites", "off")
+        self.favorites_only()
         ids = self.start()
         self.assertEqual(ids, [_uid(5)])
         self.assertIn("favorites only", self.step(ids, 0))

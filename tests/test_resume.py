@@ -68,13 +68,6 @@ class TestResume(CapsuleTestCase):
         url = f"/focused?book_id={BOOK_ONE}&annotation_id={SECOND}"
         self.assertEqual(self.shown(self.open(url)), SECOND)
 
-    def test_a_saved_highlight_the_filters_hide_resumes_at_the_one_after_it(self):
-        self.step_to("next")
-        with app.app_context():
-            update_last_read(SECOND)
-        self.apply_filters("off", "unread")
-        self.assertEqual(self.resumed(), THIRD)
-
     def test_a_saved_highlight_archived_since_resumes_at_the_one_after_it(self):
         self.step_to("next")
         with app.app_context():

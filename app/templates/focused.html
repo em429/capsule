@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Focused{% endblock %}
-{% from 'macros.html' import filter_notice, related_passage, key_hint %}
+{% from 'macros.html' import favorites_notice, related_passage, key_hint %}
 {% block content %}
 
 {% if archived %}
@@ -9,7 +9,7 @@
 </p>
 {% endif %}
 {% if not archived %}
-  {{ filter_notice(clear_url=url_for('focused_view', book_id=book_id, annotation_id=annotation.id, context=context)) }}
+  {{ favorites_notice(next_url=star_next) }}
 {% endif %}
 {% if excerpt %}
 <!-- A home-screen app has no back button of its own. -->

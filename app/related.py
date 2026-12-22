@@ -77,10 +77,21 @@ Index = namedtuple("Index", "book_of text_of length_of passage_of postings weigh
 
 def words(text):
     """The words of `text` worth comparing: {folded: as written, in lower case}."""
-    # NFC, because a separate accent isn't a letter and would cut the word in two.
-    text = unicodedata.normalize("NFC", text or "").replace("’", "'")
     found = {}
-    for match in _WORD.finditer(text):
+    for _, folded, written in _matches(_compose(text)):
+        found.setdefault(folded, written)
+    return found
+
+
+def _compose(text):
+    # NFC, because a separate accent isn't a letter and would cut the word in two.
+    return unicodedata.normalize("NFC", text or "")
+
+
+def _matches(text):
+    """(match, folded, as written) for each word of composed `text` worth comparing."""
+    # The replacement keeps every position, so a match's span fits `text` too.
+    for match in _WORD.finditer(text.replace("’", "'")):
         parts = match.group().split("'")
         suffix = parts[-1].lower() if len(parts) > 1 else None
         if suffix in _CONTRACTIONS:
@@ -90,8 +101,33 @@ def words(text):
         written = "'".join(parts).lower()
         folded = fold_text(written)
         if len(folded) >= MIN_LENGTH and folded not in STOPWORDS:
-            found.setdefault(folded, written)
-    return found
+            yield match, folded, written
+
+
+def mark(text, shared):
+    """`text` cut into [(part, shared word or None)], to style the `shared` words in it."""
+    text = _compose(text)
+    wanted = {fold_text(word): word for word in shared}
+    parts, end = [], 0
+    for match, folded, _ in _matches(text):
+        if folded in wanted:
+            parts.append((text[end:match.start()], None))
+            parts.append((text[match.start():match.end()], wanted[folded]))
+            end = match.end()
+    parts.append((text[end:], None))
+    return [part for part in parts if part[0]]
+
+
+def color_words(cards, count):
+    """{word: colour number below `count`} for lists of shared words shown together. A word
+    has one colour in all of them, and words of one list differ where `count` allows."""
+    colors = {}
+    for word in dict.fromkeys(word for card in cards for word in card):
+        taken = [colors[other] for card in cards if word in card for other in card if other in colors]
+        # The colour least used beside this word, then least used at all.
+        used = list(colors.values())
+        colors[word] = min(range(count), key=lambda color: (taken.count(color), used.count(color), color))
+    return colors
 
 
 def _passage(text):

@@ -218,6 +218,11 @@ async function smoke() {
       if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`);
     });
     const shot = (name) => page.screenshot({ path: join(paths.shots, name), fullPage: true });
+    // Opens a card's "⋯" menu and picks from it.
+    const chooseFromMenu = async (card, selector) => {
+      await card.locator('summary[aria-label="More actions"]').click();
+      await card.locator(selector).click();
+    };
 
     // 1. Front page: three random highlights.
     await page.goto(base + '/');
@@ -280,8 +285,8 @@ async function smoke() {
     // 5. Front page with favorites + read filters: exactly the one highlight that passes both.
     await page.goto(base + '/');
     await page.click('#filter-menu-button');
-    await page.check('input[name="favorite_filter"][value="favorites"]');
-    await page.check('input[name="read_filter"][value="read"]');
+    await page.check('input[name="fav"][value="yes"]');
+    await page.check('input[name="read"][value="read"]');
     await page.click('#apply-filters');
     await page.waitForFunction(() => document.querySelectorAll('.highlight').length === 1);
     check(
@@ -294,35 +299,53 @@ async function smoke() {
     );
     await shot('04-filtered-random.png');
 
-    // 6. Focused view applies the same filters.
-    await page.goto(base + '/focused?book_id=2&index=0');
-    check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'focused view shows 1 / 1 under filters');
-    await shot('05-focused-filtered.png');
-
-    // "clear" turns the filters off and stays on the highlight being read.
-    const focusedText = await page.locator('.highlight').innerText();
-    await Promise.all([page.waitForURL(/annotation_id=/), page.click('#clear-filters')]);
-    check(
-      (await page.locator('.highlight').innerText()) === focusedText &&
-        (await page.locator('#filter-notice').count()) === 0,
-      'clearing from focused view keeps the highlight and removes the notice',
-    );
-    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-    await context.request.post(base + '/apply_filters', {
-      form: { read_filter: 'read', favorite_filter: 'favorites' },
-      headers: { 'X-CSRFToken': csrf },
-    });
-
-    // 7. A book with nothing matching shows the empty state, not a 500.
-    await page.goto(base + '/focused?book_id=3');
-    check((await page.getByText('No highlights to show').count()) > 0, 'empty focused view shows a message');
-    await shot('06-focused-empty.png');
-
-    // 8. "clear" resets the filters, and the book shows everything again.
-    await page.click('#clear-filters');
-    await page.locator('#next-link').waitFor();
+    // 6. The filters stay on the page they were set on.
     await page.goto(base + '/book/2');
-    check((await page.locator('.highlight').count()) === 2, 'filters reset: book two shows both highlights');
+    check(
+      (await page.locator('.highlight').count()) === 2 && (await page.locator('#filter-notice').count()) === 0,
+      'another page is not filtered',
+    );
+    await page.goto(base + '/?fav=yes&read=read');
+    await page.click('#clear-filters');
+    await page.waitForFunction(() => document.querySelectorAll('.highlight').length === 3);
+    check((await page.locator('#filter-notice').count()) === 0, '"clear" turns the filters off');
+
+    // 7. The star in the bar narrows flashback and review, and leaves other pages alone.
+    const star = page.locator('#favorites-only');
+    await page.goto(base + '/due');
+    const allDue = await page.locator('.highlight').count();
+    await star.click();
+    await page.locator('#favorites-only[aria-pressed="true"]').waitFor();
+    const favoriteIds = Object.entries(readState()).filter(([, entry]) => entry.favorite).map(([id]) => id);
+    const dueIds = await page.locator('.highlight .favorite-btn').evaluateAll((buttons) => buttons.map((b) => b.dataset.annotationId));
+    check(dueIds.length < allDue && dueIds.every((id) => favoriteIds.includes(id)), 'the due page lists only favorites');
+    check((await page.locator('#favorites-notice').count()) === 1, 'the due page says it is narrowed');
+    await shot('04b-favorites-due.png');
+    await page.goto(base + '/book/2');
+    check(
+      (await page.locator('.highlight').count()) < 2 && (await page.locator('#favorites-notice').count()) === 1,
+      'a book page is narrowed and says so',
+    );
+    await page.goto(base + '/search');
+    check((await page.locator('#favorites-notice').count()) === 1, 'search says it is narrowed');
+    await shot('05b-favorites-search.png');
+    await page.goto(base + '/focused?book_id=2');
+    check((await page.locator('#favorites-only[aria-pressed="false"]').count()) === 1, 'entering focused view turns the star off');
+    await star.click();
+    await page.locator('#favorites-only[aria-pressed="true"]').waitFor();
+    check((await page.locator('#favorites-notice').count()) === 1, 'turned on in focused view, it says so there');
+    await page.locator('#next-link').click();
+    check((await page.locator('#favorites-only[aria-pressed="true"]').count()) === 1, 'it stays on while stepping');
+    await shot('05c-favorites-focused.png');
+    await page.goto(base + '/books');
+    check(
+      (await page.locator('#favorites-notice').innerText()).includes('flashback and recently highlighted showing only favorites'),
+      'the books page says which sections are narrowed',
+    );
+    await shot('05-favorites-books.png');
+    await page.click('#favorites-off');
+    await page.locator('#favorites-only[aria-pressed="false"]').waitFor();
+    check((await page.locator('#favorites-notice').count()) === 0, '"show all" turns it off');
 
     // 9. Digest page offers push notifications, and the service worker installs from the root.
     await page.goto(base + '/digest/today');
@@ -349,8 +372,8 @@ async function smoke() {
 
     // 10. Archive a highlight: it leaves the book page, shows on the archived page, and can be restored.
     await page.goto(base + '/book/2');
-    await noteCard.locator('.archive-btn').click();
-    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="true"]');
+    await chooseFromMenu(noteCard, '.archive-btn');
+    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="true"]', { state: 'attached' });
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 1, 'archived highlight is gone from its book page');
     await page.goto(base + '/archived');
@@ -360,16 +383,16 @@ async function smoke() {
     await page.waitForURL(/focused.*archived=1|archived=1.*focused/);
     check((await page.getByText('1 / 1', { exact: true }).count()) > 0, 'archived timestamp opens focused view');
     await page.goto(base + '/archived');
-    await page.locator('.archive-btn').click();
-    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="false"]');
+    await chooseFromMenu(page.locator('.highlight'), '.archive-btn');
+    await page.waitForSelector('.highlight.opacity-50 .archive-btn[data-is-archived="false"]', { state: 'attached' });
     await page.goto(base + '/book/2');
     check((await page.locator('.highlight').count()) === 2, 'unarchiving restores the highlight');
 
     // 11. Focused view: after archiving, "next" still leads to the following highlight.
     await page.goto(base + '/focused?book_id=1&index=0');
     const following = await page.locator('#next-link').getAttribute('href');
-    await page.locator('.archive-btn').click();
-    await page.waitForSelector('.archive-btn[data-is-archived="true"]');
+    await chooseFromMenu(page.locator('.highlight'), '.archive-btn');
+    await page.waitForSelector('.archive-btn[data-is-archived="true"]', { state: 'attached' });
     await page.click('#next-link');
     await page.waitForURL(base + following);
     check((await page.getByText('1 / 2', { exact: true }).count()) > 0, 'next after archiving skips nothing');
@@ -398,7 +421,7 @@ async function smoke() {
     await page.fill('#freeform-text', 'Typed by mistake');
     await page.click('form button[type="submit"]');
     const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
-    await mistake.locator('a', { hasText: 'edit' }).click();
+    await chooseFromMenu(mistake, 'a:has-text("edit")');
     await shot('19-freeform-delete.png');
     const asked = page.waitForEvent('dialog').then(async (d) => {
       await d.dismiss();
@@ -549,7 +572,7 @@ async function smoke() {
     await page.goto(base + '/books');
     const nav = page.locator('nav[data-main-nav]');
     check((await nav.locator('a[aria-current="page"]').innerText()) === 'books', 'navigation marks the current page');
-    const rows = await nav.locator('a:visible, summary').evaluateAll(
+    const rows = await nav.locator('a:visible, summary, button').evaluateAll(
       (items) => new Set(items.map((item) => Math.round(item.getBoundingClientRect().top))).size,
     );
     check(rows === 1, `navigation is one line on a 375px phone (got ${rows})`);
@@ -619,9 +642,9 @@ async function smoke() {
     await page.waitForSelector(`.favorite-btn[data-is-favorite="${wasFavorite}"]`, { timeout: 5000 });
     check(true, 'f favorites and unfavorites');
     await page.keyboard.press('a');
-    await page.waitForSelector('.archive-btn[data-is-archived="true"]', { timeout: 5000 });
+    await page.waitForSelector('.archive-btn[data-is-archived="true"]', { state: 'attached', timeout: 5000 });
     await page.keyboard.press('a');
-    await page.waitForSelector('.archive-btn[data-is-archived="false"]', { timeout: 5000 });
+    await page.waitForSelector('.archive-btn[data-is-archived="false"]', { state: 'attached', timeout: 5000 });
     check(true, 'a archives and restores');
     // With a modifier the key belongs to the browser.
     await page.keyboard.press('Control+f');
@@ -716,7 +739,113 @@ async function smoke() {
     check(true, 'swiping moves through a review session');
     await touch.close();
 
-    // 19e. The stats page shows the streak and a calendar of reading days.
+    // 19e. The card shows favorite and "mark as read"; the rest is in its "⋯" menu.
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(base + '/book/2');
+    const card = page.locator('.highlight').first();
+    const openMenus = () => page.locator('details[data-menu][open]').count();
+    check(await card.locator('.favorite-btn').isVisible() && await card.locator('.last-read-btn').isVisible()
+      && !(await card.locator('.share-btn').isVisible()) && !(await card.locator('.archive-btn').isVisible()),
+      'a card shows favorite and "mark as read", with the other actions tucked away');
+    await card.locator('summary[aria-label="More actions"]').click();
+    const box = await card.locator('details[data-menu] > div').boundingBox();
+    check(await card.locator('.share-btn').isVisible() && box.x >= 0 && box.x + box.width <= 375,
+      'the menu opens within a 375px screen');
+    await page.screenshot({ path: join(paths.shots, '40-card-menu.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: join(paths.shots, '41-card-menu-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.keyboard.press('Escape');
+    check((await openMenus()) === 0, 'Escape closes the menu');
+    await card.locator('summary[aria-label="More actions"]').click();
+    await page.mouse.click(5, 690);
+    check((await openMenus()) === 0, 'a tap elsewhere closes the menu');
+    await page.setViewportSize({ width: 430, height: 900 });
+
+    // 19f. A highlight can be shared as an image, drawn in the page.
+    await page.goto(base + '/book/2');
+    // Stands in for the phone's share sheet, which a headless browser doesn't have.
+    await page.evaluate(() => {
+      navigator.canShare = () => true;
+      navigator.share = async ({ files: [file] }) => { window.shared = { name: file.name, type: file.type, size: file.size }; };
+    });
+    const preview = () => page.evaluate(async () => {
+      const image = document.getElementById('share-preview');
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight, alt: image.alt };
+    });
+    // The image itself, to look at.
+    const saveImage = async (name) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#share-save')]);
+      await download.saveAs(join(paths.shots, name));
+      return download.suggestedFilename();
+    };
+    const openShare = async (card) => {
+      await chooseFromMenu(card, '.share-btn');
+      await page.locator('#share-dialog[open]').waitFor();
+    };
+    await openShare(page.locator('.highlight', { hasText: 'Highlight with a note' }));
+    let image = await preview();
+    check(image.width === 1080 && image.height >= 1080 && image.alt === 'Highlight with a note',
+      'share draws an image of the passage');
+    await page.screenshot({ path: join(paths.shots, '36-share-dialog.png') });
+    check((await openMenus()) === 0, 'choosing from the menu closes it');
+    check((await saveImage('37-share-image.png')) === 'highlight.png', 'the image can be saved');
+    // The preview starts in the browser's theme, and either can be picked.
+    const corner = () => page.evaluate(async () => {
+      const image = document.getElementById('share-preview');
+      await image.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[0];
+    });
+    const theme = () => page.locator('input[name="share-theme"]:checked').getAttribute('value');
+    check((await theme()) === 'light' && (await corner()) > 200, 'the image starts in the light theme of the browser');
+    await page.click('#share-dialog label:has-text("dark")');
+    await page.waitForTimeout(500);
+    check((await theme()) === 'dark' && (await corner()) < 60, 'the dark theme can be picked');
+    await page.screenshot({ path: join(paths.shots, '42-share-dialog-picked-dark.png') });
+    await page.click('#share-dialog label:has-text("light")');
+    await page.waitForTimeout(500);
+    check((await corner()) > 200, 'and the light one again');
+    await page.click('#share-send');
+    const shared = await page.waitForFunction(() => window.shared).then((handle) => handle.jsonValue());
+    check(shared.type === 'image/png' && shared.size > 1000, '"share" hands the image to the share sheet');
+    await page.click('#share-dialog button:has-text("close")');
+    check((await page.locator('#share-dialog[open]').count()) === 0, 'the preview closes');
+
+    // In focused view the keys must not move the page behind the preview, and the context
+    // view shares the passage alone.
+    await page.goto(base + '/focused?book_id=2&index=0&context=1');
+    const behind = page.url();
+    await openShare(page.locator('.highlight'));
+    image = await preview();
+    check(image.alt === 'Highlight with a note', 'the context view shares the passage, not its surroundings');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    check(page.url() === behind, 'arrow keys leave the page alone while the preview is open');
+    await page.keyboard.press('Escape');
+    check((await page.locator('#share-dialog[open]').count()) === 0, 'Escape closes the preview');
+
+    // A long passage with line breaks and an unbroken word grows the image; dark theme.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(base + '/freeform');
+    await page.locator('.share-btn').first().evaluate((button) => {
+      button.dataset.shareText = 'Árvíztűrő tükörfúrógép, hosszú gondolat a lapról. '.repeat(60)
+        + '\n\n' + 'x'.repeat(200);
+    });
+    await chooseFromMenu(page.locator('.highlight').first(), '.share-btn');
+    await page.locator('#share-dialog[open]').waitFor();
+    check((await theme()) === 'dark', 'in a dark browser the image starts dark');
+    image = await preview();
+    check(image.height > 1350, 'a long passage makes a taller image');
+    await page.screenshot({ path: join(paths.shots, '38-share-dialog-long-dark.png') });
+    await saveImage('39-share-image-long-dark.png');
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // 19g. The stats page shows the streak and a calendar of reading days.
     const past = readState();
     past['made-up'] = {
       history: [1, 3, 7, 12].flatMap((reads, i) => Array(reads).fill(Date.now() / 1000 - (i * 9 + 3) * 86400)),
