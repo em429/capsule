@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Random{% endblock %}
-{% from 'macros.html' import filter_notice %}
+{% from 'macros.html' import favorites_notice, filter_notice %}
 {% block content %}
+{{ favorites_notice() }}
 {{ filter_notice() }}
 <div class="space-y-6">
   {% for annotation in annotations %}
     {{highlight_component(annotation)}}
   {% endfor %}
+  {% if not annotations and session.get('favorites_only') %}
+    <p class="text-slate-700 dark:text-slate-300">No favorites here yet.</p>
+  {% endif %}
 </div>
 {% endblock %}
