@@ -355,7 +355,7 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
     query = """
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.title, b.id as book_id
@@ -381,6 +381,7 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -441,7 +442,7 @@ def get_favorited_annotations():
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title, b.kind
@@ -475,6 +476,7 @@ def get_favorited_annotations():
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -560,7 +562,7 @@ def get_archived_annotations():
         """
         SELECT a.id, a.highlighted_text,
                a.notes, a.capsule_note,
-               a.spine_index,
+               a.format, a.spine_index,
                a.start_cfi,
                a.chapter_array,
                a.timestamp, b.id as book_id, b.title as book_title
@@ -585,6 +587,7 @@ def get_archived_annotations():
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -630,6 +633,7 @@ def get_freeform_annotations(favorite_filter=None):
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": None,
                 "spine_index": None,
                 "start_cfi": None,
                 "timestamp": row["timestamp"],
@@ -647,7 +651,7 @@ def get_all_annotations(favorite_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
@@ -670,6 +674,7 @@ def get_all_annotations(favorite_filter=None):
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -910,7 +915,7 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
@@ -935,6 +940,7 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
             "text": row["highlighted_text"],
             "notes": row["notes"],
             "capsule_note": row["capsule_note"],
+            "format": row["format"],
             "spine_index": row["spine_index"],
             "start_cfi": row["start_cfi"],
             "timestamp": row["timestamp"],
@@ -986,7 +992,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.id as book_id, b.title as book_title
@@ -1007,6 +1013,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -1088,9 +1095,9 @@ def get_highlight_source(annotation_id):
         "text": row["highlighted_text"],
         "notes": row["notes"],
         "capsule_note": row["capsule_note"],
-        "format": row["format"],
         "calibre_note": row["calibre_note"],
         "timestamp": row["timestamp"],
+        "format": row["format"],
         "spine_index": row["spine_index"],
         "start_cfi": row["start_cfi"],
         "chapter_name": chapter_array_to_str(row["chapter_array"]),
@@ -1124,7 +1131,7 @@ def _get_annotations_by_ids(annotation_ids):
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes, a.capsule_note,
-           a.spine_index,
+           a.format, a.spine_index,
            a.start_cfi,
            a.chapter_array,
            a.timestamp, b.title as book_title, b.id as book_id
@@ -1150,6 +1157,7 @@ def _get_annotations_by_ids(annotation_ids):
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
                 "capsule_note": row["capsule_note"],
+                "format": row["format"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "book_title": row["book_title"],

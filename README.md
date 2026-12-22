@@ -95,7 +95,7 @@ All settings are environment variables.
 | `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
 | `CONTEXT_DB` | `data/context.db` | Text of the highlighted books, for the context view. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
-| `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone that decides what "today" is for the digest. |
+| `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone dates are shown in, and that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
 | `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |

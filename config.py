@@ -14,7 +14,8 @@ class Config:
     CONTEXT_DB = os.getenv("CONTEXT_DB", "data/context.db")
     # Which highlights each day's digest picked. Written once per day, on the first request.
     DIGEST_FILE = os.getenv("DIGEST_FILE", "data/digests.json")
-    # A digest is per calendar day in this zone, so "today" doesn't depend on the server's clock.
+    # A digest is per calendar day in this zone, and dates are shown in it, so neither
+    # depends on the server's clock.
     DIGEST_TIMEZONE = os.getenv("DIGEST_TIMEZONE", "Europe/Paris")
     # Push notifications: the server's key pair, subscribed devices, last day sent.
     PUSH_FILE = os.getenv("PUSH_FILE", "data/push.json")

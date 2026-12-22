@@ -160,7 +160,8 @@ def login():
     session.permanent = True
     # Only follow in-app paths, so the login form can't redirect to another site.
     target = request.form.get("next", "/")
-    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+    # Browsers drop tabs and line breaks from an address, so "/\t/host" would mean "//host".
+    if not target.startswith("/") or target.startswith("//") or "\\" in target or not target.isprintable():
         target = "/"
     return redirect(target)
 

@@ -10,10 +10,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ## Bugs
 
-- **The login form can redirect to another site.** `next=/<tab>/example.com` passes the check in `login()` and comes back as `Location: //example.com`. Reject control characters, or keep the target only if `urlsplit` gives it no scheme or host. (E1, V high)
-- **Dates are shown in the server's time zone.** `to_datetime` and `exact_time` use local time, which is UTC on Fly, so highlight times are an hour or two off and late ones show the wrong day. Use `DIGEST_TIMEZONE`, as the digest and streak do. (E1, V high)
-- **"open in Calibre" always asks for EPUB.** `generate_calibre_url` hardcodes the format (and the library name `books`), though each highlight has its own `format`. (E1, V mid)
-- **The "open in Calibre" link is not escaped.** `macros.html` marks it `| safe`, and the CFI in it comes from the book file, so a quote in an element id breaks out of the attribute. Drop `| safe`. (E1, V mid)
 - **⌘, Ctrl or Alt with ↑/↓ is taken over on list pages**, so "jump to top" and similar don't work. The list-page key handler in `script.js` lacks the modifier check that focused view has. (E1, V low)
 - **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models._create_views`, so that every query gets it. (E2, V low)
 - **The offline digest is not confirmed to work on a phone.** (E2, V mid) The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
@@ -60,6 +56,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 | Retire one-time code once it has done its job: `app/migrate.py` (after checking the server's state file has no row-id keys), `app/seed.py`, `tools/import_readwise.py`. | 1 | mid |
 | Split the routes in `app/__init__.py` into blueprints, and `models.py` by what it serves. | 3 | low |
 | Split `tests/test_app.py` (2,400 lines) by feature, with the fixture in one module. | 2 | low |
+| "open in Calibre" assumes the library folder is named `books` (`generate_calibre_url`). Make it a setting, for when the folder moves or is renamed. | 1 | low |
 | Small cleanups: `url_for` instead of hardcoded `/book/`, move the CSS that `script.js` injects into `input.css`, remove the unused `get_last_read`. | 1 | low |
 
 ## Feature roadmap

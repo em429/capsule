@@ -220,7 +220,7 @@
 
 {% macro open_in_epub_viewer(annotation, item) %}
 <a
-  href="{{annotation.book_id | generate_calibre_url(annotation.spine_index, annotation.start_cfi) | safe }}"
+  href="{{annotation.book_id | generate_calibre_url(annotation.format, annotation.spine_index, annotation.start_cfi) }}"
   data-menu-item
   class="{{ item }}"
 >
