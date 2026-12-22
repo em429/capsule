@@ -21,6 +21,8 @@
         </label>
       </div>
     </div>
+    {# Left out where the star in the navigation bar already decides it. #}
+    {% if request.endpoint == 'index' or not session.get('favorites_only') %}
     <div class="py-1" role="none">
       <p class="block px-4 py-2 text-sm text-sky-900 dark:text-sky-50" role="menuitem">Favorited filter</p>
       <div class="px-4 space-y-1 accent-indigo-300 dark:accent-sky-400">
@@ -38,6 +40,7 @@
         </label>
       </div>
     </div>
+    {% endif %}
 
     <div class="py-1" role="none">
       <button type="button" id="apply-filters" class="block px-4 py-2 w-full text-sm text-left text-sky-900 hover:bg-sky-200 dark:text-sky-50 dark:hover:bg-sky-950" role="menuitem">Apply Filters</button>

@@ -28,7 +28,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] search on the books page, right below the 'Books' heading; the list filters as you type (flashback and recently annotated books are not filtered)
 - [x] installable on your phone: web app manifest and icons, so Capsule can be added to the home screen
 - [x] make a 'due' page that only displays highlights due for review
-- [x] filters stay on the page they are set on, and a "favorites only" star narrows flashback and review
+- [x] filters stay on the page they are set on, and a "favorites only" star narrows the lists, search, flashback and review
 - [x] daily digest: three highlights per day at `/digest/today`, picked due-first and stored per day so the page and the iOS Shortcut show the same ones. The Shortcut pulls `/digest/today.txt` (documented in the README)
 - [x] one-command dev server (`./dev.sh`): sets up venv and npm packages on first run, builds CSS, and reloads Flask on every change
 - [x] ngrok tunnel from `./dev.sh` (on by default, `NGROK=0` to skip), so the dev server can be opened on a phone without deploying

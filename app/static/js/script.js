@@ -187,7 +187,9 @@ document.addEventListener('DOMContentLoaded', function() {
     applyFiltersButton.addEventListener('click', function() {
         const url = new URL(location.href);
         ['read', 'fav'].forEach((name) => {
-            const value = document.querySelector(`input[name="${name}"]:checked`).value;
+            // The favorite choice is missing where "favorites only" decides it.
+            const value = document.querySelector(`input[name="${name}"]:checked`)?.value;
+            if (value === undefined) return;
             if (value === 'off') url.searchParams.delete(name);
             else url.searchParams.set(name, value);
         });

@@ -814,13 +814,77 @@ class TestFavoritesOnly(CapsuleTestCase):
         self.assertIn("Favorited highlight", html)
         self.assertNotIn('id="favorites-notice"', html)
 
+    def book_list(self, html):
+        return re.findall(r'<li data-title="([^"]*)"', html)
+
+    def recent(self, html):
+        return html.split("Recently Annotated Books")[1].split('id="list"')[0] if "Recently Annotated Books" in html else ""
+
+    def test_books_page_lists_only_books_with_favorites_and_counts_them(self):
+        self.favorite(NOTE_ID)
+        self.favorites_only()
+        html = self.page("/books")
+        self.assertEqual(self.book_list(html), ["book two"])
+        self.assertRegex(html, r'>Book Two</a\s*>\s*<span class="text-slate-400">1</span>')
+        self.assertIn("Book Two", self.recent(html))
+        self.assertNotIn("Book One", self.recent(html))
+        self.assertIn('id="favorites-notice"', html)
+
+    def test_books_page_with_no_favorites_says_so(self):
+        self.favorites_only()
+        html = self.page("/books")
+        self.assertEqual(self.book_list(html), [])
+        self.assertIn("No favorites here yet.", html)
+        self.assertNotIn("Recently Annotated Books", html)
+
+    def test_other_items_and_freeform_list_only_favorites(self):
+        with app.app_context():
+            plain = add_highlight(kind="other", title="Plain collection", text="A plain passage.", notes="")
+            loved = add_highlight(kind="other", title="Loved collection", text="A loved passage.", notes="")
+        self.favorite(loved)
+        self.favorites_only()
+        self.assertEqual(self.book_list(self.page("/books?show=other")), ["loved collection"])
+        html = self.page("/freeform")
+        self.assertIn("A loved passage.", html)
+        self.assertNotIn("A plain passage.", html)
+        self.assertIn('id="favorites-notice"', html)
+        # The form still offers every collection to add to.
+        self.assertIn('value="Plain collection"', html)
+
+    def test_book_page_notes_and_search_show_only_favorites(self):
+        self.favorite(FAVORITE_ID)
+        self.favorites_only()
+        for url in (f"/book/{BOOK_TWO}", "/search?q=highlight"):
+            html = self.page(url)
+            self.assertIn("Favorited highlight", html, url)
+            self.assertNotIn("Highlight with a note", html, url)
+            self.assertIn('id="favorites-notice"', html, url)
+        notes = self.page("/highlights_with_notes")
+        self.assertNotIn("Highlight with a note", notes)
+        self.assertIn('id="favorites-notice"', notes)
+
+    def test_search_says_so_below_the_form_before_anything_is_searched(self):
+        self.favorites_only()
+        html = self.page("/search")
+        self.assertLess(html.index('role="search"'), html.index('id="favorites-notice"'))
+
+    def test_the_star_overrides_the_menus_favorite_filter(self):
+        self.favorite(FAVORITE_ID)
+        self.favorites_only()
+        url = f"/book/{BOOK_TWO}?fav=no&read=unread"
+        html = self.page(url)
+        self.assertIn("Favorited highlight", html)
+        self.assertNotIn("non-favorites only", html)
+        self.assertIn("<span>unread only</span>", html)
+        self.assertNotIn('name="fav"', html)
+        # The front page isn't narrowed, so it keeps the choice.
+        self.assertIn('name="fav"', self.page("/"))
+
     def test_other_pages_are_not_narrowed(self):
         self.favorites_only()
-        for url in (f"/book/{BOOK_TWO}", "/search?q=highlight", f"/focused?book_id={BOOK_TWO}",
-                    "/highlights_with_notes"):
-            html = self.page(url)
-            self.assertIn("Highlight with a note", html, url)
-            self.assertNotIn('id="favorites-notice"', html, url)
+        for url in ("/", f"/focused?book_id={BOOK_TWO}", "/stats"):
+            self.assertNotIn('id="favorites-notice"', self.page(url), url)
+        self.assertIn("Highlight with a note", self.page(f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}"))
 
 
 class TestStatsLinks(CapsuleTestCase):

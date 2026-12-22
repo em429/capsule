@@ -187,9 +187,15 @@ app.jinja_env.globals["url_without_filters"] = url_without_filters
 
 
 def favorites_only_filter():
-    """The favorite filter for what is up for review (flashback, due, review
-    sessions), set by the star in the navigation bar."""
+    """The favorite filter set by the star in the navigation bar."""
     return True if session.get("favorites_only") else None
+
+
+def listing_filters():
+    """page_filters() for the pages the star narrows too. It wins over the menu's
+    favorite filter, so the two can't combine into a page that is always empty."""
+    favorite_filter, read_filter = page_filters()
+    return favorites_only_filter() or favorite_filter, read_filter
 
 
 @app.route("/", methods=["GET"])
@@ -202,8 +208,8 @@ def index():
 def books_list():
     # "Books" and "Other items" share the list at the bottom; ?show=other picks the second.
     show = "other" if request.args.get("show") == "other" else "book"
-    books = [b for b in get_books_with_annotations() if b["kind"] == show]
-    recent_books = get_recent_books()
+    books = [b for b in get_books_with_annotations(favorites_only_filter()) if b["kind"] == show]
+    recent_books = get_recent_books(favorites_only_filter())
     flashback_data = get_flashback_annotations(favorites_only_filter())
     return render_template(
         "books.html",
@@ -216,7 +222,7 @@ def books_list():
 
 @app.route("/book/<int(signed=True):book_id>", methods=["GET"])
 def book_annotations(book_id):
-    book_data = get_book_annotations(book_id, *page_filters())
+    book_data = get_book_annotations(book_id, *listing_filters())
     if book_data is None:
         abort(404)
     # ?sort=position lists the highlights as they come in the book. Offered only
@@ -313,9 +319,10 @@ def _freeform_form():
 
 def _freeform_page(template, values, error):
     collections = get_freeform_annotations()
+    listed = get_freeform_annotations(favorites_only_filter())
     return render_template(
         template,
-        collections=collections,
+        collections=listed,
         titles=sorted({c["book_title"] for c in collections.values()}),
         kinds=freeform_store.KINDS,
         values=values,
@@ -498,7 +505,7 @@ def focus_annotation(annotation_id):
 
 @app.route("/highlights_with_notes", methods=["GET"])
 def highlights_with_notes():
-    annotations = get_highlights_with_notes(*page_filters())
+    annotations = get_highlights_with_notes(*listing_filters())
     return render_template("highlights_with_notes.html", annotations=annotations)
 
 
@@ -704,7 +711,7 @@ def search():
     book_not_found = bool(book_title) and book_id is None
     results = []
     if searched and not book_not_found:
-        results = search_annotations(query, book_id, *page_filters(), match_authors)
+        results = search_annotations(query, book_id, *listing_filters(), match_authors)
 
     # Paged here, after the page's filters have been applied, so every page but the last is full.
     page_count = max(1, math.ceil(len(results) / SEARCH_PAGE_SIZE))

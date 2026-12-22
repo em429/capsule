@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'macros.html' import highlight_component %}
+{% from 'macros.html' import highlight_component, favorites_notice %}
 {% from 'freeform_form.html' import freeform_fields with context %}
 {% block title %}Freeform{% endblock %}
 {% block content %}
@@ -10,6 +10,7 @@
   <button type="submit" class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">Add</button>
 </form>
 
+{{ favorites_notice() }}
 <div class="space-y-12">
   {% for book_id, book_data in collections.items() %}
   <div class="book-section">
@@ -24,7 +25,7 @@
     </div>
   </div>
   {% else %}
-  <p class="text-slate-700 dark:text-slate-300">No freeform highlights yet.</p>
+  <p class="text-slate-700 dark:text-slate-300">{{ 'No favorite freeform highlights.' if session.get('favorites_only') else 'No freeform highlights yet.' }}</p>
   {% endfor %}
 </div>
 {% endblock %}

@@ -317,7 +317,13 @@ async function smoke() {
     check((await page.locator('#favorites-notice').count()) === 1, 'the due page says it is narrowed');
     await shot('04b-favorites-due.png');
     await page.goto(base + '/book/2');
-    check((await page.locator('.highlight').count()) === 2, 'a book page is not narrowed');
+    check(
+      (await page.locator('.highlight').count()) < 2 && (await page.locator('#favorites-notice').count()) === 1,
+      'a book page is narrowed and says so',
+    );
+    await page.goto(base + '/search');
+    check((await page.locator('#favorites-notice').count()) === 1, 'search says it is narrowed');
+    await shot('05b-favorites-search.png');
     await page.goto(base + '/books');
     await shot('05-favorites-books.png');
     await page.click('#favorites-off');
