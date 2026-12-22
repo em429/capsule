@@ -1,14 +1,34 @@
 {% extends "base.html" %}
-{% from 'macros.html' import highlight_component %}
+{% from 'macros.html' import highlight_component, favorites_notice %}
 {% block title %}{{ name }}{% endblock %}
 {% block content %}
 <h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
 {% if books %}
 {% set highlight_count = books.values() | map(attribute='annotations') | map('length') | sum %}
-<p class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
+<p class="mb-2 ml-2 text-sm text-slate-500 dark:text-slate-400">
   {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} across {{ books | length }} book{{ 's' if books | length != 1 }} ·
   <a href="{{ url_for('tags') }}" class="hover:underline">all tags</a>
 </p>
+{% endif %}
+
+{% if in_use %}
+<details class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
+  <summary class="cursor-pointer">rename or delete</summary>
+  <form method="post" action="{{ url_for('rename_tag_route') }}" class="flex gap-2 mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="name" value="{{ name }}">
+    <input type="text" name="new_name" value="{{ name }}" required maxlength="50" pattern="[^,]+" title="One tag, without commas"
+           autocomplete="off" autocapitalize="off" aria-label="New name for this tag"
+           class="flex-1 px-3 py-1 min-w-0 text-base rounded border shadow-sm text-slate-700 bg-white border-slate-300 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+    <button class="px-3 py-1 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">rename</button>
+  </form>
+  <p class="mt-3"><a href="{{ url_for('delete_tag_route', name=name) }}" class="text-rose-700 underline dark:text-rose-300">delete this tag</a></p>
+</details>
+{% endif %}
+
+{{ favorites_notice() }}
+
+{% if books %}
 <div class="space-y-12">
   {% for book_id, book in books.items() %}
   <div class="book-section">
@@ -25,7 +45,7 @@
 </div>
 {% else %}
 <p class="mt-4 ml-2 text-slate-700 dark:text-slate-300">
-  No highlights with this tag. <a href="{{ url_for('tags') }}" class="underline">All tags</a>
+  No highlights with this tag{{ ' among your favorites' if session.get('favorites_only') }}. <a href="{{ url_for('tags') }}" class="underline">All tags</a>
 </p>
 {% endif %}
 {% endblock %}

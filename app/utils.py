@@ -268,6 +268,41 @@ def remove_tag(annotation_id, name):
     return update_state(change)
 
 
+def find_tag(state, name):
+    """The tag in use that `name` means, as it is written, or None."""
+    return next((tag for tag in all_tags(state) if fold_text(tag) == fold_text(name)), None)
+
+
+def rename_tag(old, new):
+    """Rename a tag on every highlight that has it, and return the name it now has.
+    Onto another tag it merges the two, keeping that one's spelling."""
+
+    def change(state):
+        spelling = new
+        if fold_text(new) != fold_text(old):
+            spelling = find_tag(state, new) or new
+        for entry in state.values():
+            tags = entry.get("tags", [])
+            if any(fold_text(tag) == fold_text(old) for tag in tags):
+                renamed = [spelling if fold_text(tag) in (fold_text(old), fold_text(spelling)) else tag
+                           for tag in tags]
+                entry["tags"] = list(dict.fromkeys(renamed))
+        return spelling
+
+    return update_state(change)
+
+
+def delete_tag(name):
+    """Take the tag off every highlight."""
+
+    def change(state):
+        for entry in state.values():
+            if "tags" in entry:
+                entry["tags"] = [tag for tag in entry["tags"] if fold_text(tag) != fold_text(name)]
+
+    update_state(change)
+
+
 # What a mark changes, saved so that it can be undone.
 _MARK_FIELDS = ("last_read", "read_count", "interval_days")
 

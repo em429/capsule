@@ -68,6 +68,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] capture from the phone's share sheet: an iOS Shortcut opens the freeform form already filled in with the shared text
 - [x] add, edit and remove a highlight's note from its ⋯ menu, kept in Capsule; if Calibre's note changes afterwards it is shown, with a warning and a button for Capsule's
 - [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
+- [x] rename, merge or delete a whole tag from its page
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
 ## Feature ideas

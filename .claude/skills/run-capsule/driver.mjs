@@ -886,10 +886,15 @@ async function smoke() {
     await page.emulateMedia({ colorScheme: 'light' });
 
     // Tags: typed on a card, gathered on a page of their own across books.
+    const editTags = async (card) => {
+      await card.locator('details[data-menu] summary').click();
+      await card.locator('.edit-tags-btn').click();
+      check(!(await card.locator('.edit-tags-btn').isVisible()), '"edit tags" closes the card menu');
+    };
     const tagFirstCard = async (path, tag) => {
       await page.goto(base + path);
       const card = page.locator('.highlight').first();
-      await card.locator('.edit-tags-btn').click();
+      await editTags(card);
       await card.locator('.tag-form input').pressSequentially(tag);
       await page.keyboard.press('Enter');
       await card.locator('.tag-row a', { hasText: tag }).waitFor();
@@ -897,7 +902,7 @@ async function smoke() {
     };
     const tagged = await tagFirstCard('/book/1', 'fathers and sons');
     check(await tagged.locator('.tag-form input').isVisible(), 'the tag field stays open for another tag');
-    await shot('36-tag-card.png');
+    await shot('44-tag-card.png');
 
     // In focused view single letters are shortcuts, but not while typing a tag.
     await page.goto(base + '/book/2');
@@ -919,16 +924,45 @@ async function smoke() {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       'the tag page fits a 375px phone',
     );
-    await shot('37-tag-page.png');
+    await shot('45-tag-page.png');
     await page.emulateMedia({ colorScheme: 'dark' });
     const darkCard = page.locator('.highlight').first();
-    await darkCard.locator('.edit-tags-btn').click();
-    await shot('38-tag-edit-dark.png');
+    await editTags(darkCard);
+    await shot('46-tag-edit-dark.png');
     await darkCard.locator('.tag-remove-btn').click();
     await darkCard.locator('.tag-row a').waitFor({ state: 'detached' });
     await page.reload();
     check((await page.locator('.book-section').count()) === 1, 'a removed tag takes the passage off the page');
     await page.emulateMedia({ colorScheme: 'light' });
+
+    // A whole tag is renamed, merged and deleted from its page.
+    const manage = async () => page.click('summary:has-text("rename or delete")');
+    const renameTo = async (name) => {
+      await manage();
+      await page.fill('input[name="new_name"]', name);
+      await page.click('main button:has-text("rename")');
+    };
+    await renameTo('parents');
+    await page.waitForURL(/\/tag\?name=parents/);
+    check((await page.locator('main h2').innerText()) === 'parents', 'a renamed tag shows under its new name');
+    await tagFirstCard('/book/1', 'family');
+    await page.goto(base + '/tag?name=family');
+    await renameTo('parents');
+    check(/merges the two/.test(await page.locator('main').innerText()), 'renaming onto another tag asks first');
+    await shot('47-tag-merge.png');
+    await page.click('main button:has-text("merge")');
+    await page.waitForURL(/\/tag\?name=parents/);
+    await manage();
+    await shot('48-tag-manage.png');
+    await page.click('text=delete this tag');
+    check(
+      /removed from 2 highlights/.test(await page.locator('main').innerText()),
+      'deleting a tag says how many highlights lose it',
+    );
+    await shot('49-tag-delete.png');
+    await page.click('main button:has-text("delete tag")');
+    await page.waitForURL(/\/tags$/);
+    check((await page.locator('main a[data-tag="parents"]').count()) === 0, 'the deleted tag is gone');
     await page.setViewportSize({ width: 430, height: 900 });
 
     // 20. The latest digest is kept on the phone, and opens without a connection.

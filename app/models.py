@@ -21,6 +21,7 @@ from app.utils import (
     all_tags,
     archived_ids_json,
     chapter_array_to_str,
+    find_tag,
     fold_text,
     load_digests,
     load_state,
@@ -494,12 +495,30 @@ def get_tag_counts():
     return [(name, counts[fold_text(name)]) for name in all_tags(state) if counts[fold_text(name)]]
 
 
-def get_tagged_annotations(name):
-    """(tag as written, highlights grouped by book). Not filtered, like the favorites page."""
-    state = load_state()
+def _tagged_ids(state, name):
     key = fold_text(name)
-    spelling = next((tag for tag in all_tags(state) if fold_text(tag) == key), name)
-    ids = [i for i in state if any(fold_text(tag) == key for tag in read_tags(state, i))]
+    return [i for i in state if any(fold_text(tag) == key for tag in read_tags(state, i))]
+
+
+def count_tagged(name):
+    """(highlights with the tag, how many of them are archived), to say what renaming or
+    deleting it touches. Archived ones count, since they change too."""
+    state = load_state()
+    rows = _fetch(
+        """
+        SELECT DISTINCT a.id
+        FROM all_annotations a
+        WHERE a.highlighted_text != ''
+          AND a.id IN (SELECT value FROM json_each(?));
+        """,
+        (json.dumps(_tagged_ids(state, name)),),
+    )
+    return len(rows), sum(read_archived(state, row["id"]) for row in rows)
+
+
+def get_tagged_annotations(name, favorite_filter=None):
+    """(tag as written, or None if it isn't in use; its highlights grouped by book)."""
+    state = load_state()
     rows = _fetch(
         f"""
         SELECT a.id, a.book
@@ -510,16 +529,17 @@ def get_tagged_annotations(name):
           AND {NOT_ARCHIVED}
         ORDER BY b.title, b.id, a.timestamp;
         """,
-        (json.dumps(ids), archived_ids_json(state)),
+        (json.dumps(_tagged_ids(state, name)), archived_ids_json(state)),
     )
     books = {}
     # A highlight can have a row per Calibre user, so ids are listed once.
-    for annotation in _get_annotations_by_ids(list(dict.fromkeys(row["id"] for row in rows))):
+    annotations = _get_annotations_by_ids(list(dict.fromkeys(row["id"] for row in rows)))
+    for annotation in filter_annotations(annotations, favorite_filter, None):
         book = books.setdefault(
             annotation["book_id"], {"book_title": annotation["book_title"], "annotations": []}
         )
         book["annotations"].append(annotation)
-    return spelling, books
+    return find_tag(state, name), books
 
 
 def get_archived_annotations():

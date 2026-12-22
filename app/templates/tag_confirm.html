@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Merge tags' if new_name else 'Delete tag' }}{% endblock %}
+{% block content %}
+{% set of_archived %}{% if archived %} ({{ archived }} of them archived){% endif %}{% endset %}
+<div class="p-4 bg-white rounded shadow text-slate-700 dark:bg-slate-800 dark:text-sky-200">
+  <h2 class="mb-3 text-xl font-semibold break-words text-sky-700 dark:text-sky-400">
+    {% if new_name %}Merge “{{ name }}” into “{{ new_name }}”?{% else %}Delete the tag “{{ name }}”?{% endif %}
+  </h2>
+  <p class="mb-4">
+    {% if new_name %}
+    “{{ new_name }}” is already a tag, on {{ new_total }} highlight{{ 's' if new_total != 1 }}. Renaming “{{ name }}” to it merges the two:
+    {{ total }} highlight{{ 's' if total != 1 }}{{ of_archived }} will be tagged “{{ new_name }}” instead. This can't be undone.
+    {% else %}
+    It will be removed from {{ total }} highlight{{ 's' if total != 1 }}{{ of_archived }}. The highlights themselves are kept. This can't be undone.
+    {% endif %}
+  </p>
+  <form method="post" action="{{ url_for('rename_tag_route' if new_name else 'delete_tag_route') }}" class="flex flex-wrap gap-3 items-center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="name" value="{{ name }}">
+    {% if new_name %}
+    <input type="hidden" name="new_name" value="{{ new_name }}">
+    <input type="hidden" name="merge" value="1">
+    <button class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">merge</button>
+    {% else %}
+    <button class="px-4 py-2 font-semibold text-white bg-rose-700 rounded shadow-sm hover:bg-rose-800">delete tag</button>
+    {% endif %}
+    <a href="{{ url_for('tag_page', name=name) }}" class="underline">cancel</a>
+  </form>
+</div>
+{% endblock %}
