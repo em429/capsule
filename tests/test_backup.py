@@ -191,6 +191,8 @@ class TestDeployRunsBackup(unittest.TestCase):
         self.log = self.tmp / "log"
         shutil.copy(ROOT / "deploy.sh", self.tmp / "deploy.sh")
         (self.tmp / "metadata.db").write_text("library")
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True,
+                       env=self.environment())
         self.stub("sqlite3", 'echo snapshot >> "$LOG"; exit 0')
         # sqlite3 leaves the snapshot empty, so the volume "already has" it and nothing is uploaded.
         empty_sha = hashlib.sha256(b"").hexdigest()
@@ -215,11 +217,21 @@ exit 0""")
         path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o755)
 
+    def environment(self):
+        """This one without the caller's git setup or library."""
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("GIT_") and key != "CALIBRE_DB"}
+        return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def configure_library(self, path):
+        subprocess.run(["git", "-C", str(self.tmp), "config", "capsule.calibredb", str(path)],
+                       check=True, env=self.environment())
+
     def deploy(self, **env):
         return subprocess.run(
             ["bash", str(self.tmp / "deploy.sh")], capture_output=True, text=True,
             env={
-                **os.environ,
+                **self.environment(),
                 "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
                 "CALIBRE_DB": str(self.tmp / "metadata.db"),
                 "CONTEXT_DB": str(self.tmp / "context.db"),
@@ -230,6 +242,28 @@ exit 0""")
 
     def ran(self):
         return self.log.read_text().splitlines()
+
+    def test_the_library_from_git_config_is_the_default(self):
+        self.configure_library(self.tmp / "metadata.db")
+
+        result = self.deploy(CALIBRE_DB="")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fly deploy", self.ran())
+
+    def test_calibre_db_overrides_git_config(self):
+        self.configure_library(self.tmp / "elsewhere.db")
+
+        result = self.deploy()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_no_library_at_all_says_how_to_set_one(self):
+        result = self.deploy(CALIBRE_DB="")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("git config capsule.calibredb", result.stderr)
+        self.assertFalse(self.log.exists(), "nothing should have run")
 
     def test_backs_up_before_deploying(self):
         result = self.deploy()

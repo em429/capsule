@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Path to your Calibre library's metadata.db. Required, e.g.:
-#   CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh
+# Path to your Calibre library's metadata.db. Set it once:
+#   git config capsule.calibredb "$HOME/Calibre Library/metadata.db"
+# CALIBRE_DB overrides it for one run:
+#   CALIBRE_DB="/another/metadata.db" ./deploy.sh
 # The book text for the context view is extracted from the same library first and
 # uploaded next to it.
-SRC="${CALIBRE_DB:?Set CALIBRE_DB to the path of your Calibre metadata.db}"
-[[ -f "$SRC" ]] || { echo "CALIBRE_DB is not a file: $SRC" >&2; exit 1; }
-
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+SRC="${CALIBRE_DB:-$(git -C "$ROOT" config --path capsule.calibredb || true)}"
+[[ -n "$SRC" ]] || { echo "No Calibre library set. Run: git config capsule.calibredb \"/path/to/metadata.db\"" >&2; exit 1; }
+[[ -f "$SRC" ]] || { echo "Calibre library is not a file: $SRC" >&2; exit 1; }
 PYTHON="$ROOT/venv/bin/python"
 [[ -x "$PYTHON" ]] || PYTHON=python3
 LIBRARY="$(cd "$(dirname "$SRC")" && pwd)"

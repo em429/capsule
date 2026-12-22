@@ -30,7 +30,7 @@ python3 -m unittest discover -s tests
 
 # Deploy (Fly.io app `capsul`): starts the machine if stopped, backs up the volume's
 # state.json and freeform.db, snapshots metadata.db, uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
-CALIBRE_DB=/path/to/metadata.db ./deploy.sh
+./deploy.sh   # library from `git config capsule.calibredb`; CALIBRE_DB=/path/to/metadata.db overrides
 
 # The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md)
 git push origin main
