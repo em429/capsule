@@ -12,7 +12,7 @@
 <!-- A home-screen app has no back button of its own. -->
 <a href="{{ excerpt.hide_url }}" id="context-back" class="inline-block px-2 mb-2 text-sky-600 dark:text-sky-400 hover:underline">← back</a>
 {% endif %}
-<div class="pb-4">{{ highlight_component(annotation, excerpt=excerpt) }}</div>
+<div class="pb-4">{{ highlight_component(annotation, excerpt=excerpt, word_colors=word_colors) }}</div>
 {{ key_hint() }}
 
 <div class="p-3 {{ 'mb-6' if related else 'mb-20' }} text-sm bg-white rounded shadow text-slate-700 dark:bg-slate-800 dark:text-sky-200">
