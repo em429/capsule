@@ -141,7 +141,7 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
-        return re.findall(r'href="/focused\?[^"]*annotation_id=([^"&]+)"[^>]*data-related', html)
+        return re.findall(r'href="/focused\?[^"]*annotation_id=([^"&]+)[^"]*"[^>]*data-related', html)
 
     def mark(self, toggle, *annotation_ids):
         with app.app_context():
@@ -161,7 +161,7 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         plain = re.sub(r"<[^>]+>", "", html)
         self.assertIn("polished the lantern before dusk", plain)
         self.assertIn("Shares: lantern, keeper, lighthouse", plain)
-        self.assertIn('href="/focused?book_id=2&amp;annotation_id=best"', html)
+        self.assertIn('href="/focused?book_id=2&amp;annotation_id=best&amp;stay=1"', html)
 
     def test_a_shared_word_has_one_style_in_the_text_and_the_list(self):
         html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
@@ -184,6 +184,11 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
             own, cards = html.split("Related highlights")
             self.assertEqual(sorted(self.styles_in(own)), ["keeper", "lantern", "lighthouse"], url)
             self.assertEqual(self.styles_in(own), self.styles_in(cards), url)
+
+    def test_coloring_leaves_the_text_to_share_as_it_was(self):
+        html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
+        shown = re.search(r"<p [^>]*data-highlight-text[^>]*>(.*?)</p>", html, re.S).group(1)
+        self.assertEqual(re.sub(r"<[^>]+>", "", shown).strip(), dict((i, t) for i, _, t in PASSAGES)["source"])
 
     def test_colored_inside_the_book_text_but_not_around_the_highlight(self):
         excerpt = {"problem": None, "approximate": False, "has_before": False, "has_after": False,
@@ -215,10 +220,12 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         self.assertNotIn("best", found)
         self.assertEqual(found[0], "second-of-book")
 
-    def test_focused_view_suggests_passages_whatever_the_filters(self):
+    def test_favorites_only_narrows_the_suggestions(self):
         self.mark(toggle_favorite, "source", "third")
         self.client.post("/favorites_only", data={"on": "1"}, headers=self.csrf_headers())
-        self.assertEqual(self.related_ids("/focused?annotation_id=source&fav=yes")[0], "best")
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&stay=1"), ["third"])
+        # Entering the view afresh turns it off.
+        self.assertEqual(self.related_ids("/focused?annotation_id=source")[0], "best")
 
     def test_a_highlight_added_later_is_found(self):
         self.assertEqual(self.related_ids("/focused?annotation_id=unrelated"), [])

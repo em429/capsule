@@ -814,13 +814,240 @@ class TestFavoritesOnly(CapsuleTestCase):
         self.assertIn("Favorited highlight", html)
         self.assertNotIn('id="favorites-notice"', html)
 
+    def book_list(self, html):
+        return re.findall(r'<li data-title="([^"]*)"', html)
+
+    def test_books_page_narrows_flashback_and_recent_but_not_the_book_list(self):
+        self.favorite(NOTE_ID)
+        self.favorites_only()
+        html = self.page("/books")
+        self.assertEqual(self.book_list(html), ["book one", "book three", "book two"])
+        self.assertIn("Book Two", self.recent(html))
+        self.assertNotIn("Book One", self.recent(html))
+        self.assertIn("<span>flashback and recently highlighted showing only favorites</span>", html)
+        self.assertIn('id="favorites-off"', html)
+
+    def test_recent_books_go_by_when_highlighted_not_when_favorited(self):
+        # Favorited in this order, which doesn't decide anything.
+        self.favorite(NOTE_ID)
+        self.favorite(_uid(1))
+        self.favorites_only()
+        recent = self.recent(self.page("/books"))
+        self.assertLess(recent.index("Book Two"), recent.index("Book One"))
+
+    def test_books_page_with_no_favorites_has_no_recent_section(self):
+        self.favorites_only()
+        self.assertNotIn("Recently Annotated Books", self.page("/books"))
+
+    def recent(self, html):
+        return html.split("Recently Annotated Books")[1].split('id="list"')[0]
+
+    def test_other_items_and_freeform_list_only_favorites(self):
+        with app.app_context():
+            plain = add_highlight(kind="other", title="Plain collection", text="A plain passage.", notes="")
+            loved = add_highlight(kind="other", title="Loved collection", text="A loved passage.", notes="")
+        self.favorite(loved)
+        self.favorites_only()
+        self.assertEqual(
+            self.book_list(self.page("/books?show=other")), ["loved collection", "plain collection"]
+        )
+        html = self.page("/freeform")
+        self.assertIn("A loved passage.", html)
+        self.assertNotIn("A plain passage.", html)
+        self.assertIn('id="favorites-notice"', html)
+        # The form still offers every collection to add to.
+        self.assertIn('value="Plain collection"', html)
+
+    def test_book_page_notes_and_search_show_only_favorites(self):
+        self.favorite(FAVORITE_ID)
+        self.favorites_only()
+        for url in (f"/book/{BOOK_TWO}", "/search?q=highlight"):
+            html = self.page(url)
+            self.assertIn("Favorited highlight", html, url)
+            self.assertNotIn("Highlight with a note", html, url)
+            self.assertIn('id="favorites-notice"', html, url)
+        notes = self.page("/highlights_with_notes")
+        self.assertNotIn("Highlight with a note", notes)
+        self.assertIn('id="favorites-notice"', notes)
+
+    def test_search_says_so_below_the_form_before_anything_is_searched(self):
+        self.favorites_only()
+        html = self.page("/search")
+        self.assertLess(html.index('role="search"'), html.index('id="favorites-notice"'))
+
+    def test_the_star_overrides_the_menus_favorite_filter(self):
+        self.favorite(FAVORITE_ID)
+        self.favorites_only()
+        for url in (f"/book/{BOOK_TWO}?fav=no&read=unread", "/?fav=no&read=unread"):
+            html = self.page(url)
+            self.assertIn("Favorited highlight", html, url)
+            self.assertNotIn("non-favorites only", html, url)
+            self.assertIn("<span>unread only</span>", html, url)
+            self.assertNotIn('name="fav"', html, url)
+
+    def test_front_page_picks_only_favorites(self):
+        self.favorite(FAVORITE_ID)
+        self.favorites_only()
+        html = self.page("/")
+        self.assertIn("Favorited highlight", html)
+        self.assertNotIn("Highlight with a note", html)
+        self.assertIn('id="favorites-notice"', html)
+
     def test_other_pages_are_not_narrowed(self):
         self.favorites_only()
-        for url in (f"/book/{BOOK_TWO}", "/search?q=highlight", f"/focused?book_id={BOOK_TWO}",
-                    "/highlights_with_notes"):
+        for url in ("/stats", "/favorites", "/archived", "/digest/today"):
+            self.assertNotIn('id="favorites-notice"', self.page(url), url)
+
+class TestFocusedViewStar(CapsuleTestCase):
+    """Focused view starts with "favorites only" off, and obeys it once turned on there."""
+
+    def page(self, url):
+        response = self.get_unmarked(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.get_data(as_text=True)
+
+    def star_on(self, html):
+        return 'id="favorites-only" aria-pressed="true"' in html
+
+    def next_after_toggle(self, html):
+        """Where pressing the star leads."""
+        tag = re.search(r'<button[^>]*id="favorites-only"[^>]*>', html).group(0)
+        return unescape(re.search(r'data-next="([^"]*)"', tag).group(1))
+
+    def favorite(self, *annotation_ids):
+        with app.app_context():
+            for annotation_id in annotation_ids:
+                toggle_favorite(annotation_id)
+
+    def test_entering_turns_it_off_everywhere(self):
+        for url in ("/focused", f"/focused?book_id={BOOK_TWO}", f"/focused?book_id={BOOK_TWO}&index=0",
+                    f"/focused?book_id={BOOK_TWO}&annotation_id={NOTE_ID}&context=1"):
+            self.favorites_only()
             html = self.page(url)
-            self.assertIn("Highlight with a note", html, url)
+            self.assertFalse(self.star_on(html), url)
             self.assertNotIn('id="favorites-notice"', html, url)
+            self.assertIn("Highlight with a note", self.page(f"/book/{BOOK_TWO}"))
+
+    def test_entering_from_a_timestamp_turns_it_off(self):
+        self.favorites_only()
+        response = self.client.get(f"/focus/{NOTE_ID}?book_id={BOOK_TWO}", follow_redirects=True)
+        self.assertFalse(self.star_on(response.get_data(as_text=True)))
+
+    def test_turned_on_there_it_applies_and_says_so(self):
+        self.favorite(_uid(1), _uid(2))
+        start = self.page(f"/focused?book_id={BOOK_ONE}&index=2")
+        self.favorites_only()
+        html = self.page(self.next_after_toggle(start))
+        self.assertTrue(self.star_on(html))
+        self.assertIn('id="favorites-notice"', html)
+        self.assertIn("2 / 2", html)
+
+    def test_it_stays_on_while_moving_within_the_view(self):
+        self.favorite(_uid(1), _uid(2))
+        start = self.page(f"/focused?book_id={BOOK_ONE}")
+        self.favorites_only()
+        html = self.page(self.next_after_toggle(start))
+        urls = [re.search(rf'<a[^>]*?href="([^"]*)"[^>]*?id="{n}-link"', html).group(1) for n in ("first", "next")]
+        urls.append(re.search(r'href="(/focus/[^"]*)"', html).group(1))
+        for url in urls:
+            response = self.client.get(unescape(url), follow_redirects=True)
+            self.assertTrue(self.star_on(response.get_data(as_text=True)), url)
+
+    def test_turning_it_off_there_keeps_the_highlight_on_screen(self):
+        self.favorite(_uid(2))
+        self.favorites_only()
+        start = self.page(f"/focused?book_id={BOOK_ONE}&stay=1")
+        self.favorites_only(on=False)
+        html = self.page(self.next_after_toggle(start))
+        self.assertIn("Flashback two years ago", html)
+        self.assertIn("2 / 3", html)
+
+    def test_with_no_favorites_it_says_so_and_can_be_turned_off(self):
+        start = self.page(f"/focused?book_id={BOOK_ONE}")
+        self.favorites_only()
+        html = self.page(self.next_after_toggle(start))
+        self.assertIn("No highlights to show", html)
+        self.assertIn('id="favorites-off"', html)
+
+    def test_the_archived_view_leaves_it_alone(self):
+        self.favorites_only()
+        self.page("/focused?archived=1")
+        self.assertTrue(self.star_on(self.page("/stats")))
+
+
+class TestShareButton(CapsuleTestCase):
+    """What script.js draws a highlight's share image from: the card's text and its button."""
+
+    def page(self, url):
+        return self.client.get(url).get_data(as_text=True)
+
+    def share_buttons(self, url):
+        return [
+            {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
+            for button in re.findall(r'<button[^>]*class="share-btn[ "][^>]*>', self.page(url))
+        ]
+
+    def passages(self, url):
+        found = re.findall(r"<p[^>]*data-highlight-text[^>]*>(.*?)</p>", self.page(url), re.S)
+        return [unescape(text).strip() for text in found]
+
+    def test_button_names_the_book_and_authors_and_the_card_holds_the_text(self):
+        url = f"/book/{BOOK_TWO}"
+        book = {"title": "Book Two", "author": "Örkény Example & Sample, Jr."}
+        self.assertEqual(self.share_buttons(url), [book, book])
+        self.assertEqual(self.passages(url), ["Highlight with a note", "Favorited highlight"])
+
+    def test_book_without_an_author(self):
+        self.assertEqual(self.share_buttons(f"/book/{BOOK_THREE}"), [{"title": "Book Three", "author": ""}])
+
+    def test_context_view_button_carries_the_passage_itself(self):
+        self.assertEqual(
+            self.share_buttons(f"/focused?annotation_id={NOTE_ID}&context=1"),
+            [{"text": "Highlight with a note", "title": "Book Two", "author": "Örkény Example & Sample, Jr."}],
+        )
+
+    def test_freeform_highlight_uses_its_collection_title(self):
+        with app.app_context():
+            add_highlight("other", 'A "quoted" <title>', 'Line one\nline "two" <b>')
+        self.assertEqual(self.share_buttons("/freeform"), [{"title": 'A "quoted" <title>', "author": ""}])
+        self.assertEqual(self.passages("/freeform"), ['Line one\nline "two" <b>'])
+
+    def test_every_page_with_cards_has_the_dialog(self):
+        for url in ("/", f"/book/{BOOK_TWO}", "/focused", "/digest/today"):
+            with self.subTest(url=url):
+                self.assertIn('id="share-dialog"', self.page(url))
+
+
+class TestCardMenu(CapsuleTestCase):
+    """Favorite and "mark as read" stay on the card; the other actions are behind "⋯"."""
+
+    def card_parts(self, url):
+        """(markup outside the menu, markup inside it) of the first card on the page."""
+        html = self.client.get(url).get_data(as_text=True)
+        card = html[html.index('transition-all duration-300 highlight'):]
+        start = card.index('<details data-menu')
+        end = card.index('</details>', start)
+        return card[:start], card[start:end]
+
+    def test_menu_holds_share_archive_and_calibre(self):
+        outside, menu = self.card_parts(f"/book/{BOOK_TWO}")
+        for present in ("favorite-btn", "last-read-btn"):
+            self.assertIn(present, outside)
+            self.assertNotIn(present, menu)
+        for tucked in ("share-btn", "archive-btn", "calibre://"):
+            self.assertIn(tucked, menu)
+            self.assertNotIn(tucked, outside)
+
+    def test_edit_is_in_the_menu_of_a_freeform_highlight(self):
+        with app.app_context():
+            add_highlight("other", "Sayings", "Freeform passage")
+        outside, menu = self.card_parts("/freeform")
+        self.assertIn(">edit</", menu)
+        self.assertNotIn(">edit</", outside)
+
+    def test_share_preview_offers_a_light_and_a_dark_theme(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertEqual(re.findall(r'name="share-theme" value="(\w+)"', html), ["light", "dark"])
 
 
 class TestStatsLinks(CapsuleTestCase):

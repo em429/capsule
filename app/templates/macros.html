@@ -71,6 +71,8 @@
 {% endmacro %}
 
 {% macro highlight_component(annotation, show_title=True, mark="", excerpt=None, mark_button=True, word_colors={}) %}
+{# Links followed from focused view stay in it, keeping "favorites only" as it is. #}
+{% set stay = 1 if request.endpoint == 'focused_view' else none %}
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
@@ -88,12 +90,12 @@
   {% if excerpt %}
   {{ in_context(annotation, excerpt, word_colors) }}
   {% elif has_context(annotation.book_id) %}
-  <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0"
-     data-context-url="{{ url_for('focused_view', book_id=annotation.book_id, archived=1 if annotation.is_archived else None, annotation_id=annotation.id, context=1) }}" title="Show in context">
+  <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0" data-highlight-text
+     data-context-url="{{ url_for('focused_view', book_id=annotation.book_id, archived=1 if annotation.is_archived else None, annotation_id=annotation.id, context=1, stay=stay) }}" title="Show in context">
     {{ colored(annotation.text, word_colors) if word_colors else marked(annotation.text, mark) }}
   </p>
   {% else %}
-  <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" onclick="toggleChapterName(this)">
+  <p class="mb-2 cursor-pointer text-slate-700 dark:text-sky-200" data-highlight-text onclick="toggleChapterName(this)">
     {{ colored(annotation.text, word_colors) if word_colors else marked(annotation.text, mark) }}
   </p>
   {% endif %}
@@ -107,45 +109,65 @@
   </div>
   {% endif %}
 
-  <div class="flex flex-wrap justify-between items-center gap-x-3 gap-y-2">
+  <div class="flex justify-between items-center gap-x-3">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <!-- favorite button-->
       {{ toggle_favorite(annotation) }}
-
-      <!-- archive button -->
-      {{ toggle_archived(annotation) }}
-
-      <!-- open in epub-viewer button, only for highlights with a position in the book -->
-      {% if annotation.spine_index is not none and annotation.start_cfi is not none %}
-        {{ open_in_epub_viewer(annotation) }}
-      {% endif %}
-
-      <!-- freeform highlights (negative book id) can be edited -->
-      {% if annotation.book_id < 0 %}
-        <a href="{{ url_for('freeform_edit', highlight_id=annotation.id) }}" class="text-sm font-light text-slate-400/70 dark:text-sky-900 hover:underline">edit</a>
-      {% endif %}
 
       <!-- last read timestamp; a review session has its own button for it -->
       {% if mark_button %}
       {{ last_read(annotation) }}
       {% endif %}
-
     </div>
-    <!-- timestamp -->
-    <a
-      href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None) }}"
-      class="ml-auto mr-2 shrink-0 whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900"
-    >
-      {{ annotation.timestamp | float | to_datetime() }}
-    </a>
+    <div class="flex items-center gap-x-2 ml-auto shrink-0">
+      <!-- timestamp -->
+      <a
+        href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None, stay=stay) }}"
+        class="whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900"
+      >
+        {{ annotation.timestamp | float | to_datetime() }}
+      </a>
+      {{ card_menu(annotation, in_excerpt=excerpt is not none) }}
+    </div>
   </div>
 </div>
 {% endmacro %}
 
-{% macro open_in_epub_viewer(annotation) %}
+{# The actions not needed every day. script.js closes the menu on a choice, a tap elsewhere
+   or Escape. It opens leftwards from the card's right edge, so it stays on a phone's screen. #}
+{% macro card_menu(annotation, in_excerpt) %}
+{% set item = "flex gap-3 items-center px-4 py-2 w-full text-sm text-left whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700" %}
+<details data-menu class="relative">
+  <summary class="p-1 list-none rounded cursor-pointer text-slate-400 dark:text-sky-800 [&::-webkit-details-marker]:hidden"
+           title="More actions" aria-label="More actions">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+    </svg>
+  </summary>
+  <div class="absolute right-0 top-full z-[5] py-1 min-w-[12rem] bg-white rounded-md ring-1 ring-slate-200 shadow-lg text-slate-700 dark:bg-slate-800 dark:ring-slate-600 dark:text-sky-200">
+    {{ share_image(annotation, in_excerpt, item) }}
+    {{ toggle_archived(annotation, item) }}
+    <!-- open in epub-viewer, only for highlights with a position in the book -->
+    {% if annotation.spine_index is not none and annotation.start_cfi is not none %}
+      {{ open_in_epub_viewer(annotation, item) }}
+    {% endif %}
+    <!-- freeform highlights (negative book id) can be edited -->
+    {% if annotation.book_id < 0 %}
+      <a href="{{ url_for('freeform_edit', highlight_id=annotation.id) }}" data-menu-item class="{{ item }}">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" />
+        </svg>
+        <span>edit</span></a>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}
+
+{% macro open_in_epub_viewer(annotation, item) %}
 <a
   href="{{annotation.book_id | generate_calibre_url(annotation.spine_index, annotation.start_cfi) | safe }}"
-  class="text-slate-400/70 dark:text-sky-900"
+  data-menu-item
+  class="{{ item }}"
 >
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -153,7 +175,7 @@
     viewBox="0 0 24 24"
     stroke-width="1.5"
     stroke="currentColor"
-    class="size-6"
+    class="size-5"
   >
     <path
       stroke-linecap="round"
@@ -161,6 +183,7 @@
       d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
     />
   </svg>
+  <span>open in Calibre</span>
 </a>
 {% endmacro %}
 
@@ -186,21 +209,21 @@
 </button>
 {% endmacro %}
 
-{% macro toggle_archived(annotation) %}
+{% macro toggle_archived(annotation, item) %}
 <button
   type="button"
-  class="archive-btn"
+  class="archive-btn {{ item }}"
+  data-menu-item
   data-annotation-id="{{ annotation.id }}"
   data-is-archived="{{ 'true' if annotation.is_archived else 'false' }}"
-  title="{{ 'Unarchive' if annotation.is_archived else 'Archive' }}"
-  aria-label="{{ 'Unarchive' if annotation.is_archived else 'Archive' }}"
 >
   <svg
     xmlns="http://www.w3.org/2000/svg"
+    fill="none"
     viewBox="0 0 24 24"
     stroke-width="1.5"
     stroke="currentColor"
-    class="size-6"
+    class="size-5"
   >
     <path
       stroke-linecap="round"
@@ -208,6 +231,33 @@
       d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z"
     />
   </svg>
+  <span data-label>{{ 'unarchive' if annotation.is_archived else 'archive' }}</span>
+</button>
+{% endmacro %}
+
+{# script.js draws the image from these and the card's text. A card showing the surrounding
+   text has no element holding the passage alone, so there the button carries it.
+   Notes are left out: they are private. #}
+{% macro share_image(annotation, in_excerpt, item) %}
+{% set title, authors = book_info(annotation.book_id) %}
+<button type="button" class="share-btn {{ item }}" data-menu-item
+  {% if in_excerpt %}data-share-text="{{ annotation.text }}"{% endif %}
+  data-share-title="{{ title }}" data-share-author="{{ authors }}">
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke-width="1.5"
+    stroke="currentColor"
+    class="size-5"
+  >
+    <path
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="M9 8.25H7.5a2.25 2.25 0 0 0-2.25 2.25v9a2.25 2.25 0 0 0 2.25 2.25h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25H15m0-3-3-3m0 0-3 3m3-3V15"
+    />
+  </svg>
+  <span>share as image</span>
 </button>
 {% endmacro %}
 
@@ -241,7 +291,8 @@
   {% if chosen.read %}
     {% set _ = active.append(chosen.read + ' only') %}
   {% endif %}
-  {% if chosen.fav %}
+  {# "Favorites only" overrides this, and has its own notice. #}
+  {% if chosen.fav and not session.get('favorites_only') %}
     {% set _ = active.append('favorites only' if chosen.fav == 'yes' else 'non-favorites only') %}
   {% endif %}
   {% if active %}
@@ -254,10 +305,10 @@
 
 {# The same, on the views the star in the navigation bar narrows.
    next_url is where to go after turning it off; without it the page just reloads. #}
-{% macro favorites_notice(prefix='', next_url=None) %}
+{% macro favorites_notice(next_url=None, label='favorites only') %}
   {% if session.get('favorites_only') %}
   <p id="favorites-notice" class="mb-4 ml-2 text-sm text-slate-500 dark:text-sky-300">
-    {{ prefix }}<span>favorites only</span> ·
+    <span>{{ label }}</span> ·
     <button type="button" id="favorites-off" class="underline hover:text-sky-700 dark:hover:text-sky-100"
       {% if next_url %}data-next="{{ next_url }}"{% endif %}>show all</button>
   </p>
@@ -267,7 +318,7 @@
 {# A short card for a passage related to the one in focused view. The whole card opens it
    in its own book, so the arrows there step through that book. #}
 {% macro related_passage(annotation) %}
-<a href="{{ url_for('focused_view', book_id=annotation.book_id, annotation_id=annotation.id) }}" data-related
+<a href="{{ url_for('focused_view', book_id=annotation.book_id, annotation_id=annotation.id, stay=1) }}" data-related
    class="block p-3 mb-3 bg-white rounded shadow dark:bg-slate-800 hover:ring-2 hover:ring-sky-300 dark:hover:ring-sky-700">
   <p class="mb-1 text-sm font-semibold text-sky-600 dark:text-sky-400">{{ annotation.book_title }}</p>
   <p class="whitespace-pre-line break-words line-clamp-6 text-slate-700 dark:text-sky-200">

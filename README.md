@@ -18,10 +18,11 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Show notes attached to highlights, and browse all highlights that have notes.
+- Share a highlight as an image: the passage with its book and author, light or dark (it starts in your device's theme). Notes are left out. Send it from the phone's share sheet (needs HTTPS) or save it. Sharing, archiving, opening in Calibre and editing are in each card's ⋯ menu.
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
 - Mark highlights as read. The front page, book pages, notes and search can be filtered by read / unread and favorite / non-favorite; a filter is part of that page's address and doesn't follow you to other pages.
-- **Favorites only** (the star in the navigation bar) narrows what is up for review: flashback, the due page and review sessions. It stays on until you turn it off. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
+- **Favorites only** (the star in the navigation bar) narrows the random picks, flashback and the recently annotated books on the books page (not its book list), book pages, search, notes, the freeform list, the due page and review sessions. Each says so while it is on. It stays on until you turn it off, except that entering focused view turns it off; turned on there, it narrows that view too. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows **favorites only**, and lives in the page address, so reloading keeps the same set.
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.

@@ -49,15 +49,25 @@ function offerUndo(btn, markedAt) {
     btn.after(undo);
 }
 
-// The "more" menu in the navigation bar. <details> opens and closes it from its own
-// button; a tap elsewhere or Escape closes it too. pointerdown, because iOS doesn't send
-// clicks on plain text up to the document.
-const moreMenu = document.getElementById('more-menu');
-if (moreMenu) {
-    const closeUnless = (keepOpen) => { if (!keepOpen) moreMenu.open = false; };
-    document.addEventListener('pointerdown', (event) => closeUnless(moreMenu.contains(event.target)));
-    document.addEventListener('keydown', (event) => closeUnless(event.key !== 'Escape'));
+// Drop-down menus: "more" in the navigation bar and "⋯" on each highlight card. <details>
+// opens and closes them from their own button; a tap elsewhere or Escape closes them too,
+// and so does choosing something marked data-menu-item. pointerdown, because iOS doesn't
+// send clicks on plain text up to the document.
+function closeMenus(keep) {
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+        if (keep && menu.contains(keep)) return;
+        // Focus must not be left on something that is now hidden.
+        if (menu.contains(document.activeElement)) menu.querySelector('summary').focus();
+        menu.open = false;
+    });
 }
+document.addEventListener('pointerdown', (event) => closeMenus(event.target));
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenus();
+});
+document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-menu-item]')) closeMenus();
+});
 
 // A form with data-confirm asks before it is sent. For what can't be undone.
 document.addEventListener('submit', function(e) {
@@ -125,8 +135,7 @@ document.addEventListener('click', function(e) {
 // or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {
     btn.dataset.isArchived = isArchived ? 'true' : 'false';
-    btn.title = isArchived ? 'Unarchive' : 'Archive';
-    btn.setAttribute('aria-label', btn.title);
+    btn.querySelector('[data-label]').textContent = isArchived ? 'unarchive' : 'archive';
     const inArchivedList = window.location.pathname === '/archived'
         || new URLSearchParams(window.location.search).get('archived') === '1';
     const removed = isArchived !== inArchivedList;
@@ -163,7 +172,8 @@ document.addEventListener('click', function(e) {
     fetch('/favorites_only', { method: 'POST', headers: postHeaders(), body: new URLSearchParams({ on: on ? '1' : '0' }) })
         .then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            if (btn.dataset.next) location.assign(btn.dataset.next);
+            // Replaced, so one "back" still leaves a session or focused view.
+            if (btn.dataset.next) location.replace(btn.dataset.next);
             else location.reload();
         })
         .catch(reportSaveFailure);
@@ -187,7 +197,9 @@ document.addEventListener('DOMContentLoaded', function() {
     applyFiltersButton.addEventListener('click', function() {
         const url = new URL(location.href);
         ['read', 'fav'].forEach((name) => {
-            const value = document.querySelector(`input[name="${name}"]:checked`).value;
+            // The favorite choice is missing where "favorites only" decides it.
+            const value = document.querySelector(`input[name="${name}"]:checked`)?.value;
+            if (value === undefined) return;
             if (value === 'off') url.searchParams.delete(name);
             else url.searchParams.set(name, value);
         });
@@ -285,6 +297,163 @@ if (sessionUndo) {
   }
 }
 
+// Share a highlight as an image
+////////////////////////////////
+// The card is drawn here on a canvas, so it needs nothing from the server and works on
+// the saved digest too.
+function dialogIsOpen() {
+    return document.querySelector('dialog[open]') !== null;
+}
+
+const SHARE_WIDTH = 1080;
+const SHARE_MARGIN = 100;
+const SHARE_TEXT_SIZES = [56, 48, 42, 36, 32]; // the largest that keeps the image at 4:5 or wider
+const SHARE_SERIF = 'Charter, Georgia, "Times New Roman", serif';
+const SHARE_SANS = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif';
+const SHARE_THEMES = {
+    light: { back: '#f8fafc', text: '#1e293b', accent: '#0369a1', muted: '#64748b' },
+    dark: { back: '#0f172a', text: '#e0f2fe', accent: '#38bdf8', muted: '#94a3b8' },
+};
+
+// `text` cut into lines no wider than maxWidth in the context's current font. Line breaks
+// are kept, and a word too long for a line of its own is cut between characters.
+function wrapLines(context, text, maxWidth) {
+    const lines = [];
+    const fits = (line) => context.measureText(line).width <= maxWidth;
+    for (const paragraph of text.trim().split(/\n+/)) {
+        let line = '';
+        for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+            const longer = line ? `${line} ${word}` : word;
+            if (fits(longer)) {
+                line = longer;
+                continue;
+            }
+            if (line) lines.push(line);
+            line = '';
+            for (const character of word) {
+                if (line && !fits(line + character)) {
+                    lines.push(line);
+                    line = '';
+                }
+                line += character;
+            }
+        }
+        lines.push(line);
+    }
+    return lines;
+}
+
+function drawShareImage({ text, title, author }, themeName) {
+    const theme = SHARE_THEMES[themeName];
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    const width = SHARE_WIDTH - 2 * SHARE_MARGIN;
+
+    // Each block is some lines in one style, with space above it.
+    const block = (text, font, size, colour, lineHeight, space) => {
+        context.font = `${font.replace('SIZE', `${size}px`)}`;
+        return { font: context.font, colour, lineHeight: size * lineHeight, space,
+                 lines: text ? wrapLines(context, text, width) : [] };
+    };
+    const heightOf = (blocks) => blocks.reduce(
+        (sum, b) => sum + (b.lines.length ? b.space + b.lines.length * b.lineHeight : 0), 0);
+
+    const credit = [
+        block(title, `600 SIZE ${SHARE_SANS}`, 34, theme.accent, 1.35, 56),
+        block(author, `SIZE ${SHARE_SANS}`, 30, theme.muted, 1.35, 8),
+    ];
+    let blocks;
+    for (const size of SHARE_TEXT_SIZES) {
+        blocks = [
+            block('\u201c', `SIZE ${SHARE_SERIF}`, 160, theme.accent, 0.6, 0),
+            block(text, `SIZE ${SHARE_SERIF}`, size, theme.text, 1.5, 0),
+            ...credit,
+        ];
+        if (heightOf(blocks) + 2 * SHARE_MARGIN <= SHARE_WIDTH * 1.25) break;
+    }
+
+    canvas.width = SHARE_WIDTH;
+    canvas.height = Math.ceil(Math.max(SHARE_WIDTH, heightOf(blocks) + 2 * SHARE_MARGIN));
+    context.fillStyle = theme.back;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.textBaseline = 'middle';
+
+    let y = (canvas.height - heightOf(blocks)) / 2;
+    for (const b of blocks) {
+        if (!b.lines.length) continue;
+        y += b.space;
+        context.font = b.font;
+        context.fillStyle = b.colour;
+        for (const line of b.lines) {
+            context.fillText(line, SHARE_MARGIN, y + b.lineHeight / 2);
+            y += b.lineHeight;
+        }
+    }
+    return canvas;
+}
+
+const shareDialog = document.getElementById('share-dialog');
+if (shareDialog) {
+    const preview = document.getElementById('share-preview');
+    const send = document.getElementById('share-send');
+    const save = document.getElementById('share-save');
+    let file = null;
+    let passage = null; // what the image is of: { text, title, author }
+
+    const fail = () => alert('Could not make the image.');
+
+    // Draws the passage in the chosen theme into the preview, then calls done.
+    function render(done) {
+        const theme = shareDialog.querySelector('input[name="share-theme"]:checked').value;
+        drawShareImage(passage, theme).toBlob((blob) => {
+            // A canvas too large for the browser gives no image.
+            if (!blob) return fail();
+            URL.revokeObjectURL(preview.src);
+            preview.src = save.href = URL.createObjectURL(blob);
+            preview.alt = passage.text;
+            file = new File([blob], 'highlight.png', { type: 'image/png' });
+            // The share sheet needs HTTPS and a browser that shares files; saving always works.
+            send.classList.toggle('hidden', !navigator.canShare?.({ files: [file] }));
+            done?.();
+        }, 'image/png');
+    }
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('.share-btn');
+        if (!button) return;
+        const { shareTitle: title, shareAuthor: author } = button.dataset;
+        const text = button.dataset.shareText
+            ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
+        passage = { text, title, author };
+        // Starts in the browser's theme each time; the choice is for this image only.
+        const current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        shareDialog.querySelector(`input[name="share-theme"][value="${current}"]`).checked = true;
+        render(() => shareDialog.showModal());
+    });
+    shareDialog.querySelectorAll('input[name="share-theme"]').forEach((input) => {
+        input.addEventListener('change', () => render());
+    });
+
+    // Its own tap, with the image already made: iOS only opens the share sheet straight after one.
+    send.addEventListener('click', () => {
+        navigator.share({ files: [file] }).catch((error) => {
+            // Closing the share sheet without sending is not a failure.
+            if (error.name === 'AbortError') return;
+            console.error('Share failed:', error);
+            alert('Could not share the image. Try "save image" instead.');
+        });
+    });
+
+    // A tap on the darkened page around the dialog closes it.
+    shareDialog.addEventListener('click', (event) => {
+        if (event.target !== shareDialog) return;
+        const box = shareDialog.getBoundingClientRect();
+        const inside = event.clientX >= box.left && event.clientX <= box.right
+            && event.clientY >= box.top && event.clientY <= box.bottom;
+        if (!inside) shareDialog.close();
+    });
+}
+
 // One highlight at a time: focused view and review sessions
 ////////////////////////////////////////////////////////////
 // Their links to the neighbouring highlights carry data-step, plus data-end where there is
@@ -300,6 +469,8 @@ if (document.querySelector('[data-step]')) {
   const ACTIONS = { f: '.favorite-btn', r: '#read-next, .last-read-btn', a: '.archive-btn' };
 
   document.addEventListener('keydown', (event) => {
+    // An open dialog has the keys: the page behind it stays put.
+    if (dialogIsOpen()) return;
     // With a modifier the key is the browser's: ctrl+f finds, alt+left goes back.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target.closest('input, textarea, select')) return;
@@ -331,7 +502,7 @@ if (document.querySelector('[data-step]')) {
     const quick = event.timeStamp - start.time <= SWIPE_MILLISECONDS;
     start = null;
     // Zoomed in, a sideways drag pans the page; with text selected, it moves the selection.
-    const busy = window.visualViewport?.scale > 1.01 || window.getSelection().toString();
+    const busy = window.visualViewport?.scale > 1.01 || window.getSelection().toString() || dialogIsOpen();
     if (busy || !quick || Math.abs(x) < SWIPE_PIXELS || Math.abs(x) < 2 * Math.abs(y)) return;
     step(x < 0 ? 'next' : 'prev');
   });
@@ -366,7 +537,7 @@ if (prevHighlightBtn && nextHighlightBtn) {
   // Optional: Keyboard navigation
   document.addEventListener('keydown', (event) => {
     // In a form field the arrows move the cursor or the selection.
-    if (event.target.closest('input, textarea, select')) return;
+    if (event.target.closest('input, textarea, select') || dialogIsOpen()) return;
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       navigateHighlights('prev');
