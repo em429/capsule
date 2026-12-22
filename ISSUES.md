@@ -103,6 +103,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] focused view of a single book steps through it in book order
 - [x] review session: up to 10 due highlights one at a time, with "read, next", skip and a count, started from the due page
 - [x] swipe left or right to move between highlights in focused view and review sessions; on a computer the arrows move and f, r, a favorite, mark read and archive
+- [x] a swipe moves the highlight with your finger, with an arrow showing where it leads, and the page no longer scrolls under it
 - [x] focused view of a book resumes where you stopped stepping through it
 - [x] reading history on the stats page: the current streak and a 26-week calendar of reading days
 - [x] share a highlight as an image card: a preview of the passage, book and author, to send from the phone's share sheet or save

@@ -29,6 +29,7 @@ const paths = {
   state: join(runDir, 'state.json'),
   digests: join(runDir, 'digests.json'),
   push: join(runDir, 'push.json'),
+  logins: join(runDir, 'login_failures.json'),
   freeform: join(runDir, 'freeform.db'),
   context: join(runDir, 'context.db'),
   log: join(runDir, 'server.log'),
@@ -102,6 +103,8 @@ async function up() {
   rmSync(paths.state, { force: true });
   rmSync(paths.digests, { force: true });
   rmSync(paths.push, { force: true });
+  // The smoke run is refused once on purpose, and those add up to a lockout.
+  rmSync(paths.logins, { force: true });
   rmSync(paths.freeform, { force: true });
   rmSync(paths.context, { force: true });
 
@@ -123,6 +126,7 @@ async function up() {
       HIGHLIGHTS_STATE_FILE: paths.state,
       DIGEST_FILE: paths.digests,
       PUSH_FILE: paths.push,
+      LOGIN_FAILURES_FILE: paths.logins,
       FREEFORM_DB: paths.freeform,
       CONTEXT_DB: paths.context,
       SECRET_KEY: 'run-capsule',
@@ -834,6 +838,47 @@ async function smoke() {
     await swipe(370, 150); // from the edge, which is the phone's own "back"
     await finger.waitForTimeout(500);
     check(finger.url() === still, 'short, steep, edge and past-the-end swipes do nothing');
+    // While the finger is down: the card follows it, an arrow says where it leads, and
+    // the page neither scrolls nor grows wider.
+    const touchAt = (type, x, y) =>
+      fingers.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (toX, toY = 300) => {
+      await touchAt('touchStart', 200, 300);
+      for (const part of [0.25, 0.5, 1]) await touchAt('touchMove', 200 + (toX - 200) * part, 300 + (toY - 300) * part);
+    };
+    const dragged = () => finger.evaluate(() => ({
+      card: new DOMMatrix(getComputedStyle(document.querySelector('.highlight')).transform).m41,
+      arrow: document.getElementById('swipe-arrow')?.dataset.direction ?? null,
+      ready: document.getElementById('swipe-arrow')?.hasAttribute('data-ready') ?? false,
+      scrolled: window.scrollY,
+      fits: document.documentElement.scrollWidth <= window.innerWidth,
+    }));
+    await finger.setViewportSize({ width: 375, height: 300 }); // short, so that there is something to scroll
+    check(await finger.getByText('1 / 2', { exact: true }).isVisible(), 'the drag starts on the first highlight');
+    check((await dragged()).arrow === null, 'no arrow before a drag');
+    await drag(170, 290);
+    let now = await dragged();
+    check(now.card === -30 && now.arrow === 'next' && !now.ready, `the card follows a drag, with a faint arrow (${now.card})`);
+    check(now.scrolled === 0 && now.fits, 'a sideways drag neither scrolls nor widens the page');
+    await touchAt('touchMove', 100, 200);
+    await finger.screenshot({ path: join(paths.shots, '51-swipe.png') });
+    now = await dragged();
+    check(now.card === -100 && now.ready && now.scrolled === 0, 'far enough, the arrow turns solid and the scroll stays locked');
+    await touchAt('touchMove', 190, 300);
+    await touchAt('touchEnd');
+    await finger.waitForTimeout(400);
+    now = await dragged();
+    check(now.card === 0 && now.arrow === null && finger.url() === still, 'dragged back, the card returns and nothing changes');
+    await drag(300);
+    now = await dragged();
+    check(now.card > 0 && now.card < 50 && now.arrow === null, 'with nothing further the card resists and shows no arrow');
+    await touchAt('touchEnd');
+    await finger.waitForTimeout(400); // the card springs back
+    await drag(190, 150);
+    now = await dragged();
+    check(now.card === 0 && now.arrow === null, 'a vertical drag leaves the card alone');
+    await touchAt('touchEnd');
+    await finger.setViewportSize({ width: 375, height: 700 });
     await finger.goto(base + '/review');
     await swipe(300, 80);
     await finger.locator('#session-count', { hasText: '2 of 10' }).waitFor({ timeout: 5000 });

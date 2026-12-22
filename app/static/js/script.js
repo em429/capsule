@@ -710,27 +710,128 @@ if (document.querySelector('[data-step]')) {
     document.querySelector(selector)?.click();
   });
 
-  const SWIPE_PIXELS = 60;
-  const SWIPE_MILLISECONDS = 800; // slower than this is a long press or a text selection
+  // The highlight follows the finger sideways, with an arrow showing where letting go leads.
+  const SWIPE_PIXELS = 60;        // dragged this far, letting go moves on
+  const DECIDE_PIXELS = 10;       // by here a touch is either a swipe or a scroll
+  const HOLD_MILLISECONDS = 500;  // resting longer before moving is a long press or a text selection
   const EDGE_PIXELS = 30;         // touches from the edge are the phone's own back and forward
-  let start = null;
+  const card = document.querySelector('.highlight'); // none on a finished session
+  let touch = null;               // the touch being followed: where it began, and whether it is a swipe yet
+  let arrow = null;               // on the page only during a swipe
+
+  const showCard = (x) => {
+    if (!card) return;
+    // Sideways only, and only meanwhile: a moved card must not let the page be panned.
+    card.closest('main').style.overflowX = x ? 'clip' : '';
+    card.style.transform = x ? `translateX(${x}px)` : '';
+  };
+
+  const showArrow = (direction, distance) => {
+    if (!arrow) {
+      arrow = document.createElement('div');
+      arrow.id = 'swipe-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      document.body.append(arrow);
+    }
+    arrow.dataset.direction = direction;
+    arrow.className = 'flex fixed z-20 justify-center items-center pb-1 size-10 text-3xl leading-none rounded-full ring-1 shadow pointer-events-none ' +
+      'bg-white text-sky-700 ring-slate-200 data-[ready]:bg-sky-700 data-[ready]:text-white dark:bg-slate-800 dark:text-sky-300 dark:ring-slate-600 ' +
+      (direction === 'next' ? 'right-2' : 'left-2');
+    arrow.textContent = direction === 'next' ? '›' : '‹';
+    arrow.toggleAttribute('data-ready', distance >= SWIPE_PIXELS);
+    arrow.style.opacity = Math.min(1, distance / SWIPE_PIXELS);
+    // Beside the middle of what is on screen of the card.
+    const box = card?.getBoundingClientRect();
+    const middle = box ? (Math.max(box.top, 0) + Math.min(box.bottom, window.innerHeight)) / 2 : window.innerHeight / 2;
+    arrow.style.top = `${middle - 20}px`;
+  };
+
+  const hideArrow = () => {
+    arrow?.remove();
+    arrow = null;
+  };
+
+  const settle = () => {
+    touch = null;
+    hideArrow();
+    if (!card) return;
+    // The card's own transition is for other things, and would make it trail the finger.
+    card.style.transition = 'transform 150ms ease-out';
+    showCard(0);
+  };
+
+  // A page still coasting from a flick can't be held; the swipe counts all the same.
+  const holdScroll = (event) => {
+    if (event.cancelable) event.preventDefault();
+  };
+
+  const linkTo = (direction) => document.querySelector(`[data-step="${direction}"]:not([data-end])`);
 
   document.addEventListener('touchstart', (event) => {
+    if (touch) settle(); // a second finger calls it off
     const { clientX: x, clientY: y } = event.touches[0];
-    const usable = event.touches.length === 1 && x > EDGE_PIXELS && x < window.innerWidth - EDGE_PIXELS;
-    start = usable ? { x, y, time: event.timeStamp } : null;
+    const usable = event.touches.length === 1 && x > EDGE_PIXELS && x < window.innerWidth - EDGE_PIXELS
+      && !event.target.closest('input, textarea, select');
+    if (usable) touch = { x, y, time: event.timeStamp, swiping: false };
   }, { passive: true });
-  document.addEventListener('touchcancel', () => { start = null; });
+
+  // Not passive: a swipe has to stop the page from scrolling under it.
+  document.addEventListener('touchmove', (event) => {
+    if (!touch) return;
+    const x = event.touches[0].clientX - touch.x;
+    const y = event.touches[0].clientY - touch.y;
+    if (!touch.swiping) {
+      // Zoomed in, a sideways drag pans the page; with text selected, it moves the selection.
+      const busy = window.visualViewport?.scale > 1.01 || window.getSelection().toString() || dialogIsOpen();
+      const sideways = Math.abs(x) > Math.abs(y);
+      if (busy || event.timeStamp - touch.time > HOLD_MILLISECONDS) {
+        touch = null;
+        return;
+      }
+      // Held back from the first sideways movement, or the browser starts scrolling meanwhile.
+      if (sideways) holdScroll(event);
+      if (Math.hypot(x, y) < DECIDE_PIXELS) return;
+      if (!sideways) {
+        touch = null;
+        return;
+      }
+      touch.swiping = true;
+      if (card) card.style.transition = 'none';
+    }
+    holdScroll(event);
+    const direction = x < 0 ? 'next' : 'prev';
+    if (linkTo(direction)) {
+      showCard(x);
+      showArrow(direction, Math.abs(x));
+    } else {
+      showCard(x / 4); // nothing further that way
+      hideArrow();
+    }
+  }, { passive: false });
+
+  document.addEventListener('touchcancel', settle);
   document.addEventListener('touchend', (event) => {
-    if (!start) return;
-    const x = event.changedTouches[0].clientX - start.x;
-    const y = event.changedTouches[0].clientY - start.y;
-    const quick = event.timeStamp - start.time <= SWIPE_MILLISECONDS;
-    start = null;
-    // Zoomed in, a sideways drag pans the page; with text selected, it moves the selection.
-    const busy = window.visualViewport?.scale > 1.01 || window.getSelection().toString() || dialogIsOpen();
-    if (busy || !quick || Math.abs(x) < SWIPE_PIXELS || Math.abs(x) < 2 * Math.abs(y)) return;
-    step(x < 0 ? 'next' : 'prev');
+    if (!touch) return;
+    const x = event.changedTouches[0].clientX - touch.x;
+    const direction = x < 0 ? 'next' : 'prev';
+    if (!touch.swiping || Math.abs(x) < SWIPE_PIXELS || !linkTo(direction)) {
+      settle();
+      return;
+    }
+    touch = null;
+    hideArrow();
+    if (card) {
+      // Off the screen while the next page loads.
+      card.style.transition = 'transform 150ms ease-in, opacity 150ms';
+      showCard(x < 0 ? -window.innerWidth : window.innerWidth);
+      card.style.opacity = 0;
+    }
+    step(direction);
+  });
+  // "Back" can bring this page out of the browser's cache with the card still gone.
+  window.addEventListener('pageshow', () => {
+    if (card) card.style.opacity = '';
+    settle();
   });
 }
 
