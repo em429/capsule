@@ -116,7 +116,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] pick a light or dark share image; a ⋯ menu on each card for share, archive, open in Calibre and edit
 - [x] capture from the phone's share sheet: an iOS Shortcut opens the freeform form already filled in with the shared text
 - [x] "copy text" in each card's ⋯ menu puts the passage, author and book title on the clipboard
-- [x] book page shows the authors under the title
+- [x] authors are shown under the title on book pages, in focused view and under the book headings of favorites, notes, archived and tag pages, and beside each title in the books list
 - [x] add, edit and remove a highlight's note from its ⋯ menu, kept in Capsule; if Calibre's note changes afterwards it is shown, with a warning and a button for Capsule's
 - [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
 - [x] rename, merge or delete a whole tag from its page

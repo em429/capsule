@@ -88,6 +88,9 @@
       class="text-sky-600 dark:text-sky-300 hover:underline"
       >{{ book.book_title }}</a
     >
+    {% if book.authors %}
+    <span class="text-sm text-slate-500 dark:text-slate-400" data-book-authors>{{ book.authors }}</span>
+    {% endif %}
     <span class="text-slate-400">{{ book.annotation_count }}</span>
     <a
       href="{{ url_for('focused_view', book_id=book.book_id) }}"

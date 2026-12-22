@@ -12,6 +12,14 @@
 <span class="font-medium {{ word_colors[color] }}" data-shared>{{ written }}</span>
 {%- endmacro %}
 
+{# Nothing for "Other" collections and for books without an author. #}
+{% macro authors_line(book_id, classes) -%}
+{%- set authors = book_info(book_id)[1] -%}
+{%- if authors -%}
+<p class="break-words font-normal text-slate-600 dark:text-slate-400 {{ classes }}" data-book-authors>{{ authors }}</p>
+{%- endif -%}
+{%- endmacro %}
+
 {# `text` with the words in `word_colors` ({word: color number}) styled. #}
 {% macro colored(text, word_colors) -%}
 {%- if word_colors -%}
@@ -70,7 +78,7 @@
 </div>
 {% endmacro %}
 
-{% macro highlight_component(annotation, show_title=True, mark="", excerpt=None, mark_button=True, word_colors={}) %}
+{% macro highlight_component(annotation, show_title=True, mark="", excerpt=None, mark_button=True, word_colors={}, show_authors=False) %}
 {# Links followed from focused view stay in it, keeping "favorites only" as it is. #}
 {% set stay = 1 if request.endpoint == 'focused_view' else none %}
 <div class="p-2 rounded transition-all duration-300 highlight">
@@ -79,6 +87,7 @@
       <a href="/book/{{ annotation.book_id }}" class="mb-1 text-xl font-semibold text-sky-600 dark:text-sky-400 hover:underline">
       {{ annotation.book_title }}
     </a>
+    {% if show_authors %}{{ authors_line(annotation.book_id, 'mb-2 text-sm') }}{% endif %}
   {% endif %}
 
   <!-- chapter name (hidden by default, unless the surrounding text is shown) -->
