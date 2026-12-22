@@ -19,7 +19,7 @@ from app.utils import load_state
 from tests.test_app import BOOK_TWO, FAVORITE_ID, NOTE_ID, create_database
 from tests.test_trash import DAY, TrashTestCase
 from tools import delete_from_calibre
-from tools.import_readwise import CALIBRE_DEBUG
+from tools.calibre import CALIBRE_DEBUG
 
 
 class TestCalibreTrash(TrashTestCase):
@@ -78,7 +78,6 @@ class TestCalibreTrash(TrashTestCase):
 
     def test_only_a_highlight_that_exists_can_be_trashed(self):
         self.assertEqual(self.move("no-such-id").status_code, 404)
-        self.assertEqual(self.move("4").status_code, 404)  # a row id
         self.assertEqual(self.post(f"/trash/add/{NOTE_ID}", token="wrong").status_code, 403)
         self.move(NOTE_ID)
         self.assertEqual(self.move(NOTE_ID).status_code, 404)
@@ -114,7 +113,7 @@ class ToolTestCase(unittest.TestCase):
 
     def run_tool(self, library, *extra, running=False):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(delete_from_calibre, "_calibre_is_running", return_value=running), \
+        with mock.patch.object(delete_from_calibre, "calibre_is_running", return_value=running), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = delete_from_calibre.main([
                 "--library", str(library), "--freeform", str(self.freeform),

@@ -8,7 +8,6 @@ from html import unescape
 from app import app
 from app.freeform import add_highlight
 from app.models import get_freeform_annotations
-from app.seed import apply_seed
 from app.utils import load_state
 from tests.test_app import CapsuleTestCase
 
@@ -101,18 +100,6 @@ class TestMoveToTrash(TrashTestCase):
         self.assertNotIn("Old one", self.page())
         self.trash("ff-old")
         self.assertIn("Old one", self.page())
-
-    def test_seeding_again_leaves_a_trashed_highlight_in_the_trash(self):
-        path = self.freeform_path + ".seed.json"
-        with open(path, "w") as f:
-            f.write('{"favorites": [], "freeform": [{"id": "ff-seed", "kind": "book",'
-                    ' "title": "Seeded", "text": "Seeded text", "timestamp": 1.0}]}')
-        with app.app_context():
-            apply_seed(path)
-        self.trash("ff-seed")
-        with app.app_context():
-            apply_seed(path)
-            self.assertEqual(get_freeform_annotations(), {})
 
     def test_the_tag_counts_include_trashed_highlights(self):
         # Renaming or deleting a tag changes them too.

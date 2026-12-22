@@ -42,7 +42,6 @@ from app.models import (
     get_or_create_digest,
     _weighted_pick_ids,
 )
-from app.seed import apply_seed
 from app.review import (
     MAX_INTERVAL_DAYS,
     MIN_WEIGHT,
@@ -50,7 +49,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_archived, toggle_favorite, update_last_read, split_matches, all_tags
+from app.utils import add_tags, digest_today, exact_time, is_favorite, load_state, read_count, time_ago, to_datetime, toggle_archived, toggle_favorite, update_last_read, split_matches, all_tags
 import random
 
 def _uid(row_id):
@@ -1579,7 +1578,6 @@ class TestUndoRead(CapsuleTestCase):
     def test_undo_rejects_bad_requests(self):
         marked_at = self.mark()
         self.assertEqual(self.undo("soon").status_code, 400)
-        self.assertEqual(self.undo(marked_at, annotation_id="5").status_code, 404)
         self.assertEqual(self.undo(marked_at, annotation_id="hl-unknown").status_code, 409)
         self.assertEqual(
             self.client.post(f"/undo_last_read/{FAVORITE_ID}", data={"marked_at": marked_at}).status_code, 403
@@ -1652,17 +1650,6 @@ class TestStateFileReads(CapsuleTestCase):
             self.client.get("/static/js/script.js").close()
 
         self.assertEqual(spy.call_count, 0)
-
-    def test_old_ids_put_back_while_running_are_still_moved(self):
-        self.client.get("/")
-        with open(self.state_path, "w") as f:
-            json.dump({"5": {"favorite": True, "last_read": None}}, f)
-
-        self.client.get("/")
-
-        with open(self.state_path) as f:
-            self.assertEqual(list(json.load(f)), [FAVORITE_ID])
-        os.remove(self.state_path + ".before-annot-id")
 
     def test_a_write_is_seen_by_the_rest_of_the_request(self):
         with app.test_request_context():
@@ -2671,20 +2658,6 @@ class TestFreeform(CapsuleTestCase):
         with app.app_context():
             self.assertEqual(get_freeform_annotations(), {})
 
-    def test_seed_is_applied_once(self):
-        path = os.path.join(self._tmpdir.name, "seed.json")
-        with open(path, "w") as f:
-            json.dump({"freeform": [{"id": "ff-rw-1", "kind": "book", "title": "Old Book",
-                                     "text": "Seeded", "notes": None, "timestamp": 1.0}],
-                       "favorites": ["ff-rw-1", NOTE_ID]}, f)
-        with app.app_context():
-            self.assertEqual(apply_seed(path), (1, 2))
-            toggle_favorite(NOTE_ID)  # the owner unfavorites it afterwards
-            self.assertEqual(apply_seed(path), (1, 0))
-            self.assertFalse(is_favorite(NOTE_ID))
-            self.assertTrue(is_favorite("ff-rw-1"))
-        self.assertEqual(len(self.only_collection()[1]["annotations"]), 1)
-
 
 class TestHighlightWithoutPosition(CapsuleTestCase):
     """Imported highlights have no spine_index or CFI, so there is nothing to open."""
@@ -2871,46 +2844,6 @@ class TestDeletedRowsFromOtherUsers(CapsuleTestCase):
             for url in ("/due", "/digest/today"):
                 response = self.get_unmarked(url)
                 self.assertIn(b"Still in the desktop viewer", response.data, url)
-
-
-class TestRowIdMigration(CapsuleTestCase):
-    """State and digests written before highlights were keyed by annot_id."""
-
-    def write_old_files(self):
-        with open(self.state_path, "w") as f:
-            json.dump({"5": {"favorite": True, "last_read": None},
-                       "999": {"favorite": True, "last_read": 1.0}}, f)
-        with open(self.digest_path, "w") as f:
-            json.dump({"2026-01-02": [4, 999, 6]}, f)
-
-    def tearDown(self):
-        backup = self.state_path + ".before-annot-id"
-        if os.path.exists(backup):
-            os.remove(backup)
-
-    def test_row_ids_become_annot_ids_and_unmatched_keys_are_kept(self):
-        self.write_old_files()
-        self.assertIn(b"Favorited highlight", self.client.get("/favorites").data)
-        with app.app_context():
-            self.assertEqual(set(load_state()), {FAVORITE_ID, "row:999"})
-            self.assertEqual(load_digests()["2026-01-02"], [NOTE_ID, THIRD_BOOK_ID])
-        with open(self.state_path + ".before-annot-id") as f:
-            self.assertIn("999", json.load(f))
-
-    def test_state_follows_a_highlight_when_calibre_renumbers_its_row(self):
-        self.client.post(f"/toggle_favorite/{FAVORITE_ID}", headers=self.csrf_headers())
-        renumbered = os.path.join(self._tmpdir.name, "renumbered.db")
-        create_database(renumbered)
-        with sqlite3.connect(renumbered) as conn:
-            conn.execute("UPDATE annotations SET id = id + 100")
-        with database_at(renumbered):
-            self.assertIn(b"Favorited highlight", self.client.get("/favorites").data)
-
-    def test_posting_a_row_id_is_refused(self):
-        response = self.client.post("/toggle_favorite/5", headers=self.csrf_headers())
-        self.assertEqual(response.status_code, 404)
-        with app.app_context():
-            self.assertEqual(load_state(), {})
 
 
 if __name__ == "__main__":

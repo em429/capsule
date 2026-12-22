@@ -21,7 +21,6 @@ from flask import current_app
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
-from app.migrate import migrate_row_ids
 from app.models import get_digest_annotations
 from app.utils import load_push, read_setting, update_push
 
@@ -136,7 +135,6 @@ def send_digest_if_due(now=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        migrate_row_ids()  # the digest may be picked here before any page is requested
         data = load_push()
         if data.get("last_sent_day") == day:
             return

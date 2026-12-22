@@ -18,14 +18,14 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from tools.import_readwise import CALIBRE_DEBUG, _calibre_is_running, _open_read_only, library_db
+from tools.calibre import CALIBRE_DEBUG, calibre_is_running, library_db, open_read_only
 
 ROOT = Path(__file__).resolve().parent.parent
 KEEP = 10  # copies of metadata.db
 
 
 def purged_ids(freeform):
-    with _open_read_only(Path(freeform)) as conn:
+    with open_read_only(Path(freeform)) as conn:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'calibre_trash'").fetchone():
             return []
         return [row[0] for row in conn.execute("SELECT annot_id FROM calibre_trash WHERE purged")]
@@ -33,7 +33,7 @@ def purged_ids(freeform):
 
 def still_there(database, annot_ids):
     """The ids among these that the library hasn't deleted yet."""
-    with _open_read_only(database) as conn:
+    with open_read_only(database) as conn:
         return [row[0] for row in conn.execute(
             "SELECT DISTINCT annot_id FROM annotations"
             " WHERE annot_id IN (SELECT value FROM json_each(?))"
@@ -44,7 +44,7 @@ def still_there(database, annot_ids):
 def back_up(database, dest):
     os.makedirs(dest, exist_ok=True)
     copy = dest / f"metadata.before-delete-{datetime.now():%Y%m%d-%H%M%S-%f}.db"
-    with _open_read_only(database) as source, closing(sqlite3.connect(copy)) as target:
+    with open_read_only(database) as source, closing(sqlite3.connect(copy)) as target:
         source.backup(target)
     for old in sorted(dest.glob("metadata.before-delete-*.db"))[:-KEEP]:
         old.unlink()
@@ -70,7 +70,7 @@ def main(argv=None):
     ids = still_there(database, ids)
     if not ids:
         return 0
-    if _calibre_is_running():
+    if calibre_is_running():
         print(f"Calibre is running, so {len(ids)} deleted highlights stay in it for now. "
               "Close it and its viewer, then deploy again.", file=sys.stderr)
         return 1

@@ -15,7 +15,6 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import safe_join
 from config import Config
 from app import context as book_context, export as exporting, freeform as freeform_store, login_limit, push, related as related_words
-from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
     get_books_with_annotations,
@@ -297,11 +296,6 @@ def check_csrf_token():
         abort(403)
 
 
-@app.before_request
-def migrate_state():
-    migrate_row_ids()
-
-
 # The filter menu's choice is kept in the address of the page it was made on, so it
 # stays there and doesn't follow to the other pages.
 PAGE_FILTERS = {"fav": {"yes": True, "no": False}, "read": {"read": True, "unread": False}}
@@ -415,16 +409,8 @@ def book_annotations(book_id):
     )
 
 
-def _reject_row_id(annotation_id):
-    # A page opened before the move to annot_id still posts row ids. Storing one would
-    # let the migration attach it to whichever highlight has that row now.
-    if annotation_id.isdigit():
-        abort(404)
-
-
 @app.route("/toggle_favorite/<annotation_id>", methods=["POST"])
 def toggle_favorite_route(annotation_id):
-    _reject_row_id(annotation_id)
     # Return the state the server actually stored, so a page open in two tabs
     # doesn't flip its button to the wrong value.
     return jsonify({"success": True, "is_favorite": toggle_favorite(annotation_id)})
@@ -432,13 +418,11 @@ def toggle_favorite_route(annotation_id):
 
 @app.route("/toggle_archived/<annotation_id>", methods=["POST"])
 def toggle_archived_route(annotation_id):
-    _reject_row_id(annotation_id)
     return jsonify({"success": True, "is_archived": toggle_archived(annotation_id)})
 
 
 @app.route("/update_last_read/<annotation_id>", methods=["POST"])
 def update_last_read_route(annotation_id):
-    _reject_row_id(annotation_id)
     new_timestamp = update_last_read(annotation_id)
     # Format on the server so the displayed time matches the one rendered into the page.
     return jsonify({
@@ -451,7 +435,6 @@ def update_last_read_route(annotation_id):
 
 @app.route("/undo_last_read/<annotation_id>", methods=["POST"])
 def undo_last_read_route(annotation_id):
-    _reject_row_id(annotation_id)
     # The page names the mark it made, so a stale tab can't undo a newer one.
     marked_at = request.form.get("marked_at", type=float)
     if marked_at is None:
@@ -475,7 +458,6 @@ def _tag_row(annotation_id, tags):
 
 @app.route("/tags/add/<annotation_id>", methods=["POST"])
 def add_tags_route(annotation_id):
-    _reject_row_id(annotation_id)
     names = clean_tags(request.form.get("tags", ""))
     if not names or any(len(name) > MAX_TAG_LENGTH for name in names):
         abort(400)
@@ -484,7 +466,6 @@ def add_tags_route(annotation_id):
 
 @app.route("/tags/remove/<annotation_id>", methods=["POST"])
 def remove_tag_route(annotation_id):
-    _reject_row_id(annotation_id)
     return _tag_row(annotation_id, remove_tag(annotation_id, request.form.get("tag", "")))
 
 
@@ -702,7 +683,6 @@ def _delete_for_good(highlight_ids):
 @app.route("/trash/add/<annotation_id>", methods=["POST"])
 def trash_add(annotation_id):
     """Put any highlight in the trash, from its card."""
-    _reject_row_id(annotation_id)
     highlight = get_highlight_source(annotation_id)
     if highlight is None:
         abort(404)

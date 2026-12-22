@@ -50,9 +50,8 @@ class TestTagging(TagTestCase):
         self.assertEqual(self.add(NOTE_ID, "x" * 51).status_code, 400)
         self.assertEqual(self.stored(NOTE_ID), [])
 
-    def test_posts_need_the_csrf_token_and_refuse_row_ids(self):
+    def test_posts_need_the_csrf_token(self):
         self.assertEqual(self.client.post(f"/tags/add/{NOTE_ID}", data={"tags": "a"}).status_code, 403)
-        self.assertEqual(self.add("4", "a").status_code, 404)
 
     def test_cards_show_their_tags_and_link_to_the_tag_page(self):
         self.add(NOTE_ID, "deep work")

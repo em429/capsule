@@ -163,30 +163,6 @@ venv/bin/python -m tools.extract_context --library ~/"Calibre Library"
 
 For a book whose text isn't extracted, tapping shows the chapter name, as before.
 
-### Importing from Readwise (one time)
-
-Put your Readwise CSV export at `data/readwise-data.csv`, then run these from the repo root:
-
-```bash
-# 1. For each title, say which Calibre book it is. Saves after every answer; rerun to resume.
-python3 tools/import_readwise.py match --library ~/"Calibre Library"
-# 2. See what would happen (writes nothing)
-python3 tools/import_readwise.py apply --library ~/"Calibre Library"
-# 3. Close Calibre, then import
-python3 tools/import_readwise.py apply --library ~/"Calibre Library" --write
-# 4. Freeform highlights and favorites, for your local data/
-python3 -m app.seed data/readwise_seed.json
-```
-
-Highlights for matched books go into the Calibre library under the annotation user `readwise`, after a backup of `metadata.db` is saved in `data/`. The viewer only rewrites its own user's highlights, so it leaves these alone. Only your own highlights are imported: the popular ones Readwise adds to books (its "supplemental" highlights, recognized by having an Amazon Book ID and an `order` or blank location type) are left out, except the ones you favorited or wrote a note on. Anything about Prospero or stock and options trading is left out (the rules are at the top of the script), and pieces from a few sites and authors (also listed there) go to a category of their own without being asked about. An article filed under a category keeps its title, shown when you tap the highlight. Rows tagged `discard` are left out too, rows tagged `favorite` become favorites, and a highlight that nearly duplicates one already in Calibre (same text, one containing the other, or at least half of the shorter one shared) is left out in favor of Calibre's copy. Its favorite moves to that copy, and so does its note if Calibre's copy has none, or only a blank or a dot (`apply` lists these). Tags are otherwise dropped.
-
-To load the same on Fly, after `./deploy.sh` has uploaded the library:
-
-```bash
-fly ssh console -C "sh -c 'cat > /data/readwise_seed.json'" < data/readwise_seed.json
-fly ssh console --user capsule -C "sh -c 'cd /app && PUSH_SCHEDULER=0 BACKGROUND_INDEX=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
-```
-
 ### Deployment (Fly.io)
 
 The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume for the database and state file.
@@ -298,7 +274,7 @@ app/utils.py            favorites / read state, digest file, Calibre URLs, templ
 app/history.py          reading days, the streak and the calendar
 app/freeform.py         highlights that aren't in Calibre
 app/context.py          finds a highlight in its book's text
-tools/                  book text extraction, backups, one-time Readwise import
+tools/                  book text extraction, backups, deleting from Calibre
 app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)
