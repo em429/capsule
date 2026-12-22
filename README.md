@@ -258,6 +258,7 @@ How the three are chosen:
 - If fewer than three are due, the rest come from read highlights that aren't due yet.
 - Digests ignore **favorites only**, because the Shortcut can't set it.
 - The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. If you archive one of today's picks, another takes its place the next time the digest is loaded. Opening a digest never marks anything read.
+- Under the picks is one more highlight, a flashback: saved within three days of the digest's date in an earlier year. There is none if nothing was. It is the same all day, and isn't stored, so an import or an archive can change what a past day shows.
 - "Today" is the date in `DIGEST_TIMEZONE`.
 
 Routes (all need the login):

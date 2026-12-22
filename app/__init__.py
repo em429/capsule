@@ -47,6 +47,7 @@ from app.models import (
     get_review_queue,
     get_adjacent_digest_days,
     get_digest_annotations,
+    get_digest_flashback,
     get_highlight_source,
     get_saved_place,
     get_context_books,
@@ -1081,15 +1082,26 @@ def digest(day):
     if annotations is None:
         abort(404)
 
+    flashback = get_digest_flashback(resolved, exclude=[a["id"] for a in annotations])
+    flashback_label = flashback and (
+        f"Flashback: {flashback['years_ago']} year{'s' if flashback['years_ago'] > 1 else ''} ago"
+    )
+
     day_label = date.fromisoformat(resolved).strftime("%A %d %B %Y")
     if as_text:
         lines = [day_label, ""]
-        for number, annotation in enumerate(annotations, start=1):
-            lines.append(f"{number}. {annotation['text']}")
+        def add(annotation, number=None):
+            lines.append(f"{number}. {annotation['text']}" if number else annotation["text"])
             chapter = f" · {annotation['chapter_name']}" if annotation["chapter_name"] else ""
             lines.extend([f"   {annotation['book_title']}{chapter}", ""])
+
+        for number, annotation in enumerate(annotations, start=1):
+            add(annotation, number)
         if not annotations:
             lines.extend(["No highlights to show yet.", ""])
+        if flashback:
+            lines.append(flashback_label)
+            add(flashback)
         lines.append(url_for("digest", day=resolved, _external=True))
         return Response("\n".join(lines) + "\n", mimetype="text/plain")
 
@@ -1100,6 +1112,8 @@ def digest(day):
         previous_link=_digest_link(previous_day, today),
         next_link=_digest_link(next_day, today),
         annotations=annotations,
+        flashback=flashback,
+        flashback_label=flashback_label,
         push_public_key=push.public_key(),
     )
     # The service worker reads this to keep the latest digest for when there is no connection.

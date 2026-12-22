@@ -10,7 +10,7 @@ import threading
 import time
 from collections import Counter
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -157,6 +157,10 @@ def _fetch(query, params=()):
     """
     with closing(get_db_connection()) as conn:
         return conn.execute(query, params).fetchall()
+
+
+# How far from the date a highlight under the digest may be, so that it is "this week".
+FLASHBACK_DAYS = 3
 
 
 def years_before(moment, years):
@@ -876,6 +880,40 @@ def get_digest_annotations(day, create):
             return None
     state = load_state()
     return _get_annotations_by_ids([i for i in ids if not read_vocabulary(state, i)])
+
+
+def get_digest_flashback(day, exclude):
+    """A highlight from within FLASHBACK_DAYS of `day`'s date in an earlier year, with
+    `years_ago`, or None. `exclude` are the ids already in that digest.
+
+    Nothing is stored: the date and the id decide which candidate wins, so the page and
+    the Shortcut agree all day, and archiving it brings up another."""
+    zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
+    today = date.fromisoformat(day)
+    state = load_state()
+    candidates = {}  # id -> how many years ago
+    for row in _fetch(
+        f"""
+        SELECT a.id, a.timestamp
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != ''
+          AND {NOT_ARCHIVED};
+        """,
+        (not_resurfaced_ids_json(state),),
+    ):
+        saved = datetime.fromtimestamp(row["timestamp"], zone).date()
+        # The nearest anniversary, which may fall on the other side of a new year.
+        years_ago = round((today - saved).days / 365.25)
+        if years_ago >= 1 and abs((saved - years_before(today, years_ago)).days) <= FLASHBACK_DAYS:
+            candidates[row["id"]] = years_ago
+
+    for annotation_id in exclude:
+        candidates.pop(annotation_id, None)
+    if not candidates:
+        return None
+    picked = min(candidates, key=lambda i: hashlib.sha256(f"{day}:{i}".encode()).digest())
+    return {**_get_annotations_by_ids([picked])[0], "years_ago": candidates[picked]}
 
 
 def get_adjacent_digest_days(day, today):

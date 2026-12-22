@@ -23,6 +23,13 @@
     {% endfor %}
   </div>
 
+  {% if flashback %}
+  <section class="mt-8">
+    <h3 class="mb-3 text-lg font-bold text-sky-700 dark:text-sky-400">{{ flashback_label }}</h3>
+    {{ highlight_component(flashback) }}
+  </section>
+  {% endif %}
+
   <div id="push-panel" class="mt-8 space-y-2 text-sm text-slate-700 dark:text-slate-300" data-public-key="{{ push_public_key }}">
     <p id="push-status" role="status"></p>
     <div class="flex flex-wrap gap-2">
