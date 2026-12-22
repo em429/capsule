@@ -177,13 +177,21 @@ function changeTags(row, action, fields) {
         .catch(reportSaveFailure);
 }
 
+// Opens or closes a card's tag editor. The menu item says which it will do next.
+function toggleTagEditor(card) {
+    const row = card.querySelector('.tag-row');
+    const editing = row.toggleAttribute('data-editing');
+    card.querySelector('.edit-tags-btn [data-label]').textContent = editing ? 'done with tags' : 'edit tags';
+    if (editing) row.querySelector('input').focus();
+}
+
 document.addEventListener('click', function(e) {
-    const edit = e.target.closest('.edit-tags-btn');
-    if (edit) {
-        const row = edit.closest('.highlight').querySelector('.tag-row');
-        const editing = row.toggleAttribute('data-editing');
-        edit.querySelector('[data-label]').textContent = editing ? 'done with tags' : 'edit tags';
-        if (editing) row.querySelector('input').focus();
+    const toggle = e.target.closest('.edit-tags-btn, .done-tags-btn');
+    if (toggle) {
+        const card = toggle.closest('.highlight');
+        toggleTagEditor(card);
+        // The button beside the tags hides itself, so focus moves to the card's menu.
+        if (toggle.matches('.done-tags-btn')) card.querySelector('details[data-menu] summary').focus();
     }
 
     const remove = e.target.closest('.tag-remove-btn');

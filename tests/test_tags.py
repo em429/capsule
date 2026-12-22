@@ -143,6 +143,14 @@ class TestWholeTag(TagTestCase):
 
 
 class TestTagPages(TagTestCase):
+    def test_empty_index_says_where_to_add_a_tag(self):
+        page = self.client.get("/tags").get_data(as_text=True)
+        self.assertIn("Open the ⋯ menu on a highlight and choose “edit tags” to add one.", page)
+
+    def test_every_card_has_a_done_button_beside_its_tags(self):
+        self.assertIn("done-tags-btn", self.client.get(f"/book/{BOOK_TWO}").get_data(as_text=True))
+        self.assertIn("done-tags-btn", self.add(NOTE_ID, "focus").get_json()["html"])
+
     def test_tag_page_groups_passages_from_several_books(self):
         self.add(NOTE_ID, "theme")
         self.add(THIRD_BOOK_ID, "theme")

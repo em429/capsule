@@ -932,6 +932,12 @@ async function smoke() {
     const tagged = await tagFirstCard('/book/1', 'fathers and sons');
     check(await tagged.locator('.tag-form input').isVisible(), 'the tag field stays open for another tag');
     await shot('44-tag-card.png');
+    await tagged.locator('.done-tags-btn').click();
+    check(!(await tagged.locator('.tag-form input').isVisible()), '"done with tags" beside the tags closes the editor');
+    check(
+      (await tagged.locator('.edit-tags-btn [data-label]').textContent()) === 'edit tags',
+      'and the card menu offers "edit tags" again',
+    );
 
     // In focused view single letters are shortcuts, but not while typing a tag.
     await page.goto(base + '/book/2');

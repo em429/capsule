@@ -1,14 +1,15 @@
 {# Inside a card's tag row (macros.tag_row). Also sent back on its own after a change. #}
-{% if tags %}
-<ul class="flex flex-wrap gap-2 mb-2">
+<ul class="flex-wrap items-center gap-2 mb-2 {{ 'flex' if tags else 'hidden group-data-[editing]:flex' }}">
   {% for tag in tags %}
   <li class="flex items-center text-sm text-sky-800 bg-sky-100 rounded-full dark:bg-sky-950 dark:text-sky-300">
     <a href="{{ url_for('tag_page', name=tag) }}" class="px-3 py-0.5 break-all hover:underline">{{ tag }}</a>
     <button type="button" class="hidden pr-3 pl-1 py-0.5 tag-remove-btn group-data-[editing]:block" data-tag="{{ tag }}" aria-label="Remove tag {{ tag }}">×</button>
   </li>
   {% endfor %}
+  <li class="hidden group-data-[editing]:block">
+    <button type="button" class="text-sm underline done-tags-btn text-sky-700 dark:text-sky-400">done with tags</button>
+  </li>
 </ul>
-{% endif %}
 <form class="hidden gap-2 tag-form group-data-[editing]:flex">
   <input type="text" name="tags" list="tag-options" required autocomplete="off" autocapitalize="off"
          aria-label="Add a tag" placeholder="add a tag"
