@@ -22,6 +22,7 @@ from app.utils import (
     all_tags,
     archived_ids_json,
     chapter_array_to_str,
+    file_version,
     find_tag,
     fold_text,
     load_digests,
@@ -1226,18 +1227,10 @@ def _get_annotations_by_ids(annotation_ids):
 _related_cache = (None, None)
 
 
-def _file_version(path):
-    try:
-        stat = os.stat(path)
-    except FileNotFoundError:
-        return (path, None)
-    return (path, stat.st_mtime_ns, stat.st_size)
-
-
 def _related_index():
     global _related_cache
     # Taken before reading, so a change made meanwhile is picked up next time.
-    version = tuple(_file_version(current_app.config[name]) for name in ("DB_PATH", "FREEFORM_DB"))
+    version = tuple(file_version(current_app.config[name]) for name in ("DB_PATH", "FREEFORM_DB"))
     cached_version, index = _related_cache
     if version != cached_version:
         rows = _fetch(

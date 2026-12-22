@@ -1,4 +1,5 @@
 import base64
+from collections import Counter
 import contextlib
 import json
 import os
@@ -18,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from pywebpush import WebPushException
 
-from app import app
+from app import app, utils
 from app.freeform import add_highlight
 from app.push import get_subscription, public_key, send_digest_if_due
 from app.models import (
@@ -47,7 +48,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
+from app.utils import digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
 import random
 
 def _uid(row_id):
@@ -1427,6 +1428,55 @@ class TestPerformanceAndResources(CapsuleTestCase):
         self.assertTrue(opened)
         with self.assertRaises(sqlite3.ProgrammingError):
             opened[0].execute("SELECT 1")
+
+
+class TestStateFileReads(CapsuleTestCase):
+    def setUp(self):
+        super().setUp()
+        with app.app_context():
+            toggle_favorite(FAVORITE_ID)
+            get_or_create_digest(digest_today())
+
+    def reads(self, url):
+        """How often a request reads each of the JSON files."""
+        with mock.patch("app.utils._read_json", wraps=utils._read_json) as spy:
+            response = self.client.get(url)
+            response.get_data()
+        self.assertEqual(response.status_code, 200, url)
+        return Counter(call.args[0] for call in spy.call_args_list)
+
+    def test_a_page_reads_each_file_at_most_once(self):
+        for url in ("/", "/digest/today"):  # The first visit writes the push key.
+            self.client.get(url)
+        for url in ("/", "/books", f"/book/{BOOK_TWO}", "/focused", "/favorites",
+                    "/stats", "/digest/today"):
+            reads = self.reads(url)
+            self.assertEqual({path: n for path, n in reads.items() if n > 1}, {}, url)
+
+    def test_unchanged_files_are_not_read_to_look_for_old_ids(self):
+        self.client.get("/")
+
+        with mock.patch("app.utils._read_json", wraps=utils._read_json) as spy:
+            self.client.get("/static/js/script.js").close()
+
+        self.assertEqual(spy.call_count, 0)
+
+    def test_old_ids_put_back_while_running_are_still_moved(self):
+        self.client.get("/")
+        with open(self.state_path, "w") as f:
+            json.dump({"5": {"favorite": True, "last_read": None}}, f)
+
+        self.client.get("/")
+
+        with open(self.state_path) as f:
+            self.assertEqual(list(json.load(f)), [FAVORITE_ID])
+        os.remove(self.state_path + ".before-annot-id")
+
+    def test_a_write_is_seen_by_the_rest_of_the_request(self):
+        with app.test_request_context():
+            self.assertTrue(load_state()[FAVORITE_ID]["favorite"])
+            toggle_favorite(FAVORITE_ID)
+            self.assertFalse(load_state()[FAVORITE_ID]["favorite"])
 
 
 class TestDates(unittest.TestCase):

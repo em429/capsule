@@ -113,6 +113,6 @@ git push origin main
 - **Pushing `main` deploys.** `hooks/pre-push` builds the CSS, runs the tests and then `deploy.sh`; a failure cancels the push. It is one more reason not to push.
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
-- Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, and don't write the state file except through `update_state()`.
+- Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, don't change the dict it returns (a request shares it), and don't write the state file except through `update_state()`.
 - **Docker copies only what the app needs.** The Dockerfile's runtime stage copies `app/` and `config.py` (plus the built CSS) and nothing else. If an edit adds a top-level file or folder the app reads at runtime, add it to that `COPY` in the same change, or the deployed image will be missing it.
 - Keep changes focused. Don't refactor unrelated templates or CSS while fixing one thing.

@@ -12,14 +12,26 @@ from contextlib import closing
 from flask import current_app
 
 from app.models import get_db_connection
-from app.utils import load_digests, load_state, update_digests, update_state
+from app.utils import file_version, load_digests, load_state, update_digests, update_state
+
+# The versions of the state and digest files last found to hold no row ids.
+_checked = None
 
 
 def migrate_row_ids():
-    """Cheap when there is nothing to do, so it can run before every request."""
+    """Cheap when there is nothing to do, so it can run before every request. The files
+    are only read again once they change, as when an old backup is restored."""
+    global _checked
+    # Taken before reading, so a change made meanwhile is picked up next time.
+    version = tuple(file_version(current_app.config[name]) for name in ("STATE_FILE", "DIGEST_FILE"))
+    if version == _checked:
+        return
     old_state = any(key.isdigit() for key in load_state())
     old_digests = any(isinstance(i, int) for ids in load_digests().values() for i in ids)
-    if not (old_state or old_digests) or not os.path.exists(current_app.config["DB_PATH"]):
+    if not (old_state or old_digests):
+        _checked = version
+        return
+    if not os.path.exists(current_app.config["DB_PATH"]):
         return
 
     with closing(get_db_connection()) as conn:

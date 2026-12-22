@@ -8,7 +8,7 @@ import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from flask import current_app
+from flask import current_app, has_request_context, request
 
 from app.review import default_interval_days, next_interval_days
 
@@ -77,17 +77,39 @@ def _read_json(path):
         return {}
 
 
+def file_version(path):
+    """Changes whenever the file does, without reading it."""
+    try:
+        stat = os.stat(path)
+    except FileNotFoundError:
+        return (path, None)
+    return (path, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+
+def _load(setting):
+    """A JSON file, read once per request. _locked_update drops what it rewrites, and
+    outside a request (the push thread) every call reads."""
+    path = current_app.config[setting]
+    if not has_request_context():
+        return _read_json(path)
+    # On the request, not flask.g: g lasts as long as the app context, which can span requests.
+    files = request.environ.setdefault("capsule.json_files", {})
+    if path not in files:
+        files[path] = _read_json(path)
+    return files[path]
+
+
 def load_state():
-    """Read the whole state file. Callers that need many entries should call this once."""
-    return _read_json(current_app.config["STATE_FILE"])
+    """The whole state file. Don't change what this returns; use update_state."""
+    return _load("STATE_FILE")
 
 
 def load_digests():
-    return _read_json(current_app.config["DIGEST_FILE"])
+    return _load("DIGEST_FILE")
 
 
 def load_push():
-    return _read_json(current_app.config["PUSH_FILE"])
+    return _load("PUSH_FILE")
 
 
 def load_login_failures():
@@ -182,6 +204,8 @@ def _locked_update(path, change):
         data = _read_json(path)
         result = change(data)
         _write_state(path, data)
+    if has_request_context():
+        request.environ.get("capsule.json_files", {}).pop(path, None)
     return result
 
 
