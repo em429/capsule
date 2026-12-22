@@ -13,7 +13,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - The front page shows 3 random annotations.
 - The books page lists every book with highlights, a "flashback in time" section, and recently annotated books.
 - Focused mode shows one annotation at a time, alone or in the surrounding text of its book. It can be limited to a single book, which it steps through from start to end. Coming back to a book opens it where you stopped stepping through it; opening a single highlight from elsewhere doesn't move that place.
-- Under the focused view, see up to three related passages from other books that share unusual words with the one on screen. The shared words are named, and each has its own color in the passage and in that list. A word counts as unusual when at most 1% of your highlights have it.
+- Under the focused view, see up to three related passages from other books that share unusual words with the one on screen. The shared words are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
 - Each book has its own page with all of its highlights, in the order you made them or by position in the book under chapter headings. Highlights without a position (imported ones) are listed last.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.

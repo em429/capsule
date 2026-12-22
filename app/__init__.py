@@ -6,7 +6,7 @@ from datetime import date
 
 from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session
 from config import Config
-from app import context as book_context, freeform as freeform_store, push
+from app import context as book_context, freeform as freeform_store, push, related as related_words
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -52,6 +52,7 @@ app.jinja_env.filters["time_ago"] = time_ago
 app.jinja_env.filters["exact_time"] = exact_time
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
 app.jinja_env.filters["split_matches"] = split_matches
+app.jinja_env.filters["split_shared"] = related_words.mark
 
 
 def csrf_token():
@@ -509,9 +510,13 @@ def focused_view():
         has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
         excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
 
+    related = get_related_annotations(current_annotation["id"], favorite_filter)
+
     return render_template(
         "focused.html",
-        related=get_related_annotations(current_annotation["id"], favorite_filter),
+        related=related,
+        # The highlight in focus colors the words it shares as the cards do.
+        word_colors=related[0]["word_colors"] if related else {},
         star_next=star_next(current_annotation["id"]),
         annotation=current_annotation,
         review=get_review_info(current_annotation["id"]),
