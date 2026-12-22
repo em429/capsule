@@ -55,16 +55,20 @@ for m in json.load(sys.stdin):
 
 ## The upload is skipped when the volume already has this exact file (same SHA-256). After the upload, the .new file's hash is checked against the local one before the swap, so a cut-off upload never replaces the live file.
 sync_file() {
-  local file="$1" name="$2" local_sha remote_sha remote_new
+  local file="$1" name="$2" compress="${3:-}" local_sha remote_sha remote_new
   # SHA-256. macOS has shasum rather than sha256sum; both print the same hash.
   local_sha="$(shasum -a 256 "$file" | cut -d' ' -f1)"
-  remote_sha="$(fly ssh console -C "sha256sum /data/$name" 2>/dev/null | grep -oE '^[0-9a-f]{64}' || true)"
+  remote_sha="$(grep -E "^[0-9a-f]{64} +/data/${name}[[:space:]]*$" <<<"$REMOTE_SHAS" | cut -d' ' -f1 || true)"
   if [[ "$remote_sha" == "$local_sha" ]]; then
     echo "$name on the volume is unchanged; skipping upload"
     return 0
   fi
 
-  fly ssh console -C "sh -c 'cat > /data/$name.new'" < "$file"
+  if [[ -n "$compress" ]]; then
+    gzip -c "$file" | fly ssh console -C "sh -c 'gunzip > /data/$name.new'"
+  else
+    fly ssh console -C "sh -c 'cat > /data/$name.new'" < "$file"
+  fi
 
   remote_new="$(fly ssh console -C "sha256sum /data/$name.new" | grep -oE '^[0-9a-f]{64}' || true)"
   if [[ "$remote_new" != "$local_sha" ]]; then
@@ -77,7 +81,11 @@ sync_file() {
 
 # set -e doesn't apply inside a function called from a list, so each step is checked.
 sync_data() {
-  sync_file "$TMP" metadata.db || return 1
+  # Both hashes in one call, since each call takes about 2 s to connect. sha256sum fails
+  # when a file is missing but still prints the other's, and a file with no hash is uploaded.
+  REMOTE_SHAS="$(fly ssh console -C "sha256sum /data/metadata.db /data/context.db" 2>/dev/null || true)"
+  # The library compresses to less than half; the book text hardly at all.
+  sync_file "$TMP" metadata.db compress || return 1
   if [[ -f "$CONTEXT_FILE" ]]; then
     sync_file "$CONTEXT_FILE" context.db || return 1
   fi

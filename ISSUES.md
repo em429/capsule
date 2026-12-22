@@ -127,6 +127,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] a settings page under "more", with how much text the context view shows at first and per **show earlier** / **show later**
 - [x] more on the settings page: theme, text size of highlights, highlights on the front page, in a review session and in the digest, how many related highlights to show (or none), and the notification time
 - [x] review one book or tag: its due highlights in rounds of ten, or all of them in one session, vocabulary words included
+- [x] quicker deploys: the backup and the sync checks make fewer `fly ssh` calls, and `metadata.db` is uploaded compressed
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas

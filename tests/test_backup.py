@@ -23,7 +23,7 @@ from tools import backup
 ROOT = Path(__file__).resolve().parent.parent
 
 FAKE_FLY = """#!{python}
-import os, shlex, shutil, subprocess, sys
+import hashlib, os, shlex, shutil, subprocess, sys
 
 server = os.environ["FAKE_SERVER"]
 
@@ -34,10 +34,30 @@ def local(path):
     return path
 
 args = sys.argv[1:]
+if os.environ.get("FLY_LOG"):
+    with open(os.environ["FLY_LOG"], "a") as f:
+        f.write(" ".join(args) + "\\n")
+if args[:2] == ["machine", "list"]:
+    print("[]")
+    sys.exit()
+if args[:1] == ["deploy"]:
+    sys.exit()
 if os.environ.get("FLY_DOWN"):
     sys.exit("could not reach the machine")
 if args[:2] == ["ssh", "console"]:
     command = shlex.split(args[args.index("-C") + 1])
+    if command[0] == "sha256sum":
+        status = 0
+        for path in command[1:]:
+            try:
+                with open(local(path), "rb") as f:
+                    print(hashlib.sha256(f.read()).hexdigest() + "  " + path)
+            except FileNotFoundError:
+                print("sha256sum: " + path + ": No such file or directory", file=sys.stderr)
+                status = 1
+        sys.exit(status)
+    if command[:2] == ["sh", "-c"]:
+        command[2] = command[2].replace("/data/", server + "/data/")
     command = [sys.executable if part == "/app/.venv/bin/python" else local(part) for part in command]
     print("Connecting to fdaa::3...", file=sys.stderr)
     sys.exit(subprocess.run(command).returncode)
@@ -196,6 +216,30 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [])
         self.assertIn("state.json", err)
 
+    def test_takes_one_call_to_snapshot_and_one_to_clean_up(self):
+        self.put_state({})
+        self.put_freeform("one")
+        log = self.tmp / "fly.log"
+        with mock.patch.dict(os.environ, {"FLY_LOG": str(log)}):
+            self.run_backup()
+            log.write_text("")
+            status, _, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        calls = [line for line in log.read_text().splitlines() if line.startswith("ssh")]
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(list((self.server / "tmp").iterdir()), [])
+
+    def test_a_file_that_cannot_be_copied_does_not_stop_the_others(self):
+        self.put_state({"hl-1": {}})
+        (self.server / "data" / "freeform.db").write_text("not a database " * 100)
+
+        status, _, err = self.run_backup()
+
+        self.assertEqual(status, 1)
+        self.assertIn("freeform.db: not backed up", err)
+        self.assertEqual(len(self.copies("state-*.json")), 1)
+
     def test_an_unreachable_server_is_reported(self):
         with mock.patch.dict(os.environ, {"FLY_DOWN": "1"}):
             status, _, err = self.run_backup()
@@ -223,7 +267,7 @@ class TestDeployRunsBackup(unittest.TestCase):
 echo "fly $*" >> "$LOG"
 case "$*" in
   "machine list"*) echo "[]" ;;
-  *sha256sum*) echo "{empty_sha}  -" ;;
+  *sha256sum*) echo "{empty_sha}  /data/metadata.db" ;;
 esac
 exit 0""")
         self.stub("python3", """
@@ -326,6 +370,81 @@ exit 0""")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("fly deploy", self.ran())
         self.assertIn("still in Calibre", result.stderr)
+
+
+class TestDeploySync(unittest.TestCase):
+    """deploy.sh --data-only uploading to the stand-in server."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.server = self.tmp / "server"
+        (self.server / "data").mkdir(parents=True)
+        shutil.copy(ROOT / "deploy.sh", self.tmp / "deploy.sh")
+        self.library = self.tmp / "metadata.db"
+        with contextlib.closing(sqlite3.connect(self.library)) as conn, conn:
+            conn.execute("CREATE TABLE books (title TEXT)")
+            conn.execute("INSERT INTO books VALUES ('a book')")
+        self.context = self.tmp / "context.db"
+        self.context.write_bytes(b"book text")
+        self.log = self.tmp / "fly.log"
+        for name, body in (("fly", FAKE_FLY.replace("{python}", sys.executable)),
+                           ("python3", '#!/bin/sh\ncase "$*" in "-c "*) cat > /dev/null ;; esac\nexit 0\n')):
+            path = self.tmp / "bin" / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(body)
+            path.chmod(0o755)
+
+    def deploy(self):
+        self.log.write_text("")
+        result = subprocess.run(
+            ["bash", str(self.tmp / "deploy.sh"), "--data-only"], capture_output=True, text=True,
+            env={
+                **os.environ,
+                "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                "CALIBRE_DB": str(self.library),
+                "CONTEXT_DB": str(self.context),
+                "FAKE_SERVER": str(self.server),
+                "FLY_LOG": str(self.log),
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def calls(self, part):
+        return [line for line in self.log.read_text().splitlines() if part in line]
+
+    def test_uploads_both_files_the_library_compressed(self):
+        self.deploy()
+
+        data = self.server / "data"
+        with contextlib.closing(sqlite3.connect(data / "metadata.db")) as conn:
+            self.assertEqual(conn.execute("SELECT title FROM books").fetchall(), [("a book",)])
+        self.assertEqual((data / "context.db").read_bytes(), b"book text")
+        self.assertEqual(sorted(p.name for p in data.iterdir()), ["context.db", "metadata.db"])
+        [library] = self.calls("> /data/metadata.db.new")
+        self.assertIn("gunzip", library)
+        [context] = self.calls("> /data/context.db.new")
+        self.assertNotIn("gunzip", context)
+
+    def test_one_call_finds_that_nothing_changed(self):
+        self.deploy()
+
+        out = self.deploy()
+
+        self.assertIn("metadata.db on the volume is unchanged", out)
+        self.assertIn("context.db on the volume is unchanged", out)
+        self.assertEqual(len(self.calls("ssh")), 1, self.log.read_text())
+
+    def test_only_the_changed_file_is_uploaded(self):
+        self.deploy()
+        self.context.write_bytes(b"more book text")
+
+        self.deploy()
+
+        self.assertEqual((self.server / "data" / "context.db").read_bytes(), b"more book text")
+        self.assertEqual(self.calls("> /data/metadata.db.new"), [])
 
 
 if __name__ == "__main__":

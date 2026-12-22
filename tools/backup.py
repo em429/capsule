@@ -22,28 +22,36 @@ KEEP = 30
 REMOTE_PYTHON = "/app/.venv/bin/python"
 TIMEOUT_SECONDS = 120
 
-# Runs on the Fly machine. freeform.db is copied through SQLite, so a write in progress
-# can't leave half a change in the copy. The JSON files are replaced by rename, so a plain
-# copy of one is whole. Prints the copy's SHA-256.
+# Runs on the Fly machine, once for all the files: each `fly ssh console` takes about 2 s to
+# connect. freeform.db is copied through SQLite, so a write in progress can't leave half a
+# change in the copy. The JSON files are replaced by rename, so a plain copy of one is whole.
+# Takes pairs of a file and where to copy it, and prints a line for each: the file's name,
+# then the copy's SHA-256, MISSING, or ERROR and why.
 SNAPSHOT = """
 import hashlib, os, shutil, sqlite3, sys
 
-source, copy = sys.argv[1:]
-if not os.path.exists(source):
-    print("MISSING")
-    sys.exit()
-if os.path.exists(copy):
-    os.remove(copy)
-if source.endswith(".db"):
-    original = sqlite3.connect("file:" + source + "?mode=ro", uri=True)
-    snapshot = sqlite3.connect(copy)
-    original.backup(snapshot)
-    snapshot.close()
-    original.close()
-else:
-    shutil.copyfile(source, copy)
-with open(copy, "rb") as f:
-    print(hashlib.sha256(f.read()).hexdigest())
+def snapshot(source, copy):
+    if not os.path.exists(source):
+        return "MISSING"
+    if os.path.exists(copy):
+        os.remove(copy)
+    if source.endswith(".db"):
+        original = sqlite3.connect("file:" + source + "?mode=ro", uri=True)
+        target = sqlite3.connect(copy)
+        original.backup(target)
+        target.close()
+        original.close()
+    else:
+        shutil.copyfile(source, copy)
+    with open(copy, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+for source, copy in zip(sys.argv[1::2], sys.argv[2::2]):
+    try:
+        result = snapshot(source, copy)
+    except Exception as error:
+        result = "ERROR " + " ".join(str(error).split())
+    print(os.path.basename(source), result, flush=True)
 """
 
 
@@ -76,37 +84,48 @@ def _copies(dest, name):
     return sorted(dest.glob(f"{path.stem}-*{path.suffix}"))
 
 
-def backup_file(name, dest):
-    """Back up /data/<name> into dest. Returns a line saying what happened."""
-    remote_copy = f"/tmp/capsule-backup-{name}"
-    reply = _fly(
-        "ssh", "console", "-C", f"{REMOTE_PYTHON} - /data/{name} {remote_copy}", stdin=SNAPSHOT
-    )
-    if "MISSING" in reply.split():
-        return f"{name}: not on the server yet, nothing to back up"
-    found = re.search(r"\b[0-9a-f]{64}\b", reply)
-    if not found:
-        raise BackupError(f"unexpected reply from the server: {reply.strip()!r}")
-    remote_sha = found[0]
+def _remote_copy(name):
+    return f"/tmp/capsule-backup-{name}"
 
+
+def snapshot():
+    """Copy every file aside on the server. Returns the reply for each, by name."""
+    pairs = " ".join(f"/data/{name} {_remote_copy(name)}" for name in FILES)
+    reply = _fly("ssh", "console", "-C", f"{REMOTE_PYTHON} - {pairs}", stdin=SNAPSHOT)
+    found = dict(line.strip().split(" ", 1) for line in reply.splitlines() if " " in line.strip())
+    if not any(name in found for name in FILES):
+        raise BackupError(f"unexpected reply from the server: {reply.strip()!r}")
+    return found
+
+
+def remove_snapshots():
+    copies = " ".join(_remote_copy(name) for name in FILES)
     try:
-        newest = next(reversed(_copies(dest, name)), None)
-        if newest and _sha256(newest) == remote_sha:
-            return f"{name}: unchanged since {newest.name}"
-        # Download elsewhere first, so a cut-off transfer never looks like a backup.
-        with tempfile.TemporaryDirectory(dir=dest) as workdir:
-            download = Path(workdir) / name
-            _fly("ssh", "sftp", "get", remote_copy, str(download))
-            if not download.exists() or _sha256(download) != remote_sha:
-                raise BackupError("the download doesn't match the file on the server")
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            target = dest / f"{download.stem}-{stamp}{download.suffix}"
-            download.replace(target)
-    finally:
-        try:
-            _fly("ssh", "console", "-C", f"rm -f {remote_copy}")
-        except BackupError as error:
-            print(f"{name}: could not remove {remote_copy} on the server: {error}", file=sys.stderr)
+        _fly("ssh", "console", "-C", f"rm -f {copies}")
+    except BackupError as error:
+        print(f"Could not remove the copies in /tmp on the server: {error}", file=sys.stderr)
+
+
+def backup_file(name, reply, dest):
+    """Store the copy of one file in dest, given the server's reply for it. Returns a
+    line saying what happened."""
+    if reply == "MISSING":
+        return f"{name}: not on the server yet, nothing to back up"
+    if not re.fullmatch(r"[0-9a-f]{64}", reply or ""):
+        raise BackupError(f"the server could not copy it: {reply or 'no reply'}")
+
+    newest = next(reversed(_copies(dest, name)), None)
+    if newest and _sha256(newest) == reply:
+        return f"{name}: unchanged since {newest.name}"
+    # Download elsewhere first, so a cut-off transfer never looks like a backup.
+    with tempfile.TemporaryDirectory(dir=dest) as workdir:
+        download = Path(workdir) / name
+        _fly("ssh", "sftp", "get", _remote_copy(name), str(download))
+        if not download.exists() or _sha256(download) != reply:
+            raise BackupError("the download doesn't match the file on the server")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        target = dest / f"{download.stem}-{stamp}{download.suffix}"
+        download.replace(target)
 
     for old in _copies(dest, name)[:-KEEP]:
         old.unlink()
@@ -120,13 +139,23 @@ def main(argv=None):
     dest = parser.parse_args(argv).out.resolve()
     dest.mkdir(parents=True, exist_ok=True)
 
-    status = 0
-    for name in FILES:
-        try:
-            print(backup_file(name, dest))
-        except BackupError as error:
+    try:
+        replies = snapshot()
+    except BackupError as error:
+        for name in FILES:
             print(f"{name}: not backed up: {error}", file=sys.stderr)
-            status = 1
+        return 1
+
+    status = 0
+    try:
+        for name in FILES:
+            try:
+                print(backup_file(name, replies.get(name), dest))
+            except BackupError as error:
+                print(f"{name}: not backed up: {error}", file=sys.stderr)
+                status = 1
+    finally:
+        remove_snapshots()
     return status
 
 
