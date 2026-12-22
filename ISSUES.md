@@ -16,24 +16,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ## Improvements
 
-Delete an item when it is done. Timings are from a made-up library of 5,000 highlights in 100 books, run on the development Mac; nothing was timed on the Fly machine.
-
-### Performance
-
-| Change | E | V |
-|---|---|---|
-| Favorites, notes, book, tag and archived pages have no paging. Page them as search does. | 2 | mid |
-| The first focused view after a data change builds the related-words index (about 0.9 s). Build it in the background at startup and after a change. | 2 | mid |
-| Search folds every highlight on every query (about 0.4 s). Keep the folded text in memory, rebuilt like the related index. | 2 | mid |
-| Static files are sent `no-cache`, so every page asks about each again. Add a version to their URLs and cache them for a year; the service worker's `ASSETS` matching has to still work. | 2 | low |
-
-### Security and reliability
-
-| Change | E | V |
-|---|---|---|
-| The image runs as root. Add a user, and make sure it can still write to the volume. | 2 | low |
-| Update the pinned Python base image and packages. | 1 | low |
-| The favorite and ↑/↓ buttons have no accessible names, and the favorite button doesn't report its state. | 1 | low |
+Delete an item when it is done.
 
 ### Refactors
 
@@ -128,6 +111,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] more on the settings page: theme, text size of highlights, highlights on the front page, in a review session and in the digest, how many related highlights to show (or none), and the notification time
 - [x] review one book or tag: its due highlights in rounds of ten, or all of them in one session, vocabulary words included
 - [x] quicker deploys: the backup and the sync checks make fewer `fly ssh` calls, `metadata.db` is uploaded compressed, and the image builds while the data syncs
+- [x] faster pages: long lists (favorites, notes, book, tag, archived) are split into pages of 50, the search and related-highlight indexes are built in the background, and static files are cached for a year under versioned addresses
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from 'macros.html' import authors_line %}
+{% from 'macros.html' import authors_line, page_links %}
 {% block title %}Favorites{% endblock %}
 {% block content %}
 {% if favorited_annotations %}
-{% set groups = favorited_annotations.values() | list %}
+{# Counted over every page. #}
+{% set groups = all_books.values() | list %}
 {% set highlight_count = groups | map(attribute='annotations') | map('length') | sum %}
 {% set book_count = groups | selectattr('kind', 'equalto', 'book') | list | length %}
 {% set other_count = groups | length - book_count %}
@@ -35,4 +36,5 @@
   <p class="text-slate-700">No favorite annotations yet.</p>
   {% endfor %}
 </div>
+{{ page_links(page, page_count) }}
 {% endblock %}

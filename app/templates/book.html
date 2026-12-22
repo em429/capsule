@@ -2,7 +2,7 @@
 
 {% block title %}{{ book_data.book_title }}{% endblock %}
 
-{% from 'macros.html' import authors_line, export_links, favorites_notice, filter_notice, review_buttons %}
+{% from 'macros.html' import authors_line, export_links, favorites_notice, filter_notice, page_links, review_buttons %}
 {% block content %}
 <div class="mb-6 ml-2">
     <h1 class="text-3xl font-bold text-sky-900 dark:text-sky-400">
@@ -35,4 +35,5 @@
     {% endfor %}
     {% endfor %}
 </div>
+{{ page_links(page, page_count) }}
 {% endblock %}

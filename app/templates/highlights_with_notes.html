@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Notes{% endblock %}
-{% from 'macros.html' import authors_line, favorites_notice, filter_notice %}
+{% from 'macros.html' import authors_line, favorites_notice, filter_notice, page_links %}
 {% block content %}
 {{ favorites_notice() }}
 {{ filter_notice() }}
@@ -25,4 +25,5 @@
   <p class="text-slate-700">No highlights with notes found.</p>
   {% endfor %}
 </div>
+{{ page_links(page, page_count) }}
 {% endblock %}

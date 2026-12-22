@@ -292,6 +292,22 @@
 </a>
 {% endmacro %}
 
+{# Under a list that is split into pages. #}
+{% macro page_links(page, page_count) %}
+{% if page_count > 1 %}
+{% set link_classes = "px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800" %}
+<nav aria-label="Result pages" class="grid grid-cols-3 items-center mt-8 text-sm text-slate-500 dark:text-sky-300">
+  <div>
+    {% if page > 1 %}<a href="{{ page_url(page - 1) }}" rel="prev" class="{{ link_classes }}">Previous</a>{% endif %}
+  </div>
+  <p class="text-center">Page {{ page }} of {{ page_count }}</p>
+  <div class="text-right">
+    {% if page < page_count %}<a href="{{ page_url(page + 1) }}" rel="next" class="{{ link_classes }}">Next</a>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endmacro %}
+
 {# Downloads of one book's or tag's highlights; the other keywords say which. #}
 {% macro export_links(classes) %}
 <p class="text-sm text-slate-500 dark:text-slate-400 {{ classes }}">

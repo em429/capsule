@@ -101,6 +101,7 @@ All settings are environment variables.
 | `SETTINGS_FILE` | `data/settings.json` | What the settings page saves. |
 | `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`, until a time is saved on the settings page. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
+| `BACKGROUND_INDEX` | off | Set to `1` to build the search and related-highlight indexes at startup and after a change, not during a page view. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (the favorites only setting) reset on every restart. |
 | `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it or `AUTH_USERNAME` logs out every browser. "log out" in the "more" menu ends one browser's login and removes the digest it saved for offline use; a copy of the cookie taken earlier stays valid until the password changes. After ten wrong passwords in 15 minutes an address has to wait; sessions already logged in aren't affected. |
@@ -183,7 +184,7 @@ To load the same on Fly, after `./deploy.sh` has uploaded the library:
 
 ```bash
 fly ssh console -C "sh -c 'cat > /data/readwise_seed.json'" < data/readwise_seed.json
-fly ssh console --user capsule -C "sh -c 'cd /app && PUSH_SCHEDULER=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
+fly ssh console --user capsule -C "sh -c 'cd /app && PUSH_SCHEDULER=0 BACKGROUND_INDEX=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
 ```
 
 ### Deployment (Fly.io)

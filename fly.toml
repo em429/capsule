@@ -45,4 +45,5 @@ swap_size_mb = 256
   SETTINGS_FILE = "/data/settings.json"
   LOGIN_FAILURES_FILE = "/data/login_failures.json"
   PUSH_SCHEDULER = "1"
+  BACKGROUND_INDEX = "1"
   PUSH_TIME = "14:00"

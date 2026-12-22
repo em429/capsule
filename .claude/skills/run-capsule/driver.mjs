@@ -254,7 +254,7 @@ async function smoke() {
     };
     page.on('dialog', refuse);
     const favoriteIs = (value) =>
-      page.waitForSelector(`.highlight:has-text("Highlight with a note") .favorite-btn[data-is-favorite="${value}"]`);
+      page.waitForSelector(`.highlight:has-text("Highlight with a note") .favorite-btn[data-is-favorite="${value}"][aria-pressed="${value}"]`);
     await noteCard.locator('.favorite-btn').click();
     check(prompts.length === 0, 'favoriting asks no question');
     await favoriteIs(true);

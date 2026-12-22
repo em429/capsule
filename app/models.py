@@ -6,6 +6,7 @@ import math
 import os
 import random
 import sqlite3
+import threading
 import time
 from collections import Counter
 from contextlib import closing
@@ -41,6 +42,7 @@ from app.utils import (
 )
 
 
+INDEX_CHECK_SECONDS = 5  # How often the background thread looks for a change to index.
 DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
 RELATED_WORDS = 6     # Shared words named for each, rarest first.
 RELATED_COLORS = 7    # As many as `word_colors` in macros.html.
@@ -61,7 +63,7 @@ def get_db_connection():
     conn = sqlite3.connect(_read_only_uri(current_app.config["DB_PATH"]), uri=True)
     conn.row_factory = sqlite3.Row
     # LIKE and lower() only ignore case for ASCII and never ignore accents.
-    conn.create_function("fold", 1, fold_text, deterministic=True)
+    conn.create_function("fold", 1, _fold, deterministic=True)
     _create_views(conn)
     return conn
 
@@ -968,6 +970,8 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     author name contains `term` match too. An empty term matches every highlight, so
     a book alone can be browsed."""
     term = term.strip()
+    if term:
+        _folded_cache.get()  # for fold() in the query
     conditions = ["a.highlighted_text != ''"]
     params = []
 
@@ -1073,28 +1077,84 @@ def _get_annotations_by_ids(annotation_ids):
     ]
 
 
-# The word index behind related highlights, with the versions of the files it was built from.
-# Splitting every highlight into words is too slow to repeat on each page view.
-_related_cache = (None, None)
+class _LibraryCache:
+    """Something worked out from every highlight, too slow to repeat on each page view. It is
+    kept in memory until the library or the freeform store changes on disk. Safe to use from
+    several threads: it is built by one at a time and swapped in one assignment."""
+
+    def __init__(self, build):
+        self._build = build
+        self._lock = threading.Lock()
+        self.entry = (None, None)  # (versions of the files it was built from, the value)
+
+    def get(self):
+        if self.entry[0] != self._version():
+            with self._lock:
+                # Taken before reading, so a change made meanwhile is picked up next time.
+                version = self._version()
+                if self.entry[0] != version:
+                    self.entry = (version, self._build())
+        return self.entry[1]
+
+    @staticmethod
+    def _version():
+        return tuple(file_version(current_app.config[name]) for name in ("DB_PATH", "FREEFORM_DB"))
 
 
-def _related_index():
-    global _related_cache
-    # Taken before reading, so a change made meanwhile is picked up next time.
-    version = tuple(file_version(current_app.config[name]) for name in ("DB_PATH", "FREEFORM_DB"))
-    cached_version, index = _related_cache
-    if version != cached_version:
-        rows = _fetch(
-            """
-            SELECT a.id, a.book, a.highlighted_text
-            FROM all_annotations a
-            JOIN all_books b ON a.book = b.id
-            WHERE a.highlighted_text != '';
-            """
-        )
-        index = related.build_index(tuple(row) for row in rows)
-        _related_cache = (version, index)
-    return index
+def _build_related_index():
+    rows = _fetch(
+        """
+        SELECT a.id, a.book, a.highlighted_text
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != '';
+        """
+    )
+    return related.build_index(tuple(row) for row in rows)
+
+
+def _build_folded_text():
+    """{text: the same without case and accents} for everything search looks in."""
+    rows = _fetch(
+        """
+        SELECT a.highlighted_text, a.notes, a.capsule_note, b.authors
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE a.highlighted_text != '';
+        """
+    )
+    return {text: fold_text(text) for row in rows for text in row if text}
+
+
+_related_cache = _LibraryCache(_build_related_index)
+_folded_cache = _LibraryCache(_build_folded_text)
+
+
+def _fold(text):
+    """fold_text, looked up where it has been worked out before. Keyed by the text itself,
+    so an out of date cache is only slower, never wrong."""
+    folded = (_folded_cache.entry[1] or {}).get(text)
+    return fold_text(text) if folded is None else folded
+
+
+def build_indexes():
+    """Bring the in-memory indexes up to date, so that no page has to wait for them."""
+    _related_cache.get()
+    _folded_cache.get()
+
+
+def start_index_builder(app):
+    """Build the indexes now, and again after a change, on a background thread."""
+    def run():
+        while True:
+            try:
+                with app.app_context():
+                    build_indexes()
+            except Exception:
+                app.logger.exception("Building the indexes failed")
+            time.sleep(INDEX_CHECK_SECONDS)
+
+    threading.Thread(target=run, name="index-builder", daemon=True).start()
 
 
 def get_related_annotations(annotation_id, favorite_filter=None):
@@ -1104,7 +1164,7 @@ def get_related_annotations(annotation_id, favorite_filter=None):
     wanted = read_setting("related_count")
     if not wanted:
         return []
-    index = _related_index()
+    index = _related_cache.get()
     state = load_state()
     shared_words, books, passages = {}, set(), set()
     for other, shared in related.rank(index, annotation_id):

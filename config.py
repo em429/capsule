@@ -25,6 +25,9 @@ class Config:
     PUSH_TIME = os.getenv("PUSH_TIME", "08:00")
     # Off by default, so dev servers and tests don't send. fly.toml turns it on.
     PUSH_SCHEDULER = os.getenv("PUSH_SCHEDULER") == "1"
+    # Build the in-memory indexes (related highlights, search) on a thread at startup and
+    # after a change, not during a page view. Off by default for tests. fly.toml turns it on.
+    BACKGROUND_INDEX = os.getenv("BACKGROUND_INDEX") == "1"
     # Contact for the push service, sent with each message: an https: or mailto: URL.
     VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "https://capsul.fly.dev")
     # If SECRET_KEY is unset, use a random key generated at startup. Sessions then
