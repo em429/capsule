@@ -8,28 +8,16 @@ set -euo pipefail
 SRC="${CALIBRE_DB:?Set CALIBRE_DB to the path of your Calibre metadata.db}"
 [[ -f "$SRC" ]] || { echo "CALIBRE_DB is not a file: $SRC" >&2; exit 1; }
 
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+PYTHON="$ROOT/venv/bin/python"
+[[ -x "$PYTHON" ]] || PYTHON=python3
+LIBRARY="$(cd "$(dirname "$SRC")" && pwd)"
+
 # Creates an empty file with a unique random name (something like /tmp/tmp.aB3xY9)
 TMP="$(mktemp)"
 
 # Registers a cleanup command that bash runs whenever the script exits, however it exits
 trap 'rm -f "$TMP"' EXIT
-
-
-# Consistent snapshot (safe even if Calibre is open)
-
-## This uses SQLite's built-in backup command to write a copy of metadata.db into the temp file. The reason not to use a plain cp is that a database file can be mid-write when you copy it. If Calibre is saving something at that moment, cp can give you a half-updated file that's corrupted or inconsistent. .backup goes through SQLite itself, which reads the database in a consistent state and retries if someone writes during the copy, so you always get a valid snapshot as of one moment in time.
-sqlite3 "$SRC" ".backup '$TMP'"
-
-# Text of the highlighted books, for the context view. Only changed books are extracted
-# again, and a run with nothing new leaves the file as it was. A failure here doesn't
-# stop the deploy: whatever text is already extracted is still uploaded.
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-CONTEXT_FILE="${CONTEXT_DB:-$ROOT/data/context.db}"
-case "$CONTEXT_FILE" in /*) ;; *) CONTEXT_FILE="$PWD/$CONTEXT_FILE" ;; esac
-PYTHON="$ROOT/venv/bin/python"
-[[ -x "$PYTHON" ]] || PYTHON=python3
-(cd "$ROOT" && "$PYTHON" -m tools.extract_context --library "$(cd "$(dirname "$SRC")" && pwd)" --out "$CONTEXT_FILE") \
-  || echo "Warning: could not extract book text; continuing without new context." >&2
 
 
 # Machine: the app auto-stops when idle, and fly ssh console fails while it is stopped.
@@ -94,6 +82,24 @@ start_machines
 backup_status=0
 (cd "$ROOT" && "$PYTHON" -m tools.backup) || backup_status=$?
 
+# Highlights deleted for good in the app are now deleted from the library, so this comes
+# before the copy. The backup just made says which. On failure they stay hidden in the app.
+delete_status=0
+(cd "$ROOT" && "$PYTHON" -m tools.delete_from_calibre --library "$LIBRARY/$(basename "$SRC")") || delete_status=$?
+
+# Consistent snapshot (safe even if Calibre is open)
+
+## This uses SQLite's built-in backup command to write a copy of metadata.db into the temp file. The reason not to use a plain cp is that a database file can be mid-write when you copy it. If Calibre is saving something at that moment, cp can give you a half-updated file that's corrupted or inconsistent. .backup goes through SQLite itself, which reads the database in a consistent state and retries if someone writes during the copy, so you always get a valid snapshot as of one moment in time.
+sqlite3 "$SRC" ".backup '$TMP'"
+
+# Text of the highlighted books, for the context view. Only changed books are extracted
+# again, and a run with nothing new leaves the file as it was. A failure here doesn't
+# stop the deploy: whatever text is already extracted is still uploaded.
+CONTEXT_FILE="${CONTEXT_DB:-$ROOT/data/context.db}"
+case "$CONTEXT_FILE" in /*) ;; *) CONTEXT_FILE="$PWD/$CONTEXT_FILE" ;; esac
+(cd "$ROOT" && "$PYTHON" -m tools.extract_context --library "$LIBRARY" --out "$CONTEXT_FILE") \
+  || echo "Warning: could not extract book text; continuing without new context." >&2
+
 # Data first, then the app, never both at once: fly deploy replaces the machine, which cuts
 # off an upload that is still running. The app is deployed even if the sync fails.
 sync_status=0
@@ -104,6 +110,9 @@ fly deploy "$@" || deploy_status=$?
 
 if (( backup_status != 0 )); then
   echo "Warning: backup failed (see above). Run it again with: python3 -m tools.backup" >&2
+fi
+if (( delete_status != 0 )); then
+  echo "Warning: deleted highlights are still in Calibre (see above). The next deploy tries again." >&2
 fi
 if (( sync_status != 0 )); then
   echo "Data sync failed (exit $sync_status). A file that failed to upload is still the previous one on the server." >&2

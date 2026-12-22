@@ -191,7 +191,7 @@ class TestDeployRunsBackup(unittest.TestCase):
         self.log = self.tmp / "log"
         shutil.copy(ROOT / "deploy.sh", self.tmp / "deploy.sh")
         (self.tmp / "metadata.db").write_text("library")
-        self.stub("sqlite3", "exit 0")
+        self.stub("sqlite3", 'echo snapshot >> "$LOG"; exit 0')
         # sqlite3 leaves the snapshot empty, so the volume "already has" it and nothing is uploaded.
         empty_sha = hashlib.sha256(b"").hexdigest()
         self.stub("fly", f"""
@@ -205,6 +205,7 @@ exit 0""")
 case "$*" in
   "-c "*) cat > /dev/null ;;
   "-m tools.backup"*) echo backup >> "$LOG"; exit "${BACKUP_EXIT:-0}" ;;
+  "-m tools.delete_from_calibre"*) echo delete >> "$LOG"; exit "${DELETE_EXIT:-0}" ;;
 esac
 exit 0""")
 
@@ -243,6 +244,21 @@ exit 0""")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("fly deploy", self.ran())
         self.assertIn("backup failed", result.stderr)
+
+    def test_deletes_from_calibre_after_the_backup_and_before_the_snapshot(self):
+        result = self.deploy()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ran = self.ran()
+        self.assertLess(ran.index("backup"), ran.index("delete"))
+        self.assertLess(ran.index("delete"), ran.index("snapshot"))
+
+    def test_a_failed_calibre_delete_warns_but_still_deploys(self):
+        result = self.deploy(DELETE_EXIT="1")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fly deploy", self.ran())
+        self.assertIn("still in Calibre", result.stderr)
 
 
 if __name__ == "__main__":

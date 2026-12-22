@@ -17,7 +17,7 @@ from flask import current_app
 
 from app import context, history, related
 from app.review import SECONDS_PER_DAY, review_weight
-from app.freeform import get_trash
+from app import freeform
 from app.utils import (
     all_tags,
     archived_ids_json,
@@ -85,13 +85,18 @@ def _create_views(conn):
     # once something has been added to it.
     freeform = current_app.config["FREEFORM_DB"]
     attached = os.path.exists(freeform)
-    edits = False
+    edits, hidden = False, ""
     if attached:
         conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
         # A file that hasn't been written to since the table was added doesn't have it.
         edits = conn.execute(
             "SELECT 1 FROM freeform.sqlite_master WHERE type = 'table' AND name = 'note_edits'"
         ).fetchone() is not None
+        # Calibre highlights in the trash, or deleted from it and not yet from the library.
+        if conn.execute(
+            "SELECT 1 FROM freeform.sqlite_master WHERE type = 'table' AND name = 'calibre_trash'"
+        ).fetchone() is not None:
+            hidden = "AND a.annot_id NOT IN (SELECT annot_id FROM freeform.calibre_trash)"
 
     # A note saved in Capsule stands in for Calibre's, until Calibre's changes to something
     # else. Then Calibre's is shown, and Capsule's is kept beside it as `capsule_note`.
@@ -114,7 +119,7 @@ def _create_views(conn):
                JSON_EXTRACT(a.annot_data, '$.toc_family_titles') AS chapter_array
         FROM main.annotations a
         {join}
-        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != '' {hidden}
         """
 
     if attached:
@@ -485,6 +490,40 @@ def get_favorited_annotations():
     return favorited_annotations
 
 
+def _library_highlights(annot_ids):
+    """These highlights as they are in the library, whether or not Capsule hides them.
+    Ones Calibre no longer has are missing."""
+    return _fetch(
+        """
+        SELECT a.annot_id AS id, a.book AS book_id, b.title,
+               JSON_EXTRACT(a.annot_data, '$.highlighted_text') AS text,
+               JSON_EXTRACT(a.annot_data, '$.notes') AS notes
+        FROM main.annotations a
+        JOIN main.books b ON b.id = a.book
+        WHERE a.annot_id IN (SELECT value FROM json_each(?))
+          AND JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        GROUP BY a.annot_id;
+        """,
+        (json.dumps(annot_ids),),
+    )
+
+
+def get_trash_items():
+    """Everything in the trash, freeform and Calibre's, the latest deleted first."""
+    marks = {m["annot_id"]: m for m in freeform.calibre_trash() if not m["purged"]}
+    items = freeform.get_trash()
+    for row in _library_highlights(list(marks)):
+        mark = marks[row["id"]]
+        notes = row["notes"] if mark["note"] is None else mark["note"]
+        items.append({**dict(row), "notes": notes, "kind": "book", "deleted_at": mark["deleted_at"]})
+    return sorted(items, key=lambda item: item["deleted_at"], reverse=True)
+
+
+def count_awaiting_calibre():
+    """Highlights deleted for good that the library still has."""
+    return len(_library_highlights([m["annot_id"] for m in freeform.calibre_trash() if m["purged"]]))
+
+
 def get_tag_counts():
     """(name, number of highlights) for every tag on a highlight that can be shown."""
     state = load_state()
@@ -521,7 +560,7 @@ def count_tagged(name):
         """,
         (json.dumps(tagged),),
     )
-    ids = {row["id"] for row in rows} | ({item["id"] for item in get_trash()} & set(tagged))
+    ids = {row["id"] for row in rows} | ({item["id"] for item in get_trash_items()} & set(tagged))
     return len(ids), sum(read_archived(state, i) for i in ids)
 
 

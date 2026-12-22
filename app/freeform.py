@@ -1,6 +1,8 @@
 """Highlights that aren't in Calibre: books it doesn't have, and other things to remember.
 Also the notes added or edited in Capsule on Calibre's highlights (note_edits).
-Deleting a highlight only marks it (deleted_at): it sits in the trash until removed for good.
+Deleting a highlight only marks it: it sits in the trash until removed for good. A freeform one
+gets deleted_at. A Calibre one gets a calibre_trash row, since the app never writes the library;
+once purged it stays hidden, and tools/delete_from_calibre.py deletes it there at the next deploy.
 
 They live in their own SQLite file (FREEFORM_DB), which the server writes to and
 deploy.sh never touches. Highlights are grouped into collections by (kind, title).
@@ -38,6 +40,11 @@ CREATE TABLE IF NOT EXISTS note_edits (
     annot_id TEXT PRIMARY KEY,
     note TEXT NOT NULL,  -- '' means the note was removed
     base TEXT NOT NULL   -- Calibre's note when this one was saved, to tell if it changed since
+);
+CREATE TABLE IF NOT EXISTS calibre_trash (
+    annot_id TEXT PRIMARY KEY,
+    deleted_at REAL NOT NULL,
+    purged INTEGER NOT NULL DEFAULT 0  -- 1: deleted for good, to be deleted from Calibre
 );
 """
 
@@ -125,15 +132,35 @@ def trash_highlight(highlight_id):
         )
 
 
+def trash_calibre_highlight(annot_id):
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO calibre_trash (annot_id, deleted_at) VALUES (?, ?)",
+            (annot_id, time.time()),
+        )
+
+
+def calibre_trash():
+    """What happened to Calibre's highlights here: (annot_id, deleted_at, purged, the
+    note saved in Capsule or None)."""
+    if not os.path.exists(current_app.config["FREEFORM_DB"]):
+        return []
+    with closing(_connect()) as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT t.annot_id, t.deleted_at, t.purged, e.note FROM calibre_trash t"
+            " LEFT JOIN note_edits e ON e.annot_id = t.annot_id"
+        )]
+
+
 def get_trash():
-    """The highlights in the trash, the latest deleted first."""
+    """The freeform highlights in the trash."""
     if not os.path.exists(current_app.config["FREEFORM_DB"]):
         return []
     with closing(_connect()) as conn:
         rows = conn.execute(
-            "SELECT h.id, h.text, h.notes, h.deleted_at, h.collection_id, c.kind, c.title"
+            "SELECT h.id, h.text, h.notes, h.deleted_at, -h.collection_id AS book_id, c.kind, c.title"
             " FROM highlights h JOIN collections c ON c.id = h.collection_id"
-            " WHERE h.deleted_at IS NOT NULL ORDER BY h.deleted_at DESC"
+            " WHERE h.deleted_at IS NOT NULL"
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -143,10 +170,14 @@ def restore_highlight(highlight_id):
     if not os.path.exists(current_app.config["FREEFORM_DB"]):
         return False
     with closing(_connect()) as conn, conn:
-        return conn.execute(
+        restored = conn.execute(
             "UPDATE highlights SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
             (highlight_id,),
-        ).rowcount > 0
+        ).rowcount
+        restored += conn.execute(
+            "DELETE FROM calibre_trash WHERE annot_id = ? AND NOT purged", (highlight_id,)
+        ).rowcount
+    return restored > 0
 
 
 def delete_trashed(highlight_ids):
@@ -154,13 +185,18 @@ def delete_trashed(highlight_ids):
     the trash can go."""
     if not os.path.exists(current_app.config["FREEFORM_DB"]):
         return []
+    gone = []
     with closing(_connect()) as conn, conn:
-        gone = [
-            highlight_id for highlight_id in highlight_ids
+        for highlight_id in highlight_ids:
             if conn.execute(
                 "DELETE FROM highlights WHERE id = ? AND deleted_at IS NOT NULL", (highlight_id,)
-            ).rowcount
-        ]
+            ).rowcount:
+                gone.append(highlight_id)
+            elif conn.execute(
+                "UPDATE calibre_trash SET purged = 1 WHERE annot_id = ? AND NOT purged", (highlight_id,)
+            ).rowcount:
+                conn.execute("DELETE FROM note_edits WHERE annot_id = ?", (highlight_id,))
+                gone.append(highlight_id)
         _drop_empty_collections(conn)
     return gone
 

@@ -424,6 +424,7 @@ async function smoke() {
     const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
     const trashIt = async () => {
       await chooseFromMenu(mistake, 'a:has-text("edit highlight")');
+      page.once('dialog', (d) => d.accept());
       await page.click('text=Move to trash');
       await page.waitForURL(/\/freeform$/);
     };
@@ -452,6 +453,34 @@ async function smoke() {
     page.once('dialog', (d) => d.accept());
     await page.click('button:has-text("delete permanently")');
     await page.getByText('The trash is empty.').waitFor();
+
+    // 12b2. A Calibre highlight is trashed from its card, after a question, and restored.
+    {
+      await page.goto(base + '/book/2');
+      const card = page.locator('.highlight').first();
+      const before = await page.locator('.highlight').count();
+      const passage2 = (await card.locator('[data-highlight-text]').innerText()).trim();
+      page.once('dialog', (d) => d.dismiss());
+      await chooseFromMenu(card, 'button:has-text("delete")');
+      check((await card.locator('[data-highlight-text]').count()) === 1, 'saying no keeps the card');
+      const question = page.waitForEvent('dialog').then(async (d) => {
+        await d.accept();
+        return d.message();
+      });
+      await chooseFromMenu(card, 'button:has-text("delete")');
+      check((await question).includes('to the trash?'), 'trashing from a card asks first');
+      await card.getByText('Moved to the trash.').waitFor();
+      await shot('19b-trashed-card.png');
+      await page.reload();
+      check((await page.locator('.highlight').count()) === before - 1, 'the trashed highlight is off its book page');
+      await page.goto(base + '/trash');
+      check((await page.getByText(passage2).count()) === 1, 'the trash lists the Calibre highlight');
+      await shot('19c-trash-calibre.png');
+      await page.click('button:has-text("restore")');
+      await page.waitForURL(/\/trash$/);
+      await page.goto(base + '/book/2');
+      check((await page.locator('.highlight').count()) === before, 'restore puts it back on its book page');
+    }
 
     // 12c. A capture link from the phone's share sheet fills the form in, through the login.
     // The passage is in the fragment, which the server never sees. It goes last, so an
@@ -822,6 +851,7 @@ async function smoke() {
       'copy takes a freeform passage with its title, without the note');
     // Leaves the library as the later steps expect it.
     await chooseFromMenu(saying, 'a:has-text("edit highlight")');
+    page.once('dialog', (dialog) => dialog.accept());
     await page.click('text=Move to trash');
     await saying.waitFor({ state: 'detached' });
 

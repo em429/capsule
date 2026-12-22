@@ -110,7 +110,9 @@ User state (favorites, tags, archived flags and read timestamps) is kept in the 
 
 ### Freeform highlights
 
-The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**. A highlight's **edit** page can also move it to the trash. The **trash** page, under "more", can restore it with its favorite, tags and read data, or delete it permanently along with them; one button deletes everything trashed more than 30 days ago, after saying how many highlights and books that is. Nothing leaves the trash by itself. (Archiving only hides a highlight.)
+The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**. Every highlight, from Calibre or freeform, has **delete** in its ⋯ menu, which asks and then moves it to the trash. The **trash** page, under "more", can restore it with its favorite, tags and read data, or delete it permanently along with them; one button deletes everything trashed more than 30 days ago, after saying how many highlights and books that is. Nothing leaves the trash by itself. (Archiving only hides a highlight.)
+
+A Calibre highlight stays in your library while it is in the trash. Deleting it permanently hides it at once, and the next deploy deletes it from the library with Calibre's own API, after copying `metadata.db` to `data/backups/`. Close Calibre and its viewer for that deploy, or the highlights wait for a later one.
 
 On Fly that file is the only copy of what you add there; see [Backups](#backups).
 

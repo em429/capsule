@@ -28,6 +28,8 @@ from app.models import (
     get_review_info,
     count_tagged,
     get_tag_counts,
+    get_trash_items,
+    count_awaiting_calibre,
     get_tagged_annotations,
     get_due_annotations,
     count_due,
@@ -502,20 +504,21 @@ def _old_summary(items):
     places = [
         count(len(ids), noun)
         for kind, noun in (("book", "book"), ("other", "other item"))
-        if (ids := {item["collection_id"] for item in items if item["kind"] == kind})
+        if (ids := {item["book_id"] for item in items if item["kind"] == kind})
     ]
     return count(len(items), "highlight"), " and ".join(places)
 
 
 @app.route("/trash", methods=["GET"])
 def trash():
-    items = freeform_store.get_trash()
+    items = get_trash_items()
     # The cutoff goes with the form, so that no more is deleted than was counted here.
     cutoff = time.time() - TRASH_OLD_DAYS * 86400
     old = _trashed_before(items, cutoff)
     return render_template(
         "trash.html", items=items, kinds=freeform_store.KINDS, cutoff=cutoff, days=TRASH_OLD_DAYS,
         old=_old_summary(old) if old else None,
+        old_in_calibre=sum(item["book_id"] > 0 for item in old), awaiting=count_awaiting_calibre(),
     )
 
 
@@ -523,6 +526,20 @@ def _delete_for_good(highlight_ids):
     gone = freeform_store.delete_trashed(highlight_ids)
     forget_state(gone)
     return gone
+
+
+@app.route("/trash/add/<annotation_id>", methods=["POST"])
+def trash_add(annotation_id):
+    """Put any highlight in the trash, from its card."""
+    _reject_row_id(annotation_id)
+    highlight = get_highlight_source(annotation_id)
+    if highlight is None:
+        abort(404)
+    if highlight["book_id"] < 0:
+        freeform_store.trash_highlight(annotation_id)
+    else:
+        freeform_store.trash_calibre_highlight(annotation_id)
+    return jsonify({"success": True})
 
 
 @app.route("/trash/<highlight_id>/restore", methods=["POST"])
@@ -545,7 +562,7 @@ def trash_delete_old():
     if before is None or not math.isfinite(before):
         abort(400)
     before = min(before, time.time() - TRASH_OLD_DAYS * 86400)
-    old = _trashed_before(freeform_store.get_trash(), before)
+    old = _trashed_before(get_trash_items(), before)
     _delete_for_good([item["id"] for item in old])
     return redirect(url_for("trash"))
 

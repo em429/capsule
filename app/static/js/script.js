@@ -208,6 +208,27 @@ document.addEventListener('submit', function(e) {
         .finally(() => { button.disabled = false; });
 });
 
+// A card's "delete": asks, then moves the highlight to the trash. The card stays in place,
+// saying so, since a reload would draw other highlights on the front page.
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.delete-btn');
+    if (!btn || !confirm('Move this highlight to the trash? You can restore it from there.')) return;
+    const card = btn.closest('.highlight');
+    fetch(`/trash/add/${btn.dataset.annotationId}`, { method: 'POST', headers: postHeaders() })
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const notice = document.createElement('p');
+            notice.className = 'text-slate-500 dark:text-slate-400';
+            const link = document.createElement('a');
+            link.href = '/trash';
+            link.className = 'underline';
+            link.textContent = 'trash';
+            notice.append('Moved to the ', link, '.');
+            card.replaceChildren(notice);
+        })
+        .catch(reportSaveFailure);
+});
+
 // Dim a card that no longer belongs to the list it is in: archived in a normal list,
 // or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {
