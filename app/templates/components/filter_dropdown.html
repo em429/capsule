@@ -22,7 +22,7 @@
       </div>
     </div>
     {# Left out where the star in the navigation bar already decides it. #}
-    {% if request.endpoint == 'index' or not session.get('favorites_only') %}
+    {% if not session.get('favorites_only') %}
     <div class="py-1" role="none">
       <p class="block px-4 py-2 text-sm text-sky-900 dark:text-sky-50" role="menuitem">Favorited filter</p>
       <div class="px-4 space-y-1 accent-indigo-300 dark:accent-sky-400">

@@ -114,7 +114,7 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
-        return re.findall(r'href="/focused\?[^"]*annotation_id=([^"&]+)"[^>]*data-related', html)
+        return re.findall(r'href="/focused\?[^"]*annotation_id=([^"&]+)[^"]*"[^>]*data-related', html)
 
     def mark(self, toggle, *annotation_ids):
         with app.app_context():
@@ -133,7 +133,7 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         self.assertIn("Related highlights", html)
         self.assertIn("polished the lantern before dusk", html)
         self.assertIn("Shares: lantern, keeper, lighthouse", html)
-        self.assertIn('href="/focused?book_id=2&amp;annotation_id=best"', html)
+        self.assertIn('href="/focused?book_id=2&amp;annotation_id=best&amp;stay=1"', html)
 
     def test_no_section_when_nothing_is_related(self):
         html = self.client.get("/focused?annotation_id=unrelated").get_data(as_text=True)
@@ -148,10 +148,12 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         self.assertNotIn("best", found)
         self.assertEqual(found[0], "second-of-book")
 
-    def test_focused_view_suggests_passages_whatever_the_filters(self):
+    def test_favorites_only_narrows_the_suggestions(self):
         self.mark(toggle_favorite, "source", "third")
         self.client.post("/favorites_only", data={"on": "1"}, headers=self.csrf_headers())
-        self.assertEqual(self.related_ids("/focused?annotation_id=source&fav=yes")[0], "best")
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&stay=1"), ["third"])
+        # Entering the view afresh turns it off.
+        self.assertEqual(self.related_ids("/focused?annotation_id=source")[0], "best")
 
     def test_a_highlight_added_later_is_found(self):
         self.assertEqual(self.related_ids("/focused?annotation_id=unrelated"), [])

@@ -286,7 +286,8 @@ def get_reading_history(now=None):
 
 def get_books_with_annotations(favorite_filter=None):
     """Books and collections by title, with how many highlights pass the filter and
-    when the latest of those was made. One with none passing is left out."""
+    when the latest of those was made and favorited (when highlighted, if that wasn't
+    recorded). One with none passing is left out."""
     state = load_state()
     rows = _fetch(
         f"""
@@ -310,11 +311,15 @@ def get_books_with_annotations(favorite_filter=None):
             "book_title": row["title"],
             "annotation_count": 0,
             "latest_annotation": row["timestamp"],
+            "latest_favorite": 0,
             "kind": row["kind"],
             "authors": row["authors"] or "",
         })
         book["annotation_count"] += 1
         book["latest_annotation"] = max(book["latest_annotation"], row["timestamp"])
+        if is_fav:
+            favorited_at = state[row["id"]].get("favorited_at") or row["timestamp"]
+            book["latest_favorite"] = max(book["latest_favorite"], favorited_at)
     return list(books.values())
 
 
@@ -538,7 +543,7 @@ def get_freeform_annotations(favorite_filter=None):
     return collections
 
 
-def get_all_annotations():
+def get_all_annotations(favorite_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
            a.notes,
@@ -576,13 +581,16 @@ def get_all_annotations():
             }
         )
 
-    return annotations
+    return filter_annotations(annotations, favorite_filter, None)
 
 
 def get_recent_books(favorite_filter=None):
-    """The three books (not other items) annotated last."""
+    """The three books (not other items) annotated last, or, when narrowed to
+    favorites, favorited last. `latest` is that time."""
+    key = "latest_favorite" if favorite_filter else "latest_annotation"
     books = [b for b in get_books_with_annotations(favorite_filter) if b["kind"] == "book"]
-    return sorted(books, key=lambda b: b["latest_annotation"], reverse=True)[:3]
+    books.sort(key=lambda b: b[key], reverse=True)
+    return [{**b, "latest": b[key]} for b in books[:3]]
 
 
 def get_flashback_annotations(favorite_filter=None, read_filter=None):
@@ -1047,7 +1055,7 @@ def _related_index():
     return index
 
 
-def get_related_annotations(annotation_id):
+def get_related_annotations(annotation_id, favorite_filter=None):
     """Up to RELATED_COUNT highlights from other books that share unusual words with this
     one, the most related first and at most one per book. Each has `shared_words`."""
     index = _related_index()
@@ -1057,6 +1065,8 @@ def get_related_annotations(annotation_id):
         book_id = index.book_of[other]
         passage = index.passage_of[other]
         if book_id in books or passage in passages or read_archived(state, other):
+            continue
+        if not _matches_filters(*read_flags(state, other), favorite_filter, None):
             continue
         books.add(book_id)
         passages.add(passage)

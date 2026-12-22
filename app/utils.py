@@ -1,3 +1,4 @@
+import time
 import contextlib
 import fcntl
 import json
@@ -179,11 +180,16 @@ def get_last_read(annotation_id):
 
 
 def toggle_favorite(annotation_id):
-    """Flip the favorite flag and return the new value."""
+    """Flip the favorite flag and return the new value. `favorited_at` says when it was
+    set; favorites made before it was recorded, or by the importer, have none."""
 
     def change(state):
         entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
         entry["favorite"] = not entry.get("favorite", False)
+        if entry["favorite"]:
+            entry["favorited_at"] = time.time()
+        else:
+            entry.pop("favorited_at", None)
         return entry["favorite"]
 
     return update_state(change)

@@ -200,7 +200,7 @@ def listing_filters():
 
 @app.route("/", methods=["GET"])
 def index():
-    annotations = get_random_annotations(*page_filters())
+    annotations = get_random_annotations(*listing_filters())
     return render_template("index.html", annotations=annotations)
 
 
@@ -407,6 +407,13 @@ def focused_view():
     archived = 1 if request.args.get("archived", type=int) else None
     # context=1 shows the highlight inside the text of its book. The arrows keep it.
     context = 1 if request.args.get("context", type=int) else None
+    # Entering the view turns "favorites only" off. Links within it carry stay=1, so it
+    # can be turned on there. The archive is never narrowed, and leaves it alone.
+    if not archived and not request.args.get("stay"):
+        session.pop("favorites_only", None)
+    favorite_filter = None if archived else favorites_only_filter()
+    # near=<id> starts at that highlight, or where it would be if it isn't in the list.
+    near = request.args.get("near")
 
     if archived:
         books = get_archived_annotations()
@@ -417,13 +424,13 @@ def focused_view():
             annotations = [a for book in books.values() for a in book["annotations"]]
             book_title = "All Books"
     elif book_id:
-        book_data = get_book_annotations(book_id)
+        book_data = get_book_annotations(book_id, favorite_filter)
         if book_data is None:
             abort(404)
         annotations = book_data["annotations"]
         book_title = book_data["book_title"]
     else:
-        annotations = get_all_annotations()
+        annotations = get_all_annotations(favorite_filter)
         book_title = "All Books"
     # One book is stepped through as it reads; all books, newest first.
     if book_id:
@@ -438,6 +445,11 @@ def focused_view():
                 abort(404)
             index = _position(annotations, requested, one_book=bool(book_id))
             annotations = [*annotations[:index], requested, *annotations[index:]]
+    elif near:
+        index = next((i for i, a in enumerate(annotations) if a["id"] == near), None)
+        if index is None:
+            source = get_highlight_source(near)
+            index = _position(annotations, source, one_book=bool(book_id)) if source else 0
     elif book_id and not archived and "index" not in request.args:
         # A book opens where stepping through it last stopped.
         saved = get_saved_place(book_id)
@@ -446,8 +458,16 @@ def focused_view():
             if index is None:
                 index = _position(annotations, saved, one_book=True)  # the one after it
 
+    def star_next(highlight):
+        """Where pressing the star leads: this view again, at the same place."""
+        if archived:
+            return None
+        return url_for("focused_view", book_id=book_id, near=highlight, context=context, stay=1)
+
     if not annotations:
-        return render_template("focused_empty.html", book_title=book_title, archived=archived)
+        return render_template(
+            "focused_empty.html", book_title=book_title, archived=archived, star_next=star_next(near),
+        )
 
     total = len(annotations)
     index = max(0, min(index, total - 1))
@@ -465,7 +485,7 @@ def focused_view():
     arrows = {
         name: url_for("focused_view", book_id=book_id, archived=archived,
                       annotation_id=annotations[step]["id"], context=context,
-                      moved=1 if keeps_place else None)
+                      moved=1 if keeps_place else None, stay=1)
         for name, step in steps.items()
     }
 
@@ -473,14 +493,15 @@ def focused_view():
     if context:
         more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
         excerpt = _excerpt(get_highlight_source(current_annotation["id"]), more)
-        here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"]}
+        here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"], "stay": 1}
         excerpt["hide_url"] = url_for("focused_view", **here)
         has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
         excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
 
     return render_template(
         "focused.html",
-        related=get_related_annotations(current_annotation["id"]),
+        related=get_related_annotations(current_annotation["id"], favorite_filter),
+        star_next=star_next(current_annotation["id"]),
         annotation=current_annotation,
         review=get_review_info(current_annotation["id"]),
         index=index,
@@ -498,8 +519,9 @@ def focused_view():
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
     archived = request.args.get("archived", type=int)
+    stay = request.args.get("stay", type=int)
     return redirect(
-        url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived)
+        url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived, stay=stay)
     )
 
 

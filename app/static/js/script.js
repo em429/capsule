@@ -163,7 +163,8 @@ document.addEventListener('click', function(e) {
     fetch('/favorites_only', { method: 'POST', headers: postHeaders(), body: new URLSearchParams({ on: on ? '1' : '0' }) })
         .then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            if (btn.dataset.next) location.assign(btn.dataset.next);
+            // Replaced, so one "back" still leaves a session or focused view.
+            if (btn.dataset.next) location.replace(btn.dataset.next);
             else location.reload();
         })
         .catch(reportSaveFailure);

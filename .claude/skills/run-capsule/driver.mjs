@@ -324,7 +324,16 @@ async function smoke() {
     await page.goto(base + '/search');
     check((await page.locator('#favorites-notice').count()) === 1, 'search says it is narrowed');
     await shot('05b-favorites-search.png');
+    await page.goto(base + '/focused?book_id=2');
+    check((await page.locator('#favorites-only[aria-pressed="false"]').count()) === 1, 'entering focused view turns the star off');
+    await star.click();
+    await page.locator('#favorites-only[aria-pressed="true"]').waitFor();
+    check((await page.locator('#favorites-notice').count()) === 1, 'turned on in focused view, it says so there');
+    await page.locator('#next-link').click();
+    check((await page.locator('#favorites-only[aria-pressed="true"]').count()) === 1, 'it stays on while stepping');
+    await shot('05c-favorites-focused.png');
     await page.goto(base + '/books');
+    check((await page.getByText('Recently Favorited Books').count()) === 1, 'recent books are the recently favorited ones');
     await shot('05-favorites-books.png');
     await page.click('#favorites-off');
     await page.locator('#favorites-only[aria-pressed="false"]').waitFor();
