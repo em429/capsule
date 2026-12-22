@@ -718,6 +718,7 @@ if (document.querySelector('[data-step]')) {
   const card = document.querySelector('.highlight'); // none on a finished session
   let touch = null;               // the touch being followed: where it began, and whether it is a swipe yet
   let arrow = null;               // on the page only during a swipe
+  const SVG = 'http://www.w3.org/2000/svg';
 
   const showCard = (x) => {
     if (!card) return;
@@ -728,16 +729,23 @@ if (document.querySelector('[data-step]')) {
 
   const showArrow = (direction, distance) => {
     if (!arrow) {
-      arrow = document.createElement('div');
+      arrow = document.createElementNS(SVG, 'svg');
       arrow.id = 'swipe-arrow';
       arrow.setAttribute('aria-hidden', 'true');
+      arrow.setAttribute('viewBox', '0 0 16 40');
+      const line = document.createElementNS(SVG, 'path');
+      line.setAttribute('stroke-width', '2.5');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-linejoin', 'round');
+      arrow.append(line);
       document.body.append(arrow);
     }
     arrow.dataset.direction = direction;
-    arrow.className = 'flex fixed z-20 justify-center items-center pb-1 size-10 text-3xl leading-none rounded-full ring-1 shadow pointer-events-none ' +
-      'bg-white text-sky-700 ring-slate-200 data-[ready]:bg-sky-700 data-[ready]:text-white dark:bg-slate-800 dark:text-sky-300 dark:ring-slate-600 ' +
-      (direction === 'next' ? 'right-2' : 'left-2');
-    arrow.textContent = direction === 'next' ? '›' : '‹';
+    // Only a shade off the page, a step stronger once letting go would move on.
+    arrow.setAttribute('class', 'fixed z-20 w-4 h-10 pointer-events-none fill-none stroke-current ' +
+      'text-slate-300 data-[ready]:text-slate-400 dark:text-slate-700 dark:data-[ready]:text-slate-500 ' +
+      (direction === 'next' ? 'right-3' : 'left-3'));
+    arrow.firstChild.setAttribute('d', direction === 'next' ? 'M3 3 13 20 3 37' : 'M13 3 3 20 13 37');
     arrow.toggleAttribute('data-ready', distance >= SWIPE_PIXELS);
     arrow.style.opacity = Math.min(1, distance / SWIPE_PIXELS);
     // Beside the middle of what is on screen of the card.

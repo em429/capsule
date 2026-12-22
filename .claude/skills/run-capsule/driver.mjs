@@ -858,12 +858,15 @@ async function smoke() {
     check((await dragged()).arrow === null, 'no arrow before a drag');
     await drag(170, 290);
     let now = await dragged();
-    check(now.card === -30 && now.arrow === 'next' && !now.ready, `the card follows a drag, with a faint arrow (${now.card})`);
+    check(now.card === -30 && now.arrow === 'next' && !now.ready, `the card follows a drag, with an arrow (${now.card})`);
     check(now.scrolled === 0 && now.fits, 'a sideways drag neither scrolls nor widens the page');
     await touchAt('touchMove', 100, 200);
     await finger.screenshot({ path: join(paths.shots, '51-swipe.png') });
+    await finger.emulateMedia({ colorScheme: 'dark' });
+    await finger.screenshot({ path: join(paths.shots, '52-swipe-dark.png') });
+    await finger.emulateMedia({ colorScheme: 'light' });
     now = await dragged();
-    check(now.card === -100 && now.ready && now.scrolled === 0, 'far enough, the arrow turns solid and the scroll stays locked');
+    check(now.card === -100 && now.ready && now.scrolled === 0, 'far enough, the arrow gets stronger and the scroll stays locked');
     await touchAt('touchMove', 190, 300);
     await touchAt('touchEnd');
     await finger.waitForTimeout(400);
