@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+    /* Long links and other unbroken runs wrap anywhere, so they never widen the page
+       past the screen. "anywhere", unlike "break-word", also lets flex items shrink. */
+    body {
+        overflow-wrap: anywhere;
+    }
+}
+
 @layer components {
     .favorite-btn {
         @apply fill-none text-slate-400/70 dark:text-sky-900;
