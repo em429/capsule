@@ -54,3 +54,23 @@
         @apply flex-1 px-3 py-1 min-w-0 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-500;
     }
 }
+
+/* The highlight that the up and down buttons are on. After the utilities and outside
+   any layer, so it wins over the card's own background. */
+@keyframes fadeOutline {
+    0% {
+        outline-color: rgba(99, 102, 241, 0);
+    }
+    50% {
+        outline-color: rgba(99, 102, 241, 1);
+    }
+    100% {
+        outline-color: rgba(99, 102, 241, 0.3);
+    }
+}
+.highlight-current {
+    outline: 2px solid rgba(99, 102, 241, 0.3);
+    outline-offset: 0px;
+    animation: fadeOutline 1s ease-in-out;
+    background-color: rgba(99, 102, 241, 0.1);
+}

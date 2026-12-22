@@ -84,7 +84,7 @@
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
-      <a href="/book/{{ annotation.book_id }}" class="mb-1 text-xl font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+      <a href="{{ url_for('book_annotations', book_id=annotation.book_id) }}" class="mb-1 text-xl font-semibold text-sky-600 dark:text-sky-400 hover:underline">
       {{ annotation.book_title }}
     </a>
     {% if show_authors %}{{ authors_line(annotation.book_id, 'mb-2 text-sm') }}{% endif %}

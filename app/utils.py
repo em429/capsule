@@ -286,10 +286,6 @@ def is_favorite(annotation_id):
     return read_flags(load_state(), annotation_id)[0]
 
 
-def get_last_read(annotation_id):
-    return read_flags(load_state(), annotation_id)[1]
-
-
 def toggle_favorite(annotation_id):
     """Flip the favorite flag and return the new value."""
 

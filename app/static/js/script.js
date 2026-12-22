@@ -933,22 +933,6 @@ function navigateHighlights(direction) {
 }
 
 // Add CSS for highlight outline animation
-const style = document.createElement('style');
-style.textContent = `
-  @keyframes fadeOutline {
-    0% { outline-color: rgba(99, 102, 241, 0); }
-    50% { outline-color: rgba(99, 102, 241, 1); }
-    100% { outline-color: rgba(99, 102, 241, 0.3); }
-  }
-  .highlight-current {
-    outline: 2px solid rgba(99, 102, 241, 0.3);
-    outline-offset: 0px;
-    //outline-style: dashed;
-    animation: fadeOutline 1s ease-in-out;
-    background-color: rgba(99, 102, 241, 0.1);
-  }
-`;
-document.head.appendChild(style);
 
 // END Navigation between highlights
 ////////////////////////////////////

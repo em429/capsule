@@ -14,7 +14,7 @@
         {% for book in flashback_data.books %}
         <div class="p-4 bg-white rounded shadow dark:bg-slate-800">
         <a
-            href="/book/{{ book.book_id }}"
+            href="{{ url_for('book_annotations', book_id=book.book_id) }}"
             class="text-lg font-semibold text-sky-600 dark:text-sky-300 hover:underline"
         >
             {{ book.book_title }}
@@ -46,7 +46,7 @@
       class="flex justify-between items-center p-3 space-x-4 bg-white rounded shadow dark:bg-slate-800"
     >
       <a
-        href="/book/{{ book.book_id }}"
+        href="{{ url_for('book_annotations', book_id=book.book_id) }}"
         class="text-lg font-semibold text-sky-600 truncate dark:text-sky-300 hover:underline"
       >
         {{ book.book_title }}
@@ -84,7 +84,7 @@
   {% for book in books %}
   <li data-title="{{ (book.book_title or '') | lower }}" data-author="{{ book.authors | lower }}">
     <a
-      href="/book/{{ book.book_id }}"
+      href="{{ url_for('book_annotations', book_id=book.book_id) }}"
       class="text-sky-600 dark:text-sky-300 hover:underline"
       >{{ book.book_title }}</a
     >
