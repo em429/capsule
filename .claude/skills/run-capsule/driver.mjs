@@ -1015,6 +1015,20 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '35-history-dark.png'), fullPage: true });
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // A long link wraps, in a title and in a passage, instead of widening the page.
+    const longLink = 'https://example.com/' + 'unbroken'.repeat(30);
+    await page.goto(base + '/freeform');
+    await page.selectOption('#freeform-kind', 'other');
+    await page.fill('#freeform-title', longLink);
+    await page.fill('#freeform-text', longLink);
+    await page.click('form button[type="submit"]');
+    await page.locator('.highlight', { hasText: longLink }).first().waitFor();
+    check(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'a long link wraps within a 375px phone',
+    );
+    await page.screenshot({ path: join(paths.shots, '50-long-link.png') });
+
     // Tags: typed on a card, gathered on a page of their own across books.
     const editTags = async (card) => {
       await card.locator('details[data-menu] summary').click();
