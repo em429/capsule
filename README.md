@@ -98,7 +98,7 @@ All settings are environment variables.
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone dates are shown in, and that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
 | `SETTINGS_FILE` | `data/settings.json` | What the settings page saves. |
-| `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
+| `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`, until a time is saved on the settings page. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (the favorites only setting) reset on every restart. |
@@ -110,6 +110,10 @@ All settings are environment variables.
 | `FLASK_DEBUGGER` | `1` | Set to `0` to keep auto-reload but turn off the debugger. `dev.sh` does this when the ngrok tunnel is up. |
 
 User state (favorites, tags, archived flags and read timestamps) is kept in the state file, not in your Calibre database, so the app never writes to Calibre.
+
+### Settings
+
+The **settings** page, under "more", sets the theme (the device's, light or dark), the text size of highlights, how many highlights the front page, a review session and the daily digest hold, how many related highlights focused view shows (0 turns them off), the time of the daily notification, and how much text the context view shows. The choices are saved on the server, so they apply on every device.
 
 ### Export
 
@@ -231,7 +235,7 @@ Before the commits are sent, the hook builds the CSS, runs the tests and runs `d
 
 ### Daily digest (optional)
 
-Each day Capsule picks three highlights and shows them at `/digest/today`. It can push a notification to your phone each morning, or an iOS Shortcut can fetch the digest instead.
+Each day Capsule picks three highlights (the number is on the settings page) and shows them at `/digest/today`. It can push a notification to your phone each morning, or an iOS Shortcut can fetch the digest instead.
 
 #### Push notifications
 
@@ -242,7 +246,7 @@ No account or third-party service is needed. The app sends straight to the brows
 3. Open it from the home screen, go to **digest**, tap **Enable notifications**, and allow them.
 4. Tap **Send a test** to check that it arrives.
 
-The notification shows the start of the first highlight; tapping it opens that day's digest. The phone saves the latest digest when the notification arrives, so it also opens without a connection (marking and favoriting need one). It goes out at `PUSH_TIME` (`fly.toml` sets 14:00). If the app is down at that moment, it is sent when it comes back the same day.
+The notification shows the start of the first highlight; tapping it opens that day's digest. The phone saves the latest digest when the notification arrives, so it also opens without a connection (marking and favoriting need one). It goes out at the time saved on the settings page, or else at `PUSH_TIME` (`fly.toml` sets 14:00). If the app is down at that moment, it is sent when it comes back the same day.
 
 The sender is a thread inside the app, so the machine has to stay running: `fly.toml` turns auto-stop off, which means it is billed around the clock. If you already use the Shortcut below, turn off its automation to avoid two notifications.
 

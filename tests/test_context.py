@@ -299,7 +299,7 @@ class TestExtractAndView(unittest.TestCase):
         here = {"book_id": "1", "annotation_id": "second-copy", "stay": "1", "context": "1"}
         earlier, later = "Filler about ropes and tar.", "goes home."
         short = {"context_chars": (1, 1, 5000), "context_more_chars": (200, 1, 5000)}
-        with mock.patch.dict(utils.SETTINGS, short):
+        with mock.patch.dict(utils.NUMBER_SETTINGS, short):
             url = "/focused?book_id=1&annotation_id=imported&context=1"
             _, html = self.get(url)
             self.assertNotIn("The gulls left at noon.", html)

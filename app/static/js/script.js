@@ -603,8 +603,9 @@ if (shareDialog) {
         const button = event.target.closest('.share-btn');
         if (!button) return;
         passage = cardPassage(button);
-        // Starts in the browser's theme each time; the choice is for this image only.
-        const current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        // Starts in the page's theme each time; the choice is for this image only.
+        const current = document.documentElement.dataset.theme
+            || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         shareDialog.querySelector(`input[name="share-theme"][value="${current}"]`).checked = true;
         render(() => shareDialog.showModal());
     });

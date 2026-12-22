@@ -117,18 +117,52 @@ def load_login_failures():
     return _read_json(current_app.config["LOGIN_FAILURES_FILE"])
 
 
-# What the settings page can change: name -> (default, lowest, highest).
-SETTINGS = {
+# What the settings page can change. Numbers: name -> (default, lowest, highest).
+NUMBER_SETTINGS = {
     "context_chars": (CONTEXT_CHARS, 100, 5000),    # Text first shown on each side of a highlight.
     "context_more_chars": (MORE_CHARS, 100, 5000),  # Added by "show earlier" or "show later".
+    "front_page_count": (3, 1, 20),                 # Random highlights on the front page.
+    "related_count": (3, 0, 10),                    # Under focused view; 0 turns them off.
+    "review_session_size": (10, 1, 50),
+    "digest_count": (3, 1, 10),
 }
+# One of a few words: name -> the choices, the default first.
+CHOICE_SETTINGS = {
+    "theme": ("auto", "light", "dark"),             # "auto" follows the device.
+    "text_size": ("normal", "small", "large", "larger"),
+}
+# And "push_time", HH:MM, which starts at PUSH_TIME from config.
+SETTINGS = (*NUMBER_SETTINGS, *CHOICE_SETTINGS, "push_time")
+
+
+def parse_setting(name, text):
+    """The value to store for what was typed, or None if the setting can't be that."""
+    if name in NUMBER_SETTINGS:
+        _, lowest, highest = NUMBER_SETTINGS[name]
+        try:
+            number = int(text)
+        except ValueError:
+            return None
+        return number if lowest <= number <= highest else None
+    if name in CHOICE_SETTINGS:
+        return text if text in CHOICE_SETTINGS[name] else None
+    return text if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", text) else None
 
 
 def read_setting(name):
     """The saved value, or the default if there is none or it isn't one the page would take."""
-    default, lowest, highest = SETTINGS[name]
+    if name in NUMBER_SETTINGS:
+        default = NUMBER_SETTINGS[name][0]
+    elif name in CHOICE_SETTINGS:
+        default = CHOICE_SETTINGS[name][0]
+    else:
+        default = current_app.config["PUSH_TIME"]
     value = _load("SETTINGS_FILE").get(name)
-    return value if type(value) is int and lowest <= value <= highest else default
+    # A number must have been stored as one, and the rest as text.
+    wanted = int if name in NUMBER_SETTINGS else str
+    if type(value) is not wanted or parse_setting(name, str(value)) is None:
+        return default
+    return value
 
 
 def save_settings(values):

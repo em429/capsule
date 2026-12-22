@@ -733,6 +733,28 @@ async function smoke() {
     await page.screenshot({ path: join(paths.shots, '54-settings-phone-dark.png'), fullPage: true });
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: 'light' });
+    // 18c. A theme picked there overrides the device's, and the text size applies to passages.
+    const look = async (choices, scheme) => {
+      await page.goto(base + '/settings');
+      for (const [name, value] of Object.entries(choices)) await page.selectOption(`select[name="${name}"]`, value);
+      await page.getByRole('button', { name: 'save' }).click();
+      await page.waitForURL(/saved=1/);
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(base + '/book/2');
+      return page.evaluate(() => ({
+        background: getComputedStyle(document.body).backgroundColor,
+        size: getComputedStyle(document.querySelector('[data-highlight-text]')).fontSize,
+      }));
+    };
+    const [dark, light] = ['rgb(15, 23, 42)', 'rgb(241, 245, 249)'];
+    const forcedDark = await look({ theme: 'dark', text_size: 'larger' }, 'light');
+    check(forcedDark.background === dark && forcedDark.size === '21px', 'dark and larger text, on a light device');
+    await page.screenshot({ path: join(paths.shots, '56-forced-dark-larger.png') });
+    check((await look({ theme: 'light' }, 'dark')).background === light, 'light, on a dark device');
+    const auto = await look({ theme: 'auto', text_size: 'normal' }, 'dark');
+    check(auto.background === dark && auto.size === '16px', '"follow the device" does, at the normal size');
+    await page.emulateMedia({ colorScheme: 'light' });
+
     // A download goes without the header this browser logs in with, so log in through the
     // form, as a person does.
     const visitor = await browser.newContext();

@@ -1,7 +1,8 @@
 {% from 'macros.html' import highlight_component, filter_buttons, card_menu_items %}
 
 <!DOCTYPE html>
-<html lang="en">
+{% set theme = setting('theme') %}
+<html lang="en"{% if theme != 'auto' %} data-theme="{{ theme }}"{% endif %} data-text-size="{{ setting('text_size') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

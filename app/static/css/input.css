@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 @layer base {
+    /* The browser's own fields and scrollbars, when the theme isn't the device's. */
+    [data-theme="light"] {
+        color-scheme: light;
+    }
+    [data-theme="dark"] {
+        color-scheme: dark;
+    }
+
     /* Long links and other unbroken runs wrap anywhere, so they never widen the page
        past the screen. "anywhere", unlike "break-word", also lets flex items shrink. */
     body {
@@ -11,6 +19,17 @@
 }
 
 @layer components {
+    /* A passage, at the size picked on the settings page. */
+    [data-text-size="small"] .passage-text {
+        font-size: 0.875rem;
+    }
+    [data-text-size="large"] .passage-text {
+        font-size: 1.125rem;
+    }
+    [data-text-size="larger"] .passage-text {
+        font-size: 1.3125rem;
+    }
+
     .favorite-btn {
         @apply fill-none text-slate-400/70 dark:text-sky-900;
     }

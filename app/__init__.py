@@ -52,10 +52,9 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, read_setting, save_settings, SETTINGS, VOCABULARY_TAG
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, read_setting, save_settings, parse_setting, NUMBER_SETTINGS, SETTINGS, VOCABULARY_TAG
 
 SEARCH_PAGE_SIZE = 50
-REVIEW_SESSION_SIZE = 10
 NOTE_LIMIT = 20000  # characters
 TRASH_OLD_DAYS = 30
 
@@ -95,6 +94,7 @@ def known_tags():
 
 
 app.jinja_env.globals["known_tags"] = known_tags
+app.jinja_env.globals["setting"] = read_setting
 
 
 def book_info(book_id):
@@ -847,12 +847,14 @@ def review_session():
     it stays the same across reloads and nothing is stored on the server."""
     favorite_filter = favorites_only_filter()
     if "ids" not in request.args:
-        picked = pick_review_ids(favorite_filter, None, REVIEW_SESSION_SIZE)
+        picked = pick_review_ids(favorite_filter, None, read_setting("review_session_size"))
         if not picked:
             return render_template("review.html", annotation=None, total=0)
         return redirect(url_for("review_session", ids=",".join(picked)))
 
-    ids = request.args["ids"].split(",")[:REVIEW_SESSION_SIZE]
+    # Capped at the longest a session can be, not the length now set: changing that
+    # mustn't cut one that is under way.
+    ids = request.args["ids"].split(",")[:NUMBER_SETTINGS["review_session_size"][2]]
     queue = get_review_queue(ids)
     # Highlights archived or deleted since the start are passed over. Positions stay as
     # they were, so the count doesn't shift under the user.
@@ -1042,22 +1044,22 @@ def export():
 
 def _settings_page(values, error=None):
     return render_template(
-        "settings.html", values=values, limits=SETTINGS, error=error,
+        "settings.html", values=values, limits=NUMBER_SETTINGS, error=error,
         saved=request.args.get("saved"),
     ), 400 if error else 200
 
 
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
+    current = {name: read_setting(name) for name in SETTINGS}
     if request.method == "GET":
-        return _settings_page({name: read_setting(name) for name in SETTINGS})
-    values = {name: request.form.get(name, type=int) for name in SETTINGS}
-    for name, (_, lowest, highest) in SETTINGS.items():
-        if values[name] is None or not lowest <= values[name] <= highest:
-            return _settings_page(
-                {name: request.form.get(name, "") for name in SETTINGS},
-                f"Each length is a whole number from {lowest} to {highest}.",
-            )
+        return _settings_page(current)
+    typed = {name: request.form[name] for name in SETTINGS if name in request.form}
+    values = {name: parse_setting(name, text) for name, text in typed.items()}
+    if None in values.values():
+        return _settings_page(
+            {**current, **typed}, "Nothing was saved. Check that each value is within its limits."
+        )
     save_settings(values)
     return redirect(url_for("settings", saved=1))
 

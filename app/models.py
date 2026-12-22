@@ -32,6 +32,7 @@ from app.utils import (
     read_count,
     read_flags,
     read_interval,
+    read_setting,
     read_tags,
     read_vocabulary,
     update_digests,
@@ -39,9 +40,7 @@ from app.utils import (
 )
 
 
-RANDOM_PICK_COUNT = 3
 DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
-RELATED_COUNT = 3     # Related highlights shown under focused view.
 RELATED_WORDS = 6     # Shared words named for each, rarest first.
 RELATED_COLORS = 7    # As many as `word_colors` in macros.html.
 
@@ -169,7 +168,7 @@ def years_before(moment, years):
 
 def get_random_annotations(favorite_filter=None, read_filter=None):
     return _get_annotations_by_ids(
-        _weighted_pick_ids(favorite_filter, read_filter, RANDOM_PICK_COUNT, time.time())
+        _weighted_pick_ids(favorite_filter, read_filter, read_setting("front_page_count"), time.time())
     )
 
 
@@ -805,9 +804,6 @@ def get_review_queue(annotation_ids):
     return {annotation["id"]: annotation for annotation in annotations}
 
 
-DIGEST_PICK_COUNT = 3
-
-
 def get_digest_annotations(day, create):
     """Highlights in the digest for `day` (YYYY-MM-DD), or None if there is no digest.
     With create=True (today only) a missing digest is picked and stored now."""
@@ -845,7 +841,8 @@ def get_or_create_digest(day, now=None):
         return stored
 
     now = time.time() if now is None else now
-    picks = _pick_for_digest(state, now, exclude=set(stored or ()))
+    count = read_setting("digest_count")
+    picks = _pick_for_digest(state, now, count, exclude=set(stored or ()))
     if not stored and not picks:
         return []
 
@@ -854,7 +851,7 @@ def get_or_create_digest(day, now=None):
         # picks in the meantime, and those must be kept.
         current = digests.get(day)
         if current is None:
-            digests[day] = picks[:DIGEST_PICK_COUNT]
+            digests[day] = picks[:count]
         else:
             spare = (i for i in picks if i not in current)
             replaced = (next(spare, None) if hidden(i) else i for i in current)
@@ -864,11 +861,11 @@ def get_or_create_digest(day, now=None):
     return update_digests(change)
 
 
-def _pick_for_digest(state, now, exclude):
-    """Up to DIGEST_PICK_COUNT ids that are not archived, vocabulary or in `exclude`.
+def _pick_for_digest(state, now, count, exclude):
+    """Up to `count` ids that are not archived, vocabulary or in `exclude`.
 
     Due highlights come first, weighted as in random picks. Unread highlights count as
-    due (weight 3.0). If fewer than three are due, the rest come from the not-yet-due
+    due (weight 3.0). If fewer than `count` are due, the rest come from the not-yet-due
     read highlights, also weighted."""
     due, not_due = [], []
     for row in _fetch(
@@ -887,9 +884,9 @@ def _pick_for_digest(state, now, exclude):
         weight = review_weight(last_read, read_interval(state, annotation_id), now)
         (due if weight >= 1.0 else not_due).append((annotation_id, weight))
 
-    ids = _weighted_top(due, DIGEST_PICK_COUNT)
-    if len(ids) < DIGEST_PICK_COUNT:
-        ids += _weighted_top(not_due, DIGEST_PICK_COUNT - len(ids))
+    ids = _weighted_top(due, count)
+    if len(ids) < count:
+        ids += _weighted_top(not_due, count - len(ids))
     return ids
 
 
@@ -1042,9 +1039,12 @@ def _related_index():
 
 
 def get_related_annotations(annotation_id, favorite_filter=None):
-    """Up to RELATED_COUNT highlights from other books that share unusual words with this
+    """Up to the "related_count" setting of highlights from other books that share unusual words with this
     one, the most related first and at most one per book. Each has `shared_words`,
     `text_parts` (see related.mark) and `word_colors` (see related.color_words)."""
+    wanted = read_setting("related_count")
+    if not wanted:
+        return []
     index = _related_index()
     state = load_state()
     shared_words, books, passages = {}, set(), set()
@@ -1060,7 +1060,7 @@ def get_related_annotations(annotation_id, favorite_filter=None):
         books.add(book_id)
         passages.add(passage)
         shared_words[other] = shared[:RELATED_WORDS]
-        if len(shared_words) == RELATED_COUNT:
+        if len(shared_words) == wanted:
             break
 
     colors = related.color_words(list(shared_words.values()), RELATED_COLORS)

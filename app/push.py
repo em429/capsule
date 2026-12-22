@@ -23,7 +23,7 @@ from pywebpush import WebPushException, webpush
 
 from app.migrate import migrate_row_ids
 from app.models import get_digest_annotations
-from app.utils import load_push, update_push
+from app.utils import load_push, read_setting, update_push
 
 CHECK_SECONDS = 60
 # How long the push service keeps a message for a phone that is off or offline.
@@ -125,7 +125,7 @@ def send_digest_if_due(now=None):
     config = current_app.config
     now = now or datetime.now(ZoneInfo(config["DIGEST_TIMEZONE"]))
     day = now.date().isoformat()
-    send_at = datetime.strptime(config["PUSH_TIME"], "%H:%M").time()
+    send_at = datetime.strptime(read_setting("push_time"), "%H:%M").time()
     if now.time() < send_at:
         return
 

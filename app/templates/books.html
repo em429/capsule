@@ -20,7 +20,7 @@
             {{ book.book_title }}
         </a>
 
-        <p class="mt-2 mb-2 text-sm text-slate-700 dark:text-slate-300">
+        <p class="passage-text mt-2 mb-2 text-sm text-slate-700 dark:text-slate-300">
             {{ book.text[:200] }}{% if book.text|length > 200 %}...{% endif %}
         </p>
 
