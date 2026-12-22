@@ -76,7 +76,3 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ### Reviewing
 - feature to surface highlights / books relevant to my current life. how will the app know about my current life goals / problems to solve? open to ideas on how to tackle this. pls give different approahes, with cons and pros.
-
-### Writing and sharing
-
-- **Export to Markdown**: one book, the favorites, or a search result.
