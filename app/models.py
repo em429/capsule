@@ -696,14 +696,12 @@ def get_freeform_annotations(favorite_filter=None):
     return collections
 
 
-def get_all_annotations(favorite_filter=None):
+def get_focus_sequence(favorite_filter=None):
+    """What focused view of all books steps through, newest first: ids and timestamps
+    only, since building every highlight to show one is too slow. Archived and
+    vocabulary highlights are left out."""
     query = f"""
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.id as book_id, b.title as book_title
+    SELECT a.id, a.timestamp
     FROM all_annotations a
     JOIN all_books b ON a.book = b.id
     WHERE a.highlighted_text != ''
@@ -712,32 +710,11 @@ def get_all_annotations(favorite_filter=None):
     """
 
     state = load_state()
-    rows = _fetch(query, (archived_ids_json(state),))
-
-    annotations = []
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        annotations.append(
-            {
-                "id": row["id"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "timestamp": row["timestamp"],
-                "book_id": row["book_id"],
-                "book_title": row["book_title"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": read_archived(state, row["id"]),
-                "tags": read_tags(state, row["id"]),
-            }
-        )
-
-    return filter_annotations(annotations, favorite_filter, None)
+    return [
+        {"id": row["id"], "timestamp": row["timestamp"]}
+        for row in _fetch(query, (not_resurfaced_ids_json(state),))
+        if _matches_filters(*read_flags(state, row["id"]), favorite_filter, None)
+    ]
 
 
 def get_recent_books():

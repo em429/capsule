@@ -18,7 +18,7 @@ from app.models import (
     get_favorited_annotations,
     get_archived_annotations,
     get_freeform_annotations,
-    get_all_annotations,
+    get_focus_sequence,
     get_recent_books,
     get_flashback_annotations,
     get_highlights_with_notes,
@@ -46,7 +46,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG, is_vocabulary
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -653,7 +653,7 @@ def focused_view():
         annotations = book_data["annotations"]
         book_title = book_data["book_title"]
     else:
-        annotations = [a for a in get_all_annotations(favorite_filter) if not is_vocabulary(a["tags"])]
+        annotations = get_focus_sequence(favorite_filter)  # ids only, see below
         book_title = "All Books"
     # One book is stepped through as it reads; all books, newest first.
     if book_id:
@@ -695,6 +695,8 @@ def focused_view():
     total = len(annotations)
     index = max(0, min(index, total - 1))
     current_annotation = annotations[index]
+    if "text" not in current_annotation:  # from get_focus_sequence
+        current_annotation = get_highlight_source(current_annotation["id"])
 
     # Only stepping moves the place in a book: a glance at one highlight, from a search
     # result or a related passage, leaves it where it was.

@@ -27,7 +27,7 @@ from app.models import (
     get_books_with_annotations,
     get_book_annotations,
     get_favorited_annotations,
-    get_all_annotations,
+    get_focus_sequence,
     get_db_connection,
     get_recent_books,
     get_flashback_annotations,
@@ -1257,13 +1257,11 @@ class TestQueries(CapsuleTestCase):
         self.assertEqual(list(favorited.keys()), [BOOK_TWO])
         self.assertEqual([a["id"] for a in favorited[BOOK_TWO]["annotations"]], [FAVORITE_ID])
 
-    def test_get_all_annotations(self):
+    def test_get_focus_sequence(self):
         with app.app_context():
-            annotations = get_all_annotations()
-        self.assertEqual(len(annotations), 6)  # the empty-text highlight is excluded
-        for annotation in annotations:
-            for key in ("id", "text", "timestamp", "book_id", "book_title"):
-                self.assertIn(key, annotation)
+            sequence = get_focus_sequence()
+        self.assertEqual(len(sequence), 6)  # the empty-text highlight is excluded
+        self.assertEqual(sequence, sorted(sequence, key=lambda a: a["timestamp"], reverse=True))
 
     def test_get_recent_books(self):
         with app.app_context():
@@ -1410,7 +1408,7 @@ class TestPerformanceAndResources(CapsuleTestCase):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
             with mock.patch("app.models.load_state", wraps=load_state) as spy:
-                get_all_annotations()
+                get_focus_sequence()
                 get_favorited_annotations()
         self.assertEqual(spy.call_count, 2)  # once per query, not once per row
 
@@ -1477,6 +1475,16 @@ class TestStateFileReads(CapsuleTestCase):
             self.assertTrue(load_state()[FAVORITE_ID]["favorite"])
             toggle_favorite(FAVORITE_ID)
             self.assertFalse(load_state()[FAVORITE_ID]["favorite"])
+
+
+class TestFocusedAllBooks(CapsuleTestCase):
+    def test_only_the_highlight_on_screen_is_loaded_in_full(self):
+        for url in ("/focused?index=2", f"/focused?annotation_id={NOTE_ID}", f"/focused?near={NOTE_ID}"):
+            with mock.patch("app.get_related_annotations", return_value=[]), \
+                    mock.patch("app.models.chapter_array_to_str", return_value="Chapter") as loaded:
+                response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertEqual(loaded.call_count, 1, url)
 
 
 class TestDates(unittest.TestCase):
@@ -2237,7 +2245,7 @@ class TestFreeform(CapsuleTestCase):
             self.assertIn(b"From paper", response.data, url)
         with app.app_context():
             self.assertEqual(get_review_stats()["total"], 7)
-            self.assertIn(highlight_id, [a["id"] for a in get_all_annotations()])
+            self.assertIn(highlight_id, [a["id"] for a in get_focus_sequence()])
 
     def test_adding_keeps_the_type_and_title_for_the_next_passage(self):
         self.csrf_headers()

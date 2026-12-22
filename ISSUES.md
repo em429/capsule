@@ -23,7 +23,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| All-books focused view builds every highlight to show one (about 0.3 s per arrow press). Query only ids and timestamps, then load the one shown. | 2 | high |
 | Cards weigh about 9 KB of HTML each, so favorites, notes and due pages reach 2 to 3 MB. Compressed transfer is small, but a phone still has to build it all. Define each icon once as an SVG `<symbol>`, and fill the "⋯" menu when it is first opened. | 2 | high |
 | Favorites, notes, book, tag and archived pages have no paging. Page them as search does. | 2 | mid |
 | The first focused view after a data change builds the related-words index (about 0.9 s, once in each worker). Build it in the background at startup and after a change. | 2 | mid |
@@ -90,6 +89,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
 - [x] after ten wrong passwords in 15 minutes, an address has to wait, on the login form and with basic auth
 - [x] faster pages: the state, digest and push files are read once per request, and checked for old ids only after they change
+- [x] faster focused view of all books: only the highlight on screen is loaded in full
 - [x] the backup also copies the notification settings and past digests (`push.json`, `digests.json`)
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter
