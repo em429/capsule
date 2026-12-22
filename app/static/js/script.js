@@ -172,7 +172,8 @@ document.addEventListener('click', function(e) {
     fetch('/favorites_only', { method: 'POST', headers: postHeaders(), body: new URLSearchParams({ on: on ? '1' : '0' }) })
         .then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            if (btn.dataset.next) location.assign(btn.dataset.next);
+            // Replaced, so one "back" still leaves a session or focused view.
+            if (btn.dataset.next) location.replace(btn.dataset.next);
             else location.reload();
         })
         .catch(reportSaveFailure);
@@ -196,7 +197,9 @@ document.addEventListener('DOMContentLoaded', function() {
     applyFiltersButton.addEventListener('click', function() {
         const url = new URL(location.href);
         ['read', 'fav'].forEach((name) => {
-            const value = document.querySelector(`input[name="${name}"]:checked`).value;
+            // The favorite choice is missing where "favorites only" decides it.
+            const value = document.querySelector(`input[name="${name}"]:checked`)?.value;
+            if (value === undefined) return;
             if (value === 'off') url.searchParams.delete(name);
             else url.searchParams.set(name, value);
         });

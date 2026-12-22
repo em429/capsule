@@ -23,7 +23,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
 - Mark highlights as read. The front page, book pages, notes and search can be filtered by read / unread and favorite / non-favorite; a filter is part of that page's address and doesn't follow you to other pages.
-- **Favorites only** (the star in the navigation bar) narrows what is up for review: flashback, the due page and review sessions. It stays on until you turn it off. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
+- **Favorites only** (the star in the navigation bar) narrows the random picks, flashback and the recently annotated books on the books page (not its book list), book pages, search, notes, the freeform list, the due page and review sessions. Each says so while it is on. It stays on until you turn it off, except that entering focused view turns it off; turned on there, it narrows that view too. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
 - Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows **favorites only**, and lives in the page address, so reloading keeps the same set.
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
@@ -164,14 +164,14 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
 - `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload finishes before `fly deploy` starts, because replacing the machine would cut it off, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
-- `deploy.sh` [backs up](#backups) the state file and the freeform highlights before it deploys.
+- `deploy.sh` [backs up](#backups) the state file, the freeform highlights and your notes before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
 #### Backups
 
-Favorites, archived flags, read history (`state.json`) and freeform highlights (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
+Favorites, archived flags, read history (`state.json`), and freeform highlights and notes written in Capsule (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
 
 ```bash
 venv/bin/python -m tools.backup
@@ -186,7 +186,7 @@ fly ssh console -C "sh -c 'cat > /data/state.json.new'" < data/backups/state-YYY
 fly ssh console -C "mv /data/state.json.new /data/state.json"
 ```
 
-Do the same with `freeform.db` for the freeform highlights.
+Do the same with `freeform.db` for the freeform highlights and notes.
 
 #### Deploy on push
 

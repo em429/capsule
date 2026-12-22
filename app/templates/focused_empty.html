@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Focused{% endblock %}
+{% from 'macros.html' import favorites_notice %}
 {% block content %}
+{% if not archived %}
+  {{ favorites_notice(next_url=star_next) }}
+{% endif %}
 <div class="p-4 bg-white rounded shadow dark:bg-slate-800">
   <p class="mb-2 text-slate-700 dark:text-slate-300">
     {% if archived %}

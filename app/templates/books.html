@@ -3,8 +3,7 @@
 {% from 'macros.html' import favorites_notice %}
 {% block content %}
 <div class="ml-2">
-{# The book lists are unfiltered; "favorites only" narrows Flashback, and can empty it. #}
-{{ favorites_notice('Flashback: ') }}
+{{ favorites_notice(label='flashback and recently highlighted showing only favorites') }}
 {% if flashback_data and flashback_data.books %}
   <div class="mb-8">
     <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
@@ -37,6 +36,7 @@
   </div>
 {% endif %}
 
+{% if recent_books %}
 <div class="mb-8">
   <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
     Recently Annotated Books
@@ -63,6 +63,7 @@
     {% endfor %}
   </div>
 </div>
+{% endif %}
 
 <div id="list" class="flex mb-4 space-x-6 text-2xl font-bold text-sky-700 dark:text-sky-400">
   {% for value, label in [('book', 'Books'), ('other', 'Other items')] %}

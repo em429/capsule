@@ -3,7 +3,7 @@
     python3 -m tools.backup
 
 state.json holds favorites, archive flags and read history; freeform.db holds the
-highlights added in the app. Each run that finds a changed file adds a dated copy,
+highlights added in the app and the notes written there. Each run that finds a changed file adds a dated copy,
 and the newest KEEP of each are kept. deploy.sh runs this before it deploys.
 """
 import argparse
