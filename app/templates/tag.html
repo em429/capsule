@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'macros.html' import highlight_component, favorites_notice %}
+{% from 'macros.html' import authors_line, highlight_component, favorites_notice %}
 {% block title %}{{ name }}{% endblock %}
 {% block content %}
 <h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
@@ -32,9 +32,12 @@
 <div class="space-y-12">
   {% for book_id, book in books.items() %}
   <div class="book-section">
-    <h3 class="mb-4 ml-2 text-xl font-semibold text-sky-600 dark:text-sky-400">
+    <div class="mb-4 ml-2">
+      <h3 class="text-xl font-semibold text-sky-600 dark:text-sky-400">
       <a href="{{ url_for('book_annotations', book_id=book_id) }}" class="hover:underline">{{ book.book_title }}</a>
     </h3>
+      {{ authors_line(book_id, 'mt-1 text-base') }}
+    </div>
     <div class="space-y-4">
       {% for annotation in book.annotations %}
       <div>{{ highlight_component(annotation, show_title=False) }}</div>

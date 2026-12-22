@@ -48,7 +48,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
+from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
 import random
 
 def _uid(row_id):
@@ -970,6 +970,64 @@ class TestFocusedViewStar(CapsuleTestCase):
         self.favorites_only()
         self.page("/focused?archived=1")
         self.assertTrue(self.star_on(self.page("/stats")))
+
+
+class TestBookPageAuthors(CapsuleTestCase):
+    def authors_line(self, book_id):
+        response = self.client.get(f"/book/{book_id}")
+        self.assertEqual(response.status_code, 200)
+        found = re.search(r"</h1>\s*<p[^>]*data-book-authors[^>]*>(.*?)</p>", response.get_data(as_text=True), re.S)
+        return found and unescape(found.group(1)).strip()
+
+    def test_authors_are_under_the_title(self):
+        self.assertEqual(self.authors_line(BOOK_TWO), "Örkény Example & Sample, Jr.")
+
+    def test_no_line_for_a_book_without_an_author(self):
+        self.assertIsNone(self.authors_line(BOOK_THREE))
+
+    def test_no_line_for_an_other_collection(self):
+        with app.app_context():
+            add_highlight("other", "Clippings", "A saved line")
+            book_id = next(b["book_id"] for b in get_books_with_annotations() if b["kind"] == "other")
+        self.assertIsNone(self.authors_line(book_id))
+
+    AUTHORS = "Örkény Example & Sample, Jr."
+
+    def lines(self, url):
+        """The author lines shown on a page."""
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        found = re.findall(r"<(p|span)[^>]*data-book-authors[^>]*>(.*?)</\1>", response.get_data(as_text=True), re.S)
+        return [unescape(text).strip() for _, text in found]
+
+    def post(self, url, **data):
+        response = self.client.post(url, headers=self.csrf_headers(), data=data)
+        self.assertLess(response.status_code, 400)
+
+    def test_books_list_names_authors_where_there_are_any(self):
+        # Book One, Book Two, and nothing for Book Three.
+        self.assertEqual(self.lines("/books"), ["Ada Writer", self.AUTHORS])
+
+    def test_focused_view_names_the_authors(self):
+        self.assertEqual(self.lines(f"/focused?annotation_id={NOTE_ID}"), [self.AUTHORS])
+        self.assertEqual(self.lines(f"/focused?annotation_id={NOTE_ID}&context=1"), [self.AUTHORS])
+
+    def test_cards_elsewhere_do_not(self):
+        self.assertEqual(self.lines("/search?q=a+note"), [])
+
+    def test_favorites_and_archived_headings_name_the_authors(self):
+        self.post(f"/toggle_favorite/{NOTE_ID}")
+        self.assertEqual(self.lines("/favorites"), [self.AUTHORS])
+        self.post(f"/toggle_archived/{NOTE_ID}")
+        self.assertEqual(self.lines("/archived"), [self.AUTHORS])
+
+    def test_notes_heading_names_the_authors(self):
+        self.assertEqual(self.lines("/highlights_with_notes"), [self.AUTHORS])
+
+    def test_tag_heading_names_the_authors(self):
+        with app.app_context():
+            add_tags(NOTE_ID, ["theme"])
+        self.assertEqual(self.lines("/tag?name=theme"), [self.AUTHORS])
 
 
 class TestShareButton(CapsuleTestCase):

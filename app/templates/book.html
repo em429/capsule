@@ -2,12 +2,12 @@
 
 {% block title %}{{ book_data.book_title }}{% endblock %}
 
-{% from 'macros.html' import favorites_notice, filter_notice %}
+{% from 'macros.html' import authors_line, favorites_notice, filter_notice %}
 {% block content %}
-<div class="flex items-baseline space-x-2">
-    <h1 class="mb-6 ml-2 text-3xl font-bold text-sky-900 dark:text-sky-400">
+<div class="mb-6 ml-2">
+    <h1 class="text-3xl font-bold text-sky-900 dark:text-sky-400">
         {{ book_data.book_title }}</h1>
-
+    {{ authors_line(book_data.book_id, 'mt-1 text-lg') }}
 </div>
 {{ favorites_notice() }}
 {{ filter_notice() }}
