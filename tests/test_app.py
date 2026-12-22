@@ -890,8 +890,8 @@ class TestCardMenu(CapsuleTestCase):
         with app.app_context():
             add_highlight("other", "Sayings", "Freeform passage")
         outside, menu = self.card_parts("/freeform")
-        self.assertIn(">edit</", menu)
-        self.assertNotIn(">edit</", outside)
+        self.assertIn(">edit highlight</", menu)
+        self.assertNotIn(">edit highlight</", outside)
 
     def test_share_preview_offers_a_light_and_a_dark_theme(self):
         html = self.client.get("/").get_data(as_text=True)

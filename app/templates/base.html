@@ -121,6 +121,20 @@
         </div>
     </dialog>
 
+    {# Where a highlight's note is written, filled in by script.js. #}
+    <dialog id="note-dialog" aria-label="Note"
+            class="w-[min(32rem,calc(100vw-1.5rem))] p-3 bg-white rounded-lg shadow-xl backdrop:bg-slate-900/70 dark:bg-slate-800">
+        <form id="note-form">
+            <textarea name="note" rows="8" maxlength="20000" aria-label="Note" autofocus
+                      class="p-2 w-full text-base rounded border border-slate-300 text-slate-800 dark:bg-slate-900 dark:border-slate-600 dark:text-sky-100"></textarea>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Saved in Capsule, not in Calibre. Empty it to remove the note.</p>
+            <div class="flex gap-2 justify-end mt-3 text-sm">
+                <button type="button" id="note-cancel" class="px-3 py-2 rounded border border-slate-400 text-slate-700 dark:border-slate-600 dark:text-slate-300">cancel</button>
+                <button id="note-save" class="px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800 disabled:opacity-50">save</button>
+            </div>
+        </form>
+    </dialog>
+
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 
 </body>

@@ -73,14 +73,7 @@
   </p>
   {% endif %}
 
-  <!-- notes -->
-  {% if annotation.notes %}
-  <div
-    class="flex justify-between p-2 mt-3 mb-3 space-x-3 bg-sky-100 rounded border border-sky-200 shadow dark:bg-sky-950 dark:border-sky-900 shadow-sky-200 dark:shadow-none"
-  >
-    <p class="text-sm text-sky-800 dark:text-sky-300">{{ marked(annotation.notes, mark) }}</p>
-  </div>
-  {% endif %}
+  <div data-note>{{ note_block(annotation, mark) }}</div>
 
   <div class="flex justify-between items-center gap-x-3">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -106,6 +99,29 @@
 </div>
 {% endmacro %}
 
+{# A highlight's note. After Calibre's note changes under one saved in Capsule, Calibre's
+   is shown with a warning, and Capsule's opens from a button. Also sent by /note. #}
+{% macro note_block(annotation, mark="") %}
+{% set box = "p-2 bg-sky-100 rounded border border-sky-200 shadow dark:bg-sky-950 dark:border-sky-900 shadow-sky-200 dark:shadow-none" %}
+{% set text = "text-sm whitespace-pre-line break-words text-sky-800 dark:text-sky-300" %}
+{% if annotation.notes %}
+<div class="mt-3 mb-3 {{ box }}">
+  <p class="{{ text }}" data-note-text>{{ marked(annotation.notes, mark) }}</p>
+</div>
+{% endif %}
+{% if annotation.capsule_note %}
+{# Open already when a search matched what is inside. #}
+<details data-note-overlap class="mb-3 text-sm" {% if mark and annotation.capsule_note | split_matches(mark) | selectattr('1') | list %}open{% endif %}>
+  <summary class="list-none cursor-pointer text-amber-700 dark:text-amber-300 [&::-webkit-details-marker]:hidden">
+    Note overlap: Calibre's note is shown. <span class="underline">show Capsule note</span>
+  </summary>
+  <div class="mt-2 {{ box }}">
+    <p class="{{ text }}" data-capsule-note>{{ marked(annotation.capsule_note, mark) }}</p>
+  </div>
+</details>
+{% endif %}
+{% endmacro %}
+
 {# The actions not needed every day. script.js closes the menu on a choice, a tap elsewhere
    or Escape. It opens leftwards from the card's right edge, so it stays on a phone's screen. #}
 {% macro card_menu(annotation, in_excerpt) %}
@@ -118,6 +134,7 @@
     </svg>
   </summary>
   <div class="absolute right-0 top-full z-[5] py-1 min-w-[12rem] bg-white rounded-md ring-1 ring-slate-200 shadow-lg text-slate-700 dark:bg-slate-800 dark:ring-slate-600 dark:text-sky-200">
+    {{ edit_note(annotation, item) }}
     {{ share_image(annotation, in_excerpt, item) }}
     {{ toggle_archived(annotation, item) }}
     <!-- open in epub-viewer, only for highlights with a position in the book -->
@@ -130,10 +147,23 @@
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5">
           <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" />
         </svg>
-        <span>edit</span></a>
+        <span>edit highlight</span></a>
     {% endif %}
   </div>
 </details>
+{% endmacro %}
+
+{# script.js opens the editor with data-note. With two notes it starts with both, so
+   saving can't lose one. #}
+{% macro edit_note(annotation, item) %}
+<button type="button" class="note-btn {{ item }}" data-menu-item
+  data-annotation-id="{{ annotation.id }}"
+  data-note="{{ [annotation.notes, annotation.capsule_note] | select | join('\n\n') }}">
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
+  </svg>
+  <span data-label>{{ 'edit note' if annotation.notes else 'add note' }}</span>
+</button>
 {% endmacro %}
 
 {% macro open_in_epub_viewer(annotation, item) %}

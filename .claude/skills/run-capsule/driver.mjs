@@ -403,7 +403,7 @@ async function smoke() {
     await page.fill('#freeform-text', 'Typed by mistake');
     await page.click('form button[type="submit"]');
     const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
-    await chooseFromMenu(mistake, 'a:has-text("edit")');
+    await chooseFromMenu(mistake, 'a:has-text("edit highlight")');
     await shot('19-freeform-delete.png');
     const asked = page.waitForEvent('dialog').then(async (d) => {
       await d.dismiss();
@@ -713,6 +713,24 @@ async function smoke() {
     await page.mouse.click(5, 690);
     check((await openMenus()) === 0, 'a tap elsewhere closes the menu');
     await page.setViewportSize({ width: 430, height: 900 });
+
+    // 19e2. A note is added and edited from the menu, in place, and survives a reload.
+    await page.goto(base + '/book/2');
+    const plain = page.locator('.highlight', { hasNotText: 'Highlight with a note' }).first();
+    await chooseFromMenu(plain, '.note-btn');
+    await page.fill('#note-dialog textarea', 'Written in Capsule\nsecond line');
+    await page.screenshot({ path: join(paths.shots, '43-note-dialog.png') });
+    await page.click('#note-save');
+    await plain.locator('[data-note-text]', { hasText: 'Written in Capsule' }).waitFor();
+    check((await page.locator('#note-dialog[open]').count()) === 0, 'saving a note closes the editor');
+    await page.reload();
+    await chooseFromMenu(plain, '.note-btn');
+    check((await page.inputValue('#note-dialog textarea')) === 'Written in Capsule\nsecond line',
+      'the note is kept, and editing starts from it');
+    await page.fill('#note-dialog textarea', '');
+    await page.click('#note-save');
+    await plain.locator('[data-note-text]').waitFor({ state: 'detached' });
+    check((await plain.locator('.note-btn [data-label]').textContent()) === 'add note', 'an emptied note is removed');
 
     // 19f. A highlight can be shared as an image, drawn in the page.
     await page.goto(base + '/book/2');

@@ -4,7 +4,7 @@ import re
 import secrets
 from datetime import date
 
-from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session
+from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
 from config import Config
 from app import context as book_context, freeform as freeform_store, push
 from app.migrate import migrate_row_ids
@@ -44,6 +44,7 @@ from app.utils import digest_today, exact_time, fold_text, forget_state, save_pl
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
+NOTE_LIMIT = 20000  # characters
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -294,6 +295,32 @@ def undo_last_read_route(annotation_id):
     })
 
 
+@app.route("/note/<annotation_id>", methods=["POST"])
+def save_note(annotation_id):
+    """Add, edit or (with an empty note) remove a highlight's note. Kept in Capsule."""
+    note = request.form.get("note")
+    if note is None:
+        abort(400)
+    note = note.replace("\r\n", "\n").strip()
+    if len(note) > NOTE_LIMIT:
+        abort(400)
+    highlight = get_highlight_source(annotation_id)
+    if highlight is None:
+        abort(404)
+    if highlight["book_id"] < 0:
+        freeform_store.set_note(annotation_id, note)
+    else:
+        freeform_store.save_note_edit(annotation_id, note, highlight["calibre_note"])
+    # The card's new notes, so the page can change in place: a reload would draw
+    # other highlights on the front page.
+    saved = get_highlight_source(annotation_id)
+    return jsonify({
+        "success": True,
+        "html": get_template_attribute("macros.html", "note_block")(saved),
+        "note": saved["notes"] or "",
+    })
+
+
 @app.route("/favorites", methods=["GET"])
 def favorites():
     favorited_annotations = get_favorited_annotations()
@@ -317,7 +344,7 @@ def _freeform_form():
         return values, "Pick a type."
     if not values["title"] or not values["text"]:
         return values, "A title and some text are required."
-    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > 20000:
+    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > NOTE_LIMIT:
         return values, "That is too long."
     return values, None
 

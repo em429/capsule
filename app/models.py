@@ -75,22 +75,43 @@ def _create_views(conn):
                 WHERE l.book = bk.id) AS authors
         FROM main.books bk
         """
-    annotations = """
-        SELECT annot_id AS id, book, format, timestamp,
-               JSON_EXTRACT(annot_data, '$.highlighted_text') AS highlighted_text,
-               JSON_EXTRACT(annot_data, '$.notes') AS notes,
-               JSON_EXTRACT(annot_data, '$.spine_index') AS spine_index,
-               JSON_EXTRACT(annot_data, '$.start_cfi') AS start_cfi,
-               JSON_EXTRACT(annot_data, '$.toc_family_titles') AS chapter_array
-        FROM main.annotations
-        WHERE JSON_EXTRACT(annot_data, '$.highlighted_text') != ''
-        """
-
     # Freeform collections appear as books with negative ids. The file only exists
     # once something has been added to it.
     freeform = current_app.config["FREEFORM_DB"]
-    if os.path.exists(freeform):
+    attached = os.path.exists(freeform)
+    edits = False
+    if attached:
         conn.execute("ATTACH DATABASE ? AS freeform", (_read_only_uri(freeform),))
+        # A file that hasn't been written to since the table was added doesn't have it.
+        edits = conn.execute(
+            "SELECT 1 FROM freeform.sqlite_master WHERE type = 'table' AND name = 'note_edits'"
+        ).fetchone() is not None
+
+    # A note saved in Capsule stands in for Calibre's, until Calibre's changes to something
+    # else. Then Calibre's is shown, and Capsule's is kept beside it as `capsule_note`.
+    calibre_note = "JSON_EXTRACT(a.annot_data, '$.notes')"
+    notes, capsule_note, join = calibre_note, "NULL", ""
+    if edits:
+        now = f"trim(coalesce({calibre_note}, ''), ' ' || char(9, 10, 13))"
+        unchanged = f"(coalesce({calibre_note}, '') = e.base OR {now} = '')"
+        notes = f"iif(e.annot_id IS NOT NULL AND {unchanged}, e.note, {calibre_note})"
+        capsule_note = f"iif(NOT {unchanged} AND e.note != '' AND e.note != {now}, e.note, NULL)"
+        join = "LEFT JOIN freeform.note_edits e ON e.annot_id = a.annot_id"
+    annotations = f"""
+        SELECT a.annot_id AS id, a.book, a.format, a.timestamp,
+               JSON_EXTRACT(a.annot_data, '$.highlighted_text') AS highlighted_text,
+               {notes} AS notes,
+               {capsule_note} AS capsule_note,
+               {calibre_note} AS calibre_note,
+               JSON_EXTRACT(a.annot_data, '$.spine_index') AS spine_index,
+               JSON_EXTRACT(a.annot_data, '$.start_cfi') AS start_cfi,
+               JSON_EXTRACT(a.annot_data, '$.toc_family_titles') AS chapter_array
+        FROM main.annotations a
+        {join}
+        WHERE JSON_EXTRACT(a.annot_data, '$.highlighted_text') != ''
+        """
+
+    if attached:
         books += " UNION ALL SELECT -id, title, kind, NULL FROM freeform.collections"
         # A highlight's source takes the chapter's place. A file that hasn't been
         # written to since the column was added doesn't have it yet.
@@ -98,7 +119,7 @@ def _create_views(conn):
         source = "iif(source IS NULL, NULL, json_array(source))" if "source" in columns else "NULL"
         annotations += f"""
             UNION ALL
-            SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, {source}
+            SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, NULL, NULL, {source}
             FROM freeform.highlights
             """
 
@@ -317,7 +338,7 @@ def get_books_with_annotations():
 def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
     query = """
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -343,6 +364,7 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
                 "id": row["id"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -401,7 +423,7 @@ def group_by_position(annotations):
 def get_favorited_annotations():
     query = f"""
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -435,6 +457,7 @@ def get_favorited_annotations():
                 "book_id": row["book_id"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -454,7 +477,7 @@ def get_archived_annotations():
     rows = _fetch(
         """
         SELECT a.id, a.highlighted_text,
-               a.notes,
+               a.notes, a.capsule_note,
                a.spine_index,
                a.start_cfi,
                a.chapter_array,
@@ -479,6 +502,7 @@ def get_archived_annotations():
                 "book_title": row["book_title"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -496,7 +520,7 @@ def get_freeform_annotations():
     state = load_state()
     rows = _fetch(
         f"""
-        SELECT a.id, a.highlighted_text, a.notes, a.chapter_array, a.timestamp,
+        SELECT a.id, a.highlighted_text, a.notes, a.capsule_note, a.chapter_array, a.timestamp,
                b.id as book_id, b.title as book_title, b.kind
         FROM all_annotations a
         JOIN all_books b ON a.book = b.id
@@ -520,6 +544,7 @@ def get_freeform_annotations():
                 "book_title": row["book_title"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": None,
                 "start_cfi": None,
                 "timestamp": row["timestamp"],
@@ -535,7 +560,7 @@ def get_freeform_annotations():
 def get_all_annotations():
     query = f"""
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -558,6 +583,7 @@ def get_all_annotations():
                 "id": row["id"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -790,7 +816,7 @@ def _pick_for_digest(state, now, exclude):
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     query = f"""
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -815,6 +841,7 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
             "book_id": row["book_id"],
             "text": row["highlighted_text"],
             "notes": row["notes"],
+            "capsule_note": row["capsule_note"],
             "spine_index": row["spine_index"],
             "start_cfi": row["start_cfi"],
             "timestamp": row["timestamp"],
@@ -847,7 +874,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     params = []
 
     if term:
-        columns = ["a.highlighted_text", "a.notes"]
+        columns = ["a.highlighted_text", "a.notes", "a.capsule_note"]
         if match_authors:
             columns.append("b.authors")
         matches = [f"instr(fold({column}), ?) > 0" for column in columns]
@@ -864,7 +891,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
 
     query = f"""
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -885,6 +912,7 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
                 "id": row["id"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "timestamp": row["timestamp"],
@@ -945,7 +973,7 @@ def get_highlight_source(annotation_id):
     for one the user tapped."""
     rows = _fetch(
         """
-        SELECT a.id, a.highlighted_text, a.notes, a.format, a.spine_index, a.start_cfi,
+        SELECT a.id, a.highlighted_text, a.notes, a.capsule_note, a.calibre_note, a.format, a.spine_index, a.start_cfi,
                a.chapter_array, a.timestamp, b.id AS book_id, b.title AS book_title
         FROM all_annotations a
         JOIN all_books b ON a.book = b.id
@@ -963,7 +991,9 @@ def get_highlight_source(annotation_id):
         "id": row["id"],
         "text": row["highlighted_text"],
         "notes": row["notes"],
+        "capsule_note": row["capsule_note"],
         "format": row["format"],
+        "calibre_note": row["calibre_note"],
         "timestamp": row["timestamp"],
         "spine_index": row["spine_index"],
         "start_cfi": row["start_cfi"],
@@ -997,7 +1027,7 @@ def _get_annotations_by_ids(annotation_ids):
     placeholders = ",".join("?" for _ in annotation_ids)
     query = f"""
     SELECT a.id, a.highlighted_text,
-           a.notes,
+           a.notes, a.capsule_note,
            a.spine_index,
            a.start_cfi,
            a.chapter_array,
@@ -1023,6 +1053,7 @@ def _get_annotations_by_ids(annotation_ids):
                 "id": row["id"],
                 "text": row["highlighted_text"],
                 "notes": row["notes"],
+                "capsule_note": row["capsule_note"],
                 "spine_index": row["spine_index"],
                 "start_cfi": row["start_cfi"],
                 "book_title": row["book_title"],

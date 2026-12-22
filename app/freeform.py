@@ -1,4 +1,5 @@
 """Highlights that aren't in Calibre: books it doesn't have, and other things to remember.
+Also the notes added or edited in Capsule on Calibre's highlights (note_edits).
 
 They live in their own SQLite file (FREEFORM_DB), which the server writes to and
 deploy.sh never touches. Highlights are grouped into collections by (kind, title).
@@ -30,6 +31,11 @@ CREATE TABLE IF NOT EXISTS highlights (
     notes TEXT,
     timestamp REAL NOT NULL,
     source TEXT  -- the article a highlight came from, when the collection is a category
+);
+CREATE TABLE IF NOT EXISTS note_edits (
+    annot_id TEXT PRIMARY KEY,
+    note TEXT NOT NULL,  -- '' means the note was removed
+    base TEXT NOT NULL   -- Calibre's note when this one was saved, to tell if it changed since
 );
 """
 
@@ -86,6 +92,25 @@ def update_highlight(highlight_id, kind, title, text, notes=None):
             (_collection_id(conn, kind, title), text, notes or None, highlight_id),
         )
         _drop_empty_collections(conn)
+
+
+def set_note(highlight_id, note):
+    with closing(_connect()) as conn, conn:
+        conn.execute("UPDATE highlights SET notes = ? WHERE id = ?", (note or None, highlight_id))
+
+
+def save_note_edit(annot_id, note, calibre_note):
+    """Keep `note` for a Calibre highlight whose note in Calibre is `calibre_note`.
+    A note that says what Calibre's does needs no entry."""
+    calibre_note = calibre_note or ""
+    with closing(_connect()) as conn, conn:
+        if note == calibre_note.strip():
+            conn.execute("DELETE FROM note_edits WHERE annot_id = ?", (annot_id,))
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO note_edits (annot_id, note, base) VALUES (?, ?, ?)",
+                (annot_id, note, calibre_note),
+            )
 
 
 def delete_highlight(highlight_id):

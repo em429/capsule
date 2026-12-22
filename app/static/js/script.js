@@ -451,6 +451,51 @@ if (shareDialog) {
     });
 }
 
+// Notes
+////////
+const noteDialog = document.getElementById('note-dialog');
+if (noteDialog) {
+    const form = document.getElementById('note-form');
+    const field = form.elements.note;
+    const save = document.getElementById('note-save');
+    let opener = null; // the "add note" or "edit note" button of the card being written on
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('.note-btn');
+        if (!button) return;
+        opener = button;
+        field.value = button.dataset.note;
+        save.disabled = false;
+        noteDialog.showModal();
+    });
+
+    // No closing on a tap outside, unlike the share preview: that would lose the writing.
+    document.getElementById('note-cancel').addEventListener('click', () => noteDialog.close());
+
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        const button = opener;
+        const body = new URLSearchParams({ note: field.value });
+        fetch(`/note/${button.dataset.annotationId}`, { method: 'POST', headers: postHeaders(), body })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(data => {
+                button.closest('.highlight').querySelector('[data-note]').innerHTML = data.html;
+                button.dataset.note = data.note;
+                button.querySelector('[data-label]').textContent = data.note ? 'edit note' : 'add note';
+                noteDialog.close();
+            })
+            // The dialog stays open, so what was written isn't lost.
+            .catch(error => {
+                save.disabled = false;
+                reportSaveFailure(error);
+            });
+    });
+}
+
 // One highlight at a time: focused view and review sessions
 ////////////////////////////////////////////////////////////
 // Their links to the neighbouring highlights carry data-step, plus data-end where there is
