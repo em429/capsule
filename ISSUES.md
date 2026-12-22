@@ -34,11 +34,8 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| The session cookie has no `Secure` or `SameSite` setting. Set both (not `Secure` on the plain-http dev server). | 1 | mid |
 | Changing the password leaves old sessions logged in for up to a year, and there is no logout. Tie the session to a hash of the password and add a logout link. | 2 | mid |
 | Run the tests on GitHub Actions for each branch; they need no library. | 1 | mid |
-| Add own 404 and error pages with a link home. The home-screen app has no back button. | 1 | mid |
-| Add a public `/healthz` and a Fly health check, so a broken deploy is noticed. | 1 | mid |
 | The image runs as root. Add a user, and make sure it can still write to the volume. | 2 | low |
 | Update the pinned Python base image and packages. | 1 | low |
 | The favorite and ↑/↓ buttons have no accessible names, and the favorite button doesn't report its state. | 1 | low |
@@ -121,6 +118,8 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] rename, merge or delete a whole tag from its page
 - [x] trash for deleted highlights, Calibre's and freeform: restore, delete permanently, or delete everything trashed over 30 days ago after saying how many across how many books
 - [x] a `vocabulary` tag for words to look up: listed in books, favorites, search, notes, archived and its tag page, left out of everything that resurfaces highlights, counted on its own in stats; highlights saved to the Vocabulary collection get it
+- [x] own error pages with a link home, so the home-screen app is never stuck
+- [x] a public `/healthz` that Fly checks, so a deploy that can't read the library is noticed
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas

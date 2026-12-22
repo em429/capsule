@@ -335,6 +335,11 @@ def get_reading_history(now=None):
     }
 
 
+def check_library():
+    """Raise if highlights can't be read, for the health check."""
+    _fetch("SELECT 1 FROM all_annotations LIMIT 1")
+
+
 def get_book_info():
     """{book id: (title, authors)} for every book and freeform collection."""
     return {row["id"]: (row["title"], row["authors"] or "")

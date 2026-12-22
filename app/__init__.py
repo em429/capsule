@@ -3,9 +3,11 @@ import math
 import re
 import secrets
 import time
+import sqlite3
 from datetime import date
 
 from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
+from werkzeug.exceptions import HTTPException
 from config import Config
 from app import context as book_context, freeform as freeform_store, login_limit, push, related as related_words
 from app.migrate import migrate_row_ids
@@ -20,6 +22,7 @@ from app.models import (
     get_freeform_annotations,
     get_focus_sequence,
     get_recent_books,
+    check_library,
     get_flashback_annotations,
     get_highlights_with_notes,
     search_annotations,
@@ -127,7 +130,7 @@ def _credentials_ok(given_user, given_pass):
 
 @app.before_request
 def require_login():
-    """Login for every page except static files (icons, manifest, CSS, JS).
+    """Login for every page except static files (icons, manifest, CSS, JS) and /healthz.
 
     Browsers get a login form that sets a long-lived session cookie. That is what
     lets the home-screen app stay logged in and lets Passwords autofill the form.
@@ -137,8 +140,8 @@ def require_login():
     if not app.config.get("AUTH_PASSWORD"):
         app.logger.error("AUTH_PASSWORD is not set; refusing request")
         abort(503)
-    if request.endpoint in ("static", "login", "service_worker"):
-        return None  # the login view checks its own form; static files and /sw.js are public
+    if request.endpoint in ("static", "login", "service_worker", "health"):
+        return None  # the login view checks its own form; the others are public
     if session.get("logged_in"):
         return None
     auth = request.authorization
@@ -155,6 +158,26 @@ def require_login():
     return Response(
         "Login required", 401, {"WWW-Authenticate": 'Basic realm="Capsule"'}
     )
+
+
+@app.route("/healthz")
+def health():
+    """For Fly's health check, which has no login. Says nothing about the library."""
+    try:
+        check_library()
+    except sqlite3.Error:
+        app.logger.exception("health check: can't read the library")
+        return Response("library unreadable", 503, mimetype="text/plain")
+    return Response("ok", mimetype="text/plain")
+
+
+@app.errorhandler(HTTPException)
+def error_page(error):
+    """Our own page for browsers, with a way back: the home-screen app has no back button.
+    Scripts and fetches keep the plain response."""
+    if "text/html" not in request.headers.get("Accept", ""):
+        return error
+    return render_template("error.html", code=error.code, name=error.name), error.code
 
 
 @app.route("/login", methods=["GET", "POST"])

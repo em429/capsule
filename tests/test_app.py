@@ -1,6 +1,7 @@
 import base64
 from collections import Counter
 import contextlib
+import importlib.util
 import json
 import os
 import re
@@ -1381,6 +1382,72 @@ class TestAnnotationShape(CapsuleTestCase):
             with self.subTest(view=view):
                 extra = {"calibre_note"} if view == "single" else set()
                 self.assertEqual(set(annotation), self.KEYS | extra)
+
+
+class TestSessionCookie(CapsuleTestCase):
+    def test_cookie_is_not_sent_with_requests_from_other_sites(self):
+        response = self.client.get("/login")
+        self.assertIn("SameSite=Lax", response.headers["Set-Cookie"])
+
+    def test_cookie_needs_https_on_fly_only(self):
+        # The dev server is plain http, where a Secure cookie would never come back.
+        def config(env):
+            spec = importlib.util.spec_from_file_location("fresh_config", "config.py")
+            module = importlib.util.module_from_spec(spec)
+            with mock.patch.dict(os.environ, env, clear=True):
+                spec.loader.exec_module(module)
+            return module.Config
+
+        self.assertTrue(config({"FLY_APP_NAME": "capsul"}).SESSION_COOKIE_SECURE)
+        self.assertFalse(config({}).SESSION_COOKIE_SECURE)
+
+
+class TestHealthCheck(CapsuleTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.environ_base.pop("HTTP_AUTHORIZATION")
+
+    def test_healthy_without_logging_in(self):
+        response = self.client.get("/healthz")
+        self.assertEqual((response.status_code, response.data), (200, b"ok"))
+
+    def test_unhealthy_when_the_library_cannot_be_read(self):
+        with database_at(os.path.join(self._tmpdir.name, "missing.db")):
+            with self.assertLogs(app.logger, "ERROR"):
+                response = self.client.get("/healthz")
+        self.assertEqual(response.status_code, 503)
+
+
+class TestErrorPages(CapsuleTestCase):
+    BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+
+    def test_missing_page_links_home(self):
+        for url in ("/no-such-page", "/book/999"):
+            with self.subTest(url=url):
+                response = self.client.get(url, headers=self.BROWSER)
+                self.assertEqual(response.status_code, 404)
+                self.assertIn(b"Page not found", response.data)
+                self.assertIn(b'href="/"', response.data)
+
+    def test_crash_shows_a_page_with_a_link_home(self):
+        with mock.patch.dict(app.config, PROPAGATE_EXCEPTIONS=False):
+            with mock.patch("app.get_tag_counts", side_effect=RuntimeError("secret detail")):
+                with self.assertLogs(app.logger, "ERROR"):
+                    response = self.client.get("/tags", headers=self.BROWSER)
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Something went wrong", response.data)
+        self.assertIn(b'href="/"', response.data)
+        self.assertNotIn(b"secret detail", response.data)
+
+    def test_other_errors_get_the_page_too(self):
+        response = self.client.post("/search", headers=self.BROWSER)
+        self.assertEqual(response.status_code, 403)
+        self.assertIn(b'href="/"', response.data)
+
+    def test_scripts_keep_the_plain_error(self):
+        response = self.client.get("/no-such-page")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(b'href="/"', response.data)
 
 
 class TestStateFile(CapsuleTestCase):

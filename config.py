@@ -38,3 +38,6 @@ class Config:
     TRUST_FLY_CLIENT_IP = bool(os.getenv("FLY_APP_NAME"))
     # Browser logins last a year, so the home-screen app doesn't ask again.
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)
+    # Not sent with other sites' requests, and on Fly (always https) never over plain http.
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = bool(os.getenv("FLY_APP_NAME"))
