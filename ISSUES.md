@@ -78,4 +78,3 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 - **Tags**, with a page per tag, to group passages about one theme across books.
 - **Copy button** that puts the passage, book and author on the clipboard.
-- **Export to Markdown**: one book, the favorites, or a search result.
