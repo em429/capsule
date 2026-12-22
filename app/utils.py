@@ -14,7 +14,9 @@ from app.review import default_interval_days, next_interval_days
 
 
 def to_datetime(value, format="%Y-%m-%d %H:%M:%S"):
-    return datetime.fromtimestamp(value).strftime(format)
+    """`value`, in epoch seconds, on the clock of DIGEST_TIMEZONE. The server's own is UTC."""
+    zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
+    return datetime.fromtimestamp(value, zone).strftime(format)
 
 
 def exact_time(value):
@@ -380,8 +382,8 @@ def undo_last_read(annotation_id, marked_at):
     return update_state(change)
 
 
-def generate_calibre_url(book_id, spine_index, start_cfi):
-    return f"calibre://view-book/books/{book_id}/EPUB?open_at=epubcfi(/{(spine_index + 1) * 2}{start_cfi})"
+def generate_calibre_url(book_id, format, spine_index, start_cfi):
+    return f"calibre://view-book/books/{book_id}/{format}?open_at=epubcfi(/{(spine_index + 1) * 2}{start_cfi})"
 
 
 # Calibre stores chapter title as a json array, this function joins it into a string

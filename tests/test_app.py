@@ -47,7 +47,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
+from app.utils import exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
 import random
 
 def _uid(row_id):
@@ -143,6 +143,12 @@ TEST_PASSWORD = "test-password"
 def basic_auth_header(username, password):
     token = base64.b64encode(f"{username}:{password}".encode()).decode()
     return f"Basic {token}"
+
+
+def shown_date(*args):
+    """to_datetime as a page would render it."""
+    with app.app_context():
+        return to_datetime(*args)
 
 
 class CapsuleTestCase(unittest.TestCase):
@@ -307,7 +313,7 @@ class TestRoutes(CapsuleTestCase):
             f"/update_last_read/{NOTE_ID}", headers=self.csrf_headers())
         data = json.loads(response.data)
         self.assertEqual(data["display"], "just now")
-        self.assertEqual(data["title"], to_datetime(data["new_timestamp"], "%Y-%m-%d %H:%M"))
+        self.assertEqual(data["title"], shown_date(data["new_timestamp"], "%Y-%m-%d %H:%M"))
 
     def test_requires_login(self):
         self.client.environ_base.pop("HTTP_AUTHORIZATION")
@@ -1049,6 +1055,60 @@ class TestCardMenu(CapsuleTestCase):
         self.assertEqual(re.findall(r'name="share-theme" value="(\w+)"', html), ["light", "dark"])
 
 
+class TestCalibreLink(CapsuleTestCase):
+    def change_highlight(self, format, start_cfi=None):
+        """Give the highlight with a note another format or position, for one test."""
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+            before = conn.execute(
+                "SELECT format, annot_data FROM annotations WHERE annot_id = ?", (NOTE_ID,)).fetchone()
+            data = json.loads(before[1])
+            if start_cfi:
+                data["start_cfi"] = start_cfi
+            conn.execute("UPDATE annotations SET format = ?, annot_data = ? WHERE annot_id = ?",
+                         (format, json.dumps(data), NOTE_ID))
+
+        def restore():
+            with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+                conn.execute("UPDATE annotations SET format = ?, annot_data = ? WHERE annot_id = ?",
+                             (*before, NOTE_ID))
+
+        self.addCleanup(restore)
+
+    def links(self, url):
+        page = self.client.get(url, follow_redirects=True).get_data(as_text=True)
+        return [link for link in re.findall(r'href="(calibre://[^"]*)"', page)
+                if "[mine]" in link]
+
+    def test_link_asks_for_the_format_the_highlight_was_made_in(self):
+        self.change_highlight("AZW3", start_cfi="/2/4[mine]/1:0")
+        toggle_urls = [f"/toggle_favorite/{NOTE_ID}", f"/update_last_read/{NOTE_ID}"]
+        self.client.post(toggle_urls[0], headers=self.csrf_headers())
+        with self.client.session_transaction() as sess:
+            sess.pop("favorites_only", None)
+        pages = [f"/book/{BOOK_TWO}", f"/focused?annotation_id={NOTE_ID}",
+                 f"/focused?annotation_id={NOTE_ID}&context=1", "/highlights_with_notes",
+                 "/search?q=note", "/favorites", "/due", f"/review?ids={NOTE_ID}"]
+
+        def check(url):
+            links = self.links(url)
+            self.assertTrue(links, url)
+            for link in links:
+                self.assertIn(f"/{BOOK_TWO}/AZW3?open_at=", link, url)
+
+        for url in pages:
+            check(url)
+        self.client.post(f"/tags/add/{NOTE_ID}", data={"tags": "kept"}, headers=self.csrf_headers())
+        check("/tag?name=kept")
+        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
+        check("/archived")
+
+    def test_position_from_the_book_file_cannot_break_out_of_the_link(self):
+        self.change_highlight("EPUB", start_cfi='/2/4[a"onclick="x]/1:0')
+        page = self.client.get(f"/book/{BOOK_TWO}").get_data(as_text=True)
+        self.assertNotIn('"onclick="', page)
+        self.assertIn("&#34;onclick=&#34;", page)
+
+
 class TestStatsLinks(CapsuleTestCase):
     def test_stats_cards_link_to_the_pages_that_list_them(self):
         html = self.client.get("/stats").get_data(as_text=True)
@@ -1303,7 +1363,7 @@ class TestUndoRead(CapsuleTestCase):
 
         self.assertEqual(response.get_json()["last_read"], before["last_read"])
         self.assertEqual(response.get_json()["display"], "1 week ago")
-        self.assertEqual(response.get_json()["title"], to_datetime(before["last_read"], "%Y-%m-%d %H:%M"))
+        self.assertEqual(response.get_json()["title"], shown_date(before["last_read"], "%Y-%m-%d %H:%M"))
         # The old read time stays in the history: that reading did happen.
         self.assertEqual(self.entry(), {**before, "history": [before["last_read"]]})
 
@@ -1367,6 +1427,12 @@ class TestPerformanceAndResources(CapsuleTestCase):
 
 
 class TestDates(unittest.TestCase):
+    def test_dates_are_shown_in_the_digest_time_zone(self):
+        # 2023-11-14 22:13:20 UTC: already the next day fourteen hours east.
+        with mock.patch.dict(app.config, DIGEST_TIMEZONE="Pacific/Kiritimati"), app.app_context():
+            self.assertEqual(to_datetime(1_700_000_000), "2023-11-15 12:13:20")
+            self.assertEqual(exact_time(1_700_000_000), "2023-11-15 12:13")
+
     def test_years_before_plain_date(self):
         self.assertEqual(years_before(datetime(2026, 12, 20), 1), datetime(2025, 12, 20))
 
@@ -1694,8 +1760,8 @@ class TestReadTimeOnPages(CapsuleTestCase):
     def test_card_says_how_long_ago_and_keeps_the_date_for_hovering(self):
         page = self.client.get(f"/book/{BOOK_TWO}").get_data(as_text=True)
         self.assertIn('<span class="last-read">3 weeks ago</span>', page)
-        self.assertIn(f'title="{to_datetime(self.read_at, "%Y-%m-%d %H:%M")}"', page)
-        self.assertNotIn(to_datetime(self.read_at), page)
+        self.assertIn(f'title="{shown_date(self.read_at, "%Y-%m-%d %H:%M")}"', page)
+        self.assertNotIn(shown_date(self.read_at), page)
 
     def test_unread_card_has_no_date_to_hover(self):
         page = self.client.get(f"/book/{BOOK_ONE}").get_data(as_text=True)
@@ -1806,7 +1872,9 @@ class TestLogin(CapsuleTestCase):
 
     def test_login_redirect_only_follows_in_app_paths(self):
         self.anonymous()
-        for evil in ("https://example.com", "//example.com", "/\\example.com"):
+        # Browsers drop tabs and line breaks from an address, so "/\t/host" means "//host".
+        for evil in ("https://example.com", "//example.com", "/\\example.com",
+                     "/\t/example.com", "/\n/example.com", "/\r/example.com"):
             self.anonymous()
             response = self.log_in(next_url=evil)
             self.assertEqual(response.headers["Location"], "/", evil)
