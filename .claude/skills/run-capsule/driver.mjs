@@ -806,6 +806,21 @@ async function smoke() {
     await page.goBack();
     check(new URL(page.url()).pathname === '/due', 'one "back" leaves the session');
 
+    // A book can be reviewed on its own: what is due, or all of it.
+    await page.goto(base + '/book/2');
+    await page.getByRole('link', { name: 'Review all' }).waitFor();
+    await page.screenshot({ path: join(paths.shots, '33b-book-review-buttons.png') });
+    await page.click('text=Review all');
+    await page.locator('#session-count', { hasText: '1 of 2' }).waitFor();
+    await page.screenshot({ path: join(paths.shots, '33c-book-review.png') });
+    await page.click('a[data-step="next"]');
+    await page.locator('#session-count', { hasText: '2 of 2' }).waitFor();
+    await page.keyboard.press('ArrowRight');
+    await page.locator('text=Session done').waitFor();
+    await page.screenshot({ path: join(paths.shots, '33d-book-review-done.png') });
+    await page.goBack();
+    check(new URL(page.url()).pathname === '/book/2', '"review all" steps through a book, and one "back" returns to it');
+
     // 19d. On a phone a swipe moves between highlights, in focused view and in a session.
     const touch = await browser.newContext({
       viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true,

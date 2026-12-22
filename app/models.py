@@ -1,4 +1,5 @@
 import calendar
+import hashlib
 import heapq
 import json
 import math
@@ -715,22 +716,42 @@ def get_due_annotations(favorite_filter=None, read_filter=None, now=None, limit=
     return len(due), _get_annotations_by_ids(top_ids)
 
 
-def _due_candidates(favorite_filter, read_filter, now):
-    """(id, weight) for every highlight that is due and passes the filters."""
-    state = load_state()
+def _reviewable_ids(state, book_id=None, tag=None):
+    """The ids a review draws from: everything that is resurfaced, or one book or tag.
+
+    A tag gives what its page lists, so the vocabulary tag can be reviewed. A book
+    leaves vocabulary words out, unless it has nothing else."""
+    where, params, hidden = "", (), not_resurfaced_ids_json
+    if tag is not None:
+        where, params = "AND a.id IN (SELECT value FROM json_each(?))", (json.dumps(_tagged_ids(state, tag)),)
+        hidden = archived_ids_json
+    elif book_id is not None:
+        where, params = "AND a.book = ?", (book_id,)
+        hidden = archived_ids_json
     rows = _fetch(
         f"""
         SELECT a.id
         FROM all_annotations a
         WHERE a.highlighted_text != ''
+          {where}
           AND {NOT_ARCHIVED};
         """,
-        (not_resurfaced_ids_json(state),),
+        (*params, hidden(state)),
     )
+    ids = [row["id"] for row in rows]
+    if tag is None and book_id is None:
+        return ids
+    ids = list(dict.fromkeys(ids))  # a highlight can have a row per Calibre user
+    if book_id is None:
+        return ids
+    return [i for i in ids if not read_vocabulary(state, i)] or ids
 
+
+def _due_candidates(favorite_filter, read_filter, now, **scope):
+    """(id, weight) for every highlight in the scope that is due and passes the filters."""
+    state = load_state()
     due = []
-    for row in rows:
-        annotation_id = row["id"]
+    for annotation_id in _reviewable_ids(state, **scope):
         is_fav, last_read = read_flags(state, annotation_id)
         if not _matches_filters(is_fav, last_read, favorite_filter, read_filter):
             continue
@@ -740,15 +761,53 @@ def _due_candidates(favorite_filter, read_filter, now):
     return due
 
 
-def count_due(favorite_filter=None, read_filter=None):
-    return len(_due_candidates(favorite_filter, read_filter, time.time()))
+def count_due(favorite_filter=None, read_filter=None, **scope):
+    return len(_due_candidates(favorite_filter, read_filter, time.time(), **scope))
 
 
-def pick_review_ids(favorite_filter, read_filter, count):
+def count_reviewable(favorite_filter, **scope):
+    """(highlights a review of this book or tag can show, how many of them are due)."""
+    state = load_state()
+    total = sum(
+        _matches_filters(*read_flags(state, i), favorite_filter, None)
+        for i in _reviewable_ids(state, **scope)
+    )
+    return total, count_due(favorite_filter, **scope)
+
+
+def get_review_walk(favorite_filter, seed, since, **scope):
+    """A "review all" session: (ids in order, the sort key, how many were marked in it).
+
+    Too long to list in the address, so the order is worked out again on every step
+    from `seed` and `since`, the time it began. Those due at that time come first,
+    shuffled. Marking one doesn't move it, and the key places any id, so a step still
+    leads on after a highlight has left the list."""
+    state = load_state()
+
+    def marked(annotation_id):
+        last_read = read_flags(state, annotation_id)[1]
+        return last_read is not None and last_read >= since
+
+    def key(annotation_id):
+        last_read = read_flags(state, annotation_id)[1]
+        was_due = marked(annotation_id) or review_weight(
+            last_read, read_interval(state, annotation_id), since
+        ) >= 1.0
+        return (not was_due, hashlib.sha256(f"{seed}:{annotation_id}".encode()).digest())
+
+    ids = sorted(
+        (i for i in _reviewable_ids(state, **scope)
+         if _matches_filters(*read_flags(state, i), favorite_filter, None)),
+        key=key,
+    )
+    return ids, key, sum(map(marked, ids))
+
+
+def pick_review_ids(favorite_filter, read_filter, count, **scope):
     """Up to `count` due highlights for a review session, drawn like random picks. Not
     simply the most overdue: unread highlights all tie, so sessions would walk the
     library in one fixed order."""
-    return _weighted_top(_due_candidates(favorite_filter, read_filter, time.time()), count)
+    return _weighted_top(_due_candidates(favorite_filter, read_filter, time.time(), **scope), count)
 
 
 def get_review_queue(annotation_ids):

@@ -2,7 +2,7 @@
 
 {% block title %}{{ book_data.book_title }}{% endblock %}
 
-{% from 'macros.html' import authors_line, favorites_notice, filter_notice %}
+{% from 'macros.html' import authors_line, favorites_notice, filter_notice, review_buttons %}
 {% block content %}
 <div class="mb-6 ml-2">
     <h1 class="text-3xl font-bold text-sky-900 dark:text-sky-400">
@@ -11,6 +11,7 @@
 </div>
 {{ favorites_notice() }}
 {{ filter_notice() }}
+{{ review_buttons(review_counts, book_id=book_data.book_id) }}
 {% if sortable %}
 <div id="book-sort" class="flex flex-wrap mb-4 ml-2 space-x-4 text-sm font-semibold text-sky-700 dark:text-sky-400">
     {% for value, label in [(None, 'by date highlighted'), ('position', 'by position in book')] %}

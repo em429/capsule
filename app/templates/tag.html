@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'macros.html' import authors_line, highlight_component, favorites_notice %}
+{% from 'macros.html' import authors_line, highlight_component, favorites_notice, review_buttons %}
 {% block title %}{{ name }}{% endblock %}
 {% block content %}
 <h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
@@ -27,6 +27,7 @@
 {% endif %}
 
 {{ favorites_notice() }}
+{{ review_buttons(review_counts, tag=name) }}
 
 {% if books %}
 <div class="space-y-12">
