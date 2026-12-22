@@ -1031,54 +1031,48 @@ class TestBookPageAuthors(CapsuleTestCase):
         self.assertEqual(self.lines("/tag?name=theme"), [self.AUTHORS])
 
 
+def menu_data(html):
+    """The data each card's "⋯" menu is filled from, one dict per card, in page order."""
+    return [
+        {name: unescape(value) for name, value in re.findall(r'data-([a-z-]+)="([^"]*)"', tag)}
+        for tag in re.findall(r"<details data-menu data-card-menu[^>]*>", html)
+    ]
+
+
 class TestShareButton(CapsuleTestCase):
-    """What script.js draws a highlight's share image from: the card's text and its button."""
+    """What script.js draws a highlight's share image from: the card's text and its menu."""
 
     def page(self, url):
         return self.client.get(url).get_data(as_text=True)
 
-    def share_buttons(self, url):
-        return [
-            {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
-            for button in re.findall(r'<button[^>]*class="share-btn[ "][^>]*>', self.page(url))
-        ]
-
-    def copy_buttons(self, url):
-        return [
-            {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
-            for button in re.findall(r'<button[^>]*class="copy-btn[ "][^>]*>', self.page(url))
-        ]
+    def shared(self, url):
+        keys = {"share-text": "text", "title": "title", "author": "author"}
+        return [{keys[k]: v for k, v in menu.items() if k in keys} for menu in menu_data(self.page(url))]
 
     def passages(self, url):
         found = re.findall(r"<p[^>]*data-highlight-text[^>]*>(.*?)</p>", self.page(url), re.S)
         return [unescape(text).strip() for text in found]
 
-    def test_button_names_the_book_and_authors_and_the_card_holds_the_text(self):
+    def test_menu_names_the_book_and_authors_and_the_card_holds_the_text(self):
         url = f"/book/{BOOK_TWO}"
         book = {"title": "Book Two", "author": "Örkény Example & Sample, Jr."}
-        self.assertEqual(self.share_buttons(url), [book, book])
+        self.assertEqual(self.shared(url), [book, book])
         self.assertEqual(self.passages(url), ["Highlight with a note", "Favorited highlight"])
 
     def test_book_without_an_author(self):
-        self.assertEqual(self.share_buttons(f"/book/{BOOK_THREE}"), [{"title": "Book Three", "author": ""}])
+        self.assertEqual(self.shared(f"/book/{BOOK_THREE}"), [{"title": "Book Three", "author": ""}])
 
-    def test_context_view_button_carries_the_passage_itself(self):
+    def test_context_view_menu_carries_the_passage_itself(self):
         self.assertEqual(
-            self.share_buttons(f"/focused?annotation_id={NOTE_ID}&context=1"),
+            self.shared(f"/focused?annotation_id={NOTE_ID}&context=1"),
             [{"text": "Highlight with a note", "title": "Book Two", "author": "Örkény Example & Sample, Jr."}],
         )
 
     def test_freeform_highlight_uses_its_collection_title(self):
         with app.app_context():
             add_highlight("other", 'A "quoted" <title>', 'Line one\nline "two" <b>')
-        self.assertEqual(self.share_buttons("/freeform"), [{"title": 'A "quoted" <title>', "author": ""}])
+        self.assertEqual(self.shared("/freeform"), [{"title": 'A "quoted" <title>', "author": ""}])
         self.assertEqual(self.passages("/freeform"), ['Line one\nline "two" <b>'])
-
-    def test_copy_button_has_what_the_share_button_has(self):
-        for url in (f"/book/{BOOK_TWO}", f"/focused?annotation_id={NOTE_ID}&context=1"):
-            with self.subTest(url=url):
-                self.assertEqual(self.copy_buttons(url), self.share_buttons(url))
-                self.assertTrue(self.copy_buttons(url))
 
     def test_every_page_with_cards_has_the_dialog(self):
         for url in ("/", f"/book/{BOOK_TWO}", "/focused", "/digest/today"):
@@ -1087,31 +1081,54 @@ class TestShareButton(CapsuleTestCase):
 
 
 class TestCardMenu(CapsuleTestCase):
-    """Favorite and "mark as read" stay on the card; the other actions are behind "⋯"."""
+    """Favorite and "mark as read" stay on the card; the other actions are behind "⋯".
+    The menu is on the page once, and script.js copies it into a card that is opened."""
 
-    def card_parts(self, url):
-        """(markup outside the menu, markup inside it) of the first card on the page."""
-        html = self.client.get(url).get_data(as_text=True)
-        card = html[html.index('transition-all duration-300 highlight'):]
-        start = card.index('<details data-menu')
-        end = card.index('</details>', start)
-        return card[:start], card[start:end]
+    def page(self, url):
+        return self.client.get(url).get_data(as_text=True)
 
-    def test_menu_holds_share_archive_and_calibre(self):
-        outside, menu = self.card_parts(f"/book/{BOOK_TWO}")
+    def template(self, url):
+        html = self.page(url)
+        start = html.index('<template id="card-menu-template">')
+        return html[start:html.index("</template>", start)]
+
+    def test_actions_are_on_the_page_once_however_many_cards(self):
+        url = f"/book/{BOOK_TWO}"
+        self.assertEqual(len(menu_data(self.page(url))), 2)
+        for action in ("note-btn", "edit-tags-btn", "copy-btn", "share-btn", "archive-btn", "delete-btn",
+                       "data-calibre-link", "data-edit-link"):
+            with self.subTest(action=action):
+                self.assertEqual(len(re.findall(rf'<[^>]*[" ]{action}[" >]', self.page(url))), 1)
+                self.assertIn(action, self.template(url))
         for present in ("favorite-btn", "last-read-btn"):
-            self.assertIn(present, outside)
-            self.assertNotIn(present, menu)
-        for tucked in ("copy-btn", "share-btn", "archive-btn", "calibre://"):
-            self.assertIn(tucked, menu)
-            self.assertNotIn(tucked, outside)
+            self.assertNotIn(present, self.template(url))
 
-    def test_edit_is_in_the_menu_of_a_freeform_highlight(self):
+    def test_each_card_says_what_its_menu_acts_on(self):
+        menu = menu_data(self.page(f"/book/{BOOK_TWO}"))[0]
+        self.assertEqual(menu["annotation-id"], NOTE_ID)
+        self.assertEqual(menu["archived"], "false")
+        self.assertIn("calibre://", menu["calibre-url"])
+        self.assertNotIn("edit-url", menu)
+
+    def test_freeform_highlight_can_be_edited_and_not_opened_in_calibre(self):
         with app.app_context():
-            add_highlight("other", "Sayings", "Freeform passage")
-        outside, menu = self.card_parts("/freeform")
-        self.assertIn(">edit highlight</", menu)
-        self.assertNotIn(">edit highlight</", outside)
+            annot_id = add_highlight("other", "Sayings", "Freeform passage")
+        menu = menu_data(self.page("/freeform"))[0]
+        self.assertEqual(menu["edit-url"], f"/freeform/{annot_id}/edit")
+        self.assertNotIn("calibre-url", menu)
+
+    def test_archived_highlight_says_so(self):
+        self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
+        self.assertEqual(menu_data(self.page("/archived"))[0]["archived"], "true")
+
+    def test_each_icon_is_drawn_once_and_referred_to(self):
+        html = self.page(f"/book/{BOOK_TWO}")
+        card = html[html.index("transition-all duration-300 highlight"):]
+        card = card[:card.index("</details>")]
+        self.assertNotIn("<path", card)
+        symbols = re.findall(r'<symbol id="([^"]+)"', html)
+        self.assertEqual(len(symbols), len(set(symbols)))
+        self.assertLessEqual(set(re.findall(r'<use href="#([^"]+)"', html)), set(symbols))
 
     def test_share_preview_offers_a_light_and_a_dark_theme(self):
         html = self.client.get("/").get_data(as_text=True)
@@ -1139,7 +1156,7 @@ class TestCalibreLink(CapsuleTestCase):
 
     def links(self, url):
         page = self.client.get(url, follow_redirects=True).get_data(as_text=True)
-        return [link for link in re.findall(r'href="(calibre://[^"]*)"', page)
+        return [link for link in re.findall(r'data-calibre-url="(calibre://[^"]*)"', page)
                 if "[mine]" in link]
 
     def test_link_asks_for_the_format_the_highlight_was_made_in(self):

@@ -1,4 +1,4 @@
-{% from 'macros.html' import highlight_component, filter_buttons %}
+{% from 'macros.html' import highlight_component, filter_buttons, card_menu_items %}
 
 <!DOCTYPE html>
 <html lang="en">
@@ -16,6 +16,7 @@
     <meta name="apple-mobile-web-app-title" content="Capsule">
 </head>
 <body class="min-h-screen dark:bg-slate-900 bg-slate-100">
+    {% include "components/icons.html" %}
     {% if request.endpoint != 'login' %}
     {# On a phone only the links used every day are in the bar; the rest are behind "more". #}
     {% set section = nav_section() %}
@@ -111,6 +112,9 @@
         {% for tag in known_tags() %}<option value="{{ tag }}">{% endfor %}
     </datalist>
     {% endif %}
+
+    {# What a card's "⋯" menu holds, copied into it by script.js. #}
+    <template id="card-menu-template">{{ card_menu_items() }}</template>
 
     {# Preview of a highlight's share image, filled in by script.js. #}
     <dialog id="share-dialog" aria-label="Share as image"

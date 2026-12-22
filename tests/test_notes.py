@@ -106,19 +106,8 @@ class TestNotes(CapsuleTestCase):
         self.save(THIRD_BOOK_ID, "From Capsule")
         self.set_calibre_note(THIRD_BOOK_ID, "From Calibre")
         url = f"/focused?annotation_id={THIRD_BOOK_ID}"
-        # The editor starts with both, so saving loses neither.
-        self.assertIn('data-note="From Calibre\n\nFrom Capsule"', self.page(url))
         self.save(THIRD_BOOK_ID, "Merged")
         self.assertEqual(self.shown_notes(url), ("Merged", None))
-
-    def test_menu_offers_add_or_edit(self):
-        for url, label in ((f"/focused?annotation_id={THIRD_BOOK_ID}", "add note"),
-                           (f"/focused?annotation_id={NOTE_ID}", "edit note")):
-            with self.subTest(label=label):
-                html = self.page(url)
-                menu = html[html.index("<details data-menu class"):]
-                menu = menu[:menu.index("</details>")]
-                self.assertIn(f"<span data-label>{label}</span>", menu)
 
     def test_freeform_note_is_stored_on_the_highlight(self):
         with app.app_context():

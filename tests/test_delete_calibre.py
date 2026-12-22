@@ -87,7 +87,10 @@ class TestCalibreTrash(TrashTestCase):
         self.make("typed")
         for url in (f"/book/{BOOK_TWO}", "/freeform", f"/focused?annotation_id={NOTE_ID}"):
             with self.subTest(url=url):
-                self.assertRegex(self.page(url), r'class="delete-btn [^"]*"[^>]*data-annotation-id')
+                # The button is in the menu every card is filled from; the card says which highlight.
+                html = self.page(url)
+                self.assertRegex(html, r"<details data-menu data-card-menu data-annotation-id=")
+                self.assertIn('class="delete-btn ', html[html.index('<template id="card-menu-template">'):])
 
     def test_the_edit_page_asks_before_trashing(self):
         typed = self.make("typed")

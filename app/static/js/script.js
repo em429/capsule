@@ -69,10 +69,43 @@ document.addEventListener('click', (event) => {
     if (event.target.closest('[data-menu-item]')) closeMenus();
 });
 
+// A card's "⋯" menu is empty until it is first opened: the actions are on the page once, in a
+// template, and take what they act on from the card. No request, so the saved digest has them.
+function cardNote(card) {
+    return [...card.querySelectorAll('[data-note-text], [data-capsule-note]')]
+        .map(note => note.textContent).join('\n\n');
+}
+
+function fillCardMenu(menu) {
+    if (menu.querySelector(':scope > div')) return;
+    const items = document.getElementById('card-menu-template').content.cloneNode(true);
+    const { annotationId, archived, calibreUrl, editUrl } = menu.dataset;
+    items.querySelectorAll('.note-btn, .archive-btn, .delete-btn').forEach((button) => {
+        button.dataset.annotationId = annotationId;
+    });
+    items.querySelector('.note-btn [data-label]').textContent =
+        cardNote(menu.closest('.highlight')) ? 'edit note' : 'add note';
+    const archive = items.querySelector('.archive-btn');
+    archive.dataset.isArchived = archived;
+    archive.querySelector('[data-label]').textContent = archived === 'true' ? 'unarchive' : 'archive';
+    [['[data-calibre-link]', calibreUrl], ['[data-edit-link]', editUrl]].forEach(([selector, url]) => {
+        const link = items.querySelector(selector);
+        if (url) link.href = url;
+        else link.remove();
+    });
+    menu.append(items);
+}
+
+// Runs before the menu opens, for a tap and for Enter alike.
+document.addEventListener('click', (event) => {
+    const summary = event.target.closest('[data-card-menu] > summary');
+    if (summary) fillCardMenu(summary.parentElement);
+});
+
 // The passage a card's copy or share button stands for, and where it is from.
 function cardPassage(button) {
-    const { shareTitle: title, shareAuthor: author } = button.dataset;
-    const text = button.dataset.shareText
+    const { title, author, shareText } = button.closest('[data-card-menu]').dataset;
+    const text = shareText
         ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
     return { text, title, author };
 }
@@ -609,7 +642,7 @@ if (noteDialog) {
         const button = event.target.closest('.note-btn');
         if (!button) return;
         opener = button;
-        field.value = button.dataset.note;
+        field.value = cardNote(button.closest('.highlight'));
         save.disabled = false;
         noteDialog.showModal();
     });
@@ -629,7 +662,6 @@ if (noteDialog) {
             })
             .then(data => {
                 button.closest('.highlight').querySelector('[data-note]').innerHTML = data.html;
-                button.dataset.note = data.note;
                 button.querySelector('[data-label]').textContent = data.note ? 'edit note' : 'add note';
                 noteDialog.close();
             })
@@ -668,7 +700,11 @@ if (document.querySelector('[data-step]')) {
     }
     const selector = ACTIONS[event.key.toLowerCase()];
     // Holding a key down must not toggle over and over.
-    if (selector && !event.repeat) document.querySelector(selector)?.click();
+    if (!selector || event.repeat) return;
+    // "a" presses a button in the card's menu, which may not have been filled yet.
+    const menu = document.querySelector('[data-card-menu]');
+    if (menu) fillCardMenu(menu);
+    document.querySelector(selector)?.click();
   });
 
   const SWIPE_PIXELS = 60;

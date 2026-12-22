@@ -950,8 +950,8 @@ async function smoke() {
     // A long passage with line breaks and an unbroken word grows the image; dark theme.
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(base + '/freeform');
-    await page.locator('.share-btn').first().evaluate((button) => {
-      button.dataset.shareText = 'Árvíztűrő tükörfúrógép, hosszú gondolat a lapról. '.repeat(60)
+    await page.locator('[data-card-menu]').first().evaluate((menu) => {
+      menu.dataset.shareText = 'Árvíztűrő tükörfúrógép, hosszú gondolat a lapról. '.repeat(60)
         + '\n\n' + 'x'.repeat(200);
     });
     await chooseFromMenu(page.locator('.highlight').first(), '.share-btn');
@@ -1151,6 +1151,12 @@ async function smoke() {
     await tab.locator('#push-status', { hasText: 'Daily notifications are on' }).waitFor({ timeout: 5000 });
     check(true, 'being offline is not reported as a notification failure');
     await tab.screenshot({ path: join(paths.shots, '22-offline-digest.png'), fullPage: true });
+    const offlineCard = tab.locator('.highlight').first();
+    await offlineCard.locator('summary[aria-label="More actions"]').click();
+    await offlineCard.locator('.share-btn').click();
+    await tab.locator('#share-dialog[open]').waitFor({ timeout: 5000 });
+    check(true, 'a card menu fills and shares without a connection');
+    await tab.keyboard.press('Escape');
     const older = await tab.goto(network.url + '/digest/2026-01-02').then(() => 'shown', () => 'failed');
     check(older === 'failed', 'an older day is not answered with the latest one');
     await phone.close();

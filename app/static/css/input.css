@@ -12,4 +12,18 @@
     .favorite-btn[data-is-favorite="false"] {
         @apply fill-none;
     }
+
+    /* Classes repeated on every highlight card, named to keep long lists light. */
+    .icon {
+        @apply fill-none stroke-current stroke-[1.5];
+    }
+    .card-menu-button {
+        @apply p-1 list-none rounded cursor-pointer text-slate-400 dark:text-sky-800 [&::-webkit-details-marker]:hidden;
+    }
+    .menu-item {
+        @apply flex gap-3 items-center px-4 py-2 w-full text-sm text-left whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700;
+    }
+    .tag-input {
+        @apply flex-1 px-3 py-1 min-w-0 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-500;
+    }
 }
