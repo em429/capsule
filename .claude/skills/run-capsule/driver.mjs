@@ -1189,6 +1189,39 @@ async function smoke() {
     const older = await tab.goto(network.url + '/digest/2026-01-02').then(() => 'shown', () => 'failed');
     check(older === 'failed', 'an older day is not answered with the latest one');
     await phone.close();
+
+    // 21. Logging out ends the session and takes the saved digest off the device.
+    network = await startNetwork(Number(readFileSync(paths.port, 'utf8')));
+    const leaving = await browser.newContext({ viewport: { width: 375, height: 700 } });
+    const out = await leaving.newPage();
+    out.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    await out.goto(network.url + '/digest/today');
+    await out.fill('input[name="username"]', authUser);
+    await out.fill('input[name="password"]', authPassword);
+    await out.click('form button[type="submit"]');
+    await out.waitForURL(/\/digest\/today/);
+    await out.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+    });
+    const hasCopy = () => out.evaluate(async () => Boolean(await caches.match('/offline/digest')));
+    const becomes = async (wanted) => {
+      for (let tries = 0; tries < 100; tries++) {
+        if ((await hasCopy()) === wanted) return true;
+        await out.waitForTimeout(100);
+      }
+      return false;
+    };
+    check(await becomes(true), 'the digest is saved before logging out');
+    await out.reload(); // so the worker controls the page
+    await out.click('#more-menu summary');
+    await out.screenshot({ path: join(paths.shots, '50-logout-menu.png') });
+    await out.click('#more-menu button:has-text("log out")');
+    await out.waitForURL(/\/login$/);
+    check(await becomes(false), 'logging out removes the saved digest');
+    await out.goto(network.url + '/books');
+    check(/\/login\?next=/.test(out.url()), 'after logging out, pages ask for the login again');
+    await leaving.close();
   } finally {
     await network?.stop();
     await browser.close();
