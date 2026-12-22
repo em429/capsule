@@ -1,3 +1,4 @@
+import hashlib
 import base64
 from collections import Counter
 import contextlib
@@ -2114,6 +2115,57 @@ class TestLogin(CapsuleTestCase):
             self.anonymous()
             response = self.log_in(next_url=evil)
             self.assertEqual(response.headers["Location"], "/", evil)
+
+    def assert_logged_out(self):
+        self.assertEqual(self.client.get("/", headers={"Accept": "text/html"}).status_code, 302)
+
+    def test_changing_the_password_ends_old_sessions(self):
+        self.anonymous()
+        self.log_in()
+        with mock.patch.dict(app.config, AUTH_PASSWORD="a-new-password"):
+            self.assert_logged_out()
+
+    def test_changing_the_username_ends_old_sessions(self):
+        self.anonymous()
+        self.log_in()
+        with mock.patch.dict(app.config, AUTH_USERNAME="someone-else"):
+            self.assert_logged_out()
+
+    def test_the_session_cookie_does_not_give_away_the_password(self):
+        # The cookie is signed, not encrypted: a plain hash in it could be guessed offline.
+        self.anonymous()
+        self.log_in()
+        with self.client.session_transaction() as sess:
+            stored = repr(dict(sess))
+        self.assertNotIn(TEST_PASSWORD, stored)
+        self.assertNotIn(hashlib.sha256(TEST_PASSWORD.encode()).hexdigest(), stored)
+
+    def test_a_session_from_before_the_fingerprint_is_logged_out(self):
+        self.anonymous()
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        self.assert_logged_out()
+
+    def test_logout_ends_the_session(self):
+        self.anonymous()
+        self.log_in()
+        response = self.client.post("/logout", headers=self.csrf_headers())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/login")
+        self.assert_logged_out()
+
+    def test_logout_needs_the_csrf_token(self):
+        self.anonymous()
+        self.log_in()
+        self.assertEqual(self.client.post("/logout").status_code, 403)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_pages_offer_logout(self):
+        self.anonymous()
+        self.log_in()
+        self.assertIn(b'action="/logout"', self.client.get("/").data)
+        self.client.post("/logout", headers=self.csrf_headers())
+        self.assertNotIn(b'action="/logout"', self.client.get("/login").data)
 
     def test_basic_auth_still_works_for_scripts(self):
         self.anonymous()

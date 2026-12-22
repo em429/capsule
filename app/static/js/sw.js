@@ -58,7 +58,12 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
-    if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+    if (url.origin !== self.location.origin) return;
+    // Logging out takes the saved highlights off the device too. The request goes on as usual.
+    if (event.request.method === 'POST' && url.pathname === '/logout') {
+        event.waitUntil(caches.delete(CACHE));
+    }
+    if (event.request.method !== 'GET') return;
     const digest = url.pathname.match(DIGEST_PATH);
     if (digest && event.request.mode === 'navigate') {
         event.respondWith(digestPage(event, digest[1]));

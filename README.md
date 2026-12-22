@@ -101,7 +101,7 @@ All settings are environment variables.
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
 | `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (the favorites only setting) reset on every restart. |
-| `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it doesn't log out existing sessions; change `SECRET_KEY` to do that. After ten wrong passwords in 15 minutes an address has to wait; sessions already logged in aren't affected. |
+| `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it or `AUTH_USERNAME` logs out every browser. "log out" in the "more" menu ends one browser's login and removes the digest it saved for offline use; a copy of the cookie taken earlier stays valid until the password changes. After ten wrong passwords in 15 minutes an address has to wait; sessions already logged in aren't affected. |
 | `LOGIN_FAILURES_FILE` | `data/login_failures.json` | Recent wrong passwords per address. Delete it to lift a block at once. |
 | `AUTH_USERNAME` | `capsule` | Username for the login form and for basic auth (used by the Shortcut). |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |

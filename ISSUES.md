@@ -32,7 +32,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| Changing the password leaves old sessions logged in for up to a year, and there is no logout. Tie the session to a hash of the password and add a logout link. | 2 | mid |
 | Run the tests on GitHub Actions for each branch; they need no library. | 1 | mid |
 | The image runs as root. Add a user, and make sure it can still write to the volume. | 2 | low |
 | Update the pinned Python base image and packages. | 1 | low |
@@ -123,6 +122,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] tags can be typed in the freeform form, and added, renamed or removed when editing a freeform highlight
 - [x] `git push` with nothing new to push syncs the library without deploying the app
 - [x] one gunicorn worker with four threads: less memory on the small machine, and a slow page no longer holds up the next
+- [x] log out from the "more" menu, and changing the password ends every older login
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas

@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import math
 import re
@@ -128,6 +129,22 @@ def _credentials_ok(given_user, given_pass):
     return user_ok and pass_ok
 
 
+def _login_stamp():
+    """What a logged-in session holds. It changes with the username or password, which ends
+    every older session. Keyed with SECRET_KEY because whoever has the cookie can read it,
+    and a plain hash of the password could be guessed from it offline."""
+    credentials = f"{app.config['AUTH_USERNAME']}\0{app.config['AUTH_PASSWORD']}"
+    return hmac.new(app.config["SECRET_KEY"].encode(), credentials.encode(), hashlib.sha256).hexdigest()
+
+
+def logged_in():
+    """Whether this browser's session comes from the login form, with the current password."""
+    return hmac.compare_digest(session.get("login", ""), _login_stamp())
+
+
+app.jinja_env.globals["logged_in"] = logged_in
+
+
 @app.before_request
 def require_login():
     """Login for every page except static files (icons, manifest, CSS, JS) and /healthz.
@@ -142,7 +159,7 @@ def require_login():
         abort(503)
     if request.endpoint in ("static", "login", "service_worker", "health"):
         return None  # the login view checks its own form; the others are public
-    if session.get("logged_in"):
+    if logged_in():
         return None
     auth = request.authorization
     if auth and auth.type == "basic":
@@ -197,7 +214,7 @@ def login():
         return render_template(
             "login.html", next=request.form.get("next", "/"), error="Wrong username or password."
         ), 401
-    session["logged_in"] = True
+    session["login"] = _login_stamp()
     session.permanent = True
     # Only follow in-app paths, so the login form can't redirect to another site.
     target = request.form.get("next", "/")
@@ -205,6 +222,12 @@ def login():
     if not target.startswith("/") or target.startswith("//") or "\\" in target or not target.isprintable():
         target = "/"
     return redirect(target)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 
 
 @app.before_request
