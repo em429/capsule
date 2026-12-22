@@ -817,30 +817,17 @@ class TestFavoritesOnly(CapsuleTestCase):
     def book_list(self, html):
         return re.findall(r'<li data-title="([^"]*)"', html)
 
-    def test_books_page_narrows_flashback_and_recent_but_not_the_book_list(self):
+    def test_books_page_narrows_flashback_alone(self):
         self.favorite(NOTE_ID)
         self.favorites_only()
         html = self.page("/books")
         self.assertEqual(self.book_list(html), ["book one", "book three", "book two"])
-        self.assertIn("Book Two", self.recent(html))
-        self.assertNotIn("Book One", self.recent(html))
-        self.assertIn("<span>flashback and recently highlighted showing only favorites</span>", html)
+        recent = html.split("Recently Annotated Books")[1].split('id="list"')[0]
+        for title in ("Book One", "Book Two", "Book Three"):
+            self.assertIn(title, recent)
+        self.assertNotIn("years ago", html)
+        self.assertIn("<span>flashback showing only favorites</span>", html)
         self.assertIn('id="favorites-off"', html)
-
-    def test_recent_books_go_by_when_highlighted_not_when_favorited(self):
-        # Favorited in this order, which doesn't decide anything.
-        self.favorite(NOTE_ID)
-        self.favorite(_uid(1))
-        self.favorites_only()
-        recent = self.recent(self.page("/books"))
-        self.assertLess(recent.index("Book Two"), recent.index("Book One"))
-
-    def test_books_page_with_no_favorites_has_no_recent_section(self):
-        self.favorites_only()
-        self.assertNotIn("Recently Annotated Books", self.page("/books"))
-
-    def recent(self, html):
-        return html.split("Recently Annotated Books")[1].split('id="list"')[0]
 
     def test_other_items_and_freeform_list_only_favorites(self):
         with app.app_context():
