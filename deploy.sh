@@ -9,7 +9,7 @@ set -euo pipefail
 # uploaded next to it.
 #
 #   ./deploy.sh --data-only    sync the library and book text; leave the app as it is
-# Other arguments go to fly deploy.
+# Other arguments go to fly deploy, both to the build and to the release.
 data_only=0
 if [[ "${1:-}" == "--data-only" ]]; then
   data_only=1
@@ -26,8 +26,31 @@ LIBRARY="$(cd "$(dirname "$SRC")" && pwd)"
 # Creates an empty file with a unique random name (something like /tmp/tmp.aB3xY9)
 TMP="$(mktemp)"
 
-# Registers a cleanup command that bash runs whenever the script exits, however it exits
-trap 'rm -f "$TMP"' EXIT
+BUILD_LOG="$(mktemp)"
+build_pid=""
+
+# Registers a cleanup command that bash runs whenever the script exits, however it exits.
+# A build still running then is stopped: nothing will release it.
+cleanup() {
+  if [[ -n "$build_pid" ]]; then
+    kill "$build_pid" 2>/dev/null || true
+    wait "$build_pid" 2>/dev/null || true
+  fi
+  rm -f "$TMP" "$BUILD_LOG"
+}
+trap cleanup EXIT
+
+# The image is built while the backup and the data sync run, and released after them.
+# Its output goes to a file, so it doesn't get mixed up with theirs.
+if (( ! data_only )); then
+  app="$(sed -nE "s/^app *= *['\"]([^'\"]+).*/\1/p" "$ROOT/fly.toml")"
+  [[ -n "$app" ]] || { echo "No app name in fly.toml." >&2; exit 1; }
+  label="deployment-$(date +%Y%m%d%H%M%S)-$$"
+  echo "Building the image in the background."
+  # exec, so that the process to stop is fly itself.
+  (exec fly deploy --build-only --push --image-label "$label" "$@") </dev/null >"$BUILD_LOG" 2>&1 &
+  build_pid=$!
+fi
 
 
 # Machine: the app auto-stops when idle, and fly ssh console fails while it is stopped.
@@ -118,14 +141,24 @@ case "$CONTEXT_FILE" in /*) ;; *) CONTEXT_FILE="$PWD/$CONTEXT_FILE" ;; esac
 (cd "$ROOT" && "$PYTHON" -m tools.extract_context --library "$LIBRARY" --out "$CONTEXT_FILE") \
   || echo "Warning: could not extract book text; continuing without new context." >&2
 
-# Data first, then the app, never both at once: fly deploy replaces the machine, which cuts
-# off an upload that is still running. The app is deployed even if the sync fails.
+# Data first, then the release, never both at once: it replaces the machine, which cuts
+# off an upload that is still running. The app is released even if the sync fails.
 sync_status=0
 sync_data || sync_status=$?
 
 deploy_status=0
 if (( ! data_only )); then
-  fly deploy "$@" || deploy_status=$?
+  echo "Waiting for the image build."
+  build_status=0
+  wait "$build_pid" || build_status=$?
+  build_pid=""
+  cat "$BUILD_LOG"
+  if (( build_status == 0 )); then
+    fly deploy --image "registry.fly.io/$app:$label" "$@" || deploy_status=$?
+  else
+    echo "The image build failed (see above), so the app was not deployed." >&2
+    deploy_status=$build_status
+  fi
 fi
 
 if (( backup_status != 0 )); then

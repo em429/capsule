@@ -258,9 +258,16 @@ class TestDeployRunsBackup(unittest.TestCase):
         self.log = self.tmp / "log"
         shutil.copy(ROOT / "deploy.sh", self.tmp / "deploy.sh")
         (self.tmp / "metadata.db").write_text("library")
+        (self.tmp / "fly.toml").write_text("app = 'capsul'\n")
         subprocess.run(["git", "init", "-q", str(self.tmp)], check=True,
                        env=self.environment())
-        self.stub("sqlite3", 'echo snapshot >> "$LOG"; exit 0')
+        self.stub("sqlite3", """
+if [ -n "$BUILD_HANGS" ]; then
+  tries=0
+  until [ -s "$BUILD_HANGS" ] || [ $tries -ge 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+fi
+echo snapshot >> "$LOG"; exit "${SQLITE_EXIT:-0}"
+""")
         # sqlite3 leaves the snapshot empty, so the volume "already has" it and nothing is uploaded.
         empty_sha = hashlib.sha256(b"").hexdigest()
         self.stub("fly", f"""
@@ -268,6 +275,16 @@ echo "fly $*" >> "$LOG"
 case "$*" in
   "machine list"*) echo "[]" ;;
   *sha256sum*) echo "{empty_sha}  /data/metadata.db" ;;
+  "deploy --build-only"*)
+    echo "building the image"
+    if [ -n "$BUILD_WAITS_FOR" ]; then
+      tries=0
+      until grep -q "^$BUILD_WAITS_FOR" "$LOG"; do
+        tries=$((tries + 1)); [ $tries -lt 100 ] || exit 1; sleep 0.1
+      done
+    fi
+    if [ -n "$BUILD_HANGS" ]; then echo $$ > "$BUILD_HANGS"; exec sleep 30; fi
+    exit "${{BUILD_EXIT:-0}}" ;;
 esac
 exit 0""")
         self.stub("python3", """
@@ -310,13 +327,63 @@ exit 0""")
     def ran(self):
         return self.log.read_text().splitlines()
 
+    def releases(self):
+        return [line for line in self.ran() if line.startswith("fly deploy --image ")]
+
+    def builds(self):
+        return [line for line in self.ran() if line.startswith("fly deploy --build-only")]
+
+    def test_releases_the_image_it_built_after_the_data_sync(self):
+        result = self.deploy()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [build], [release] = self.builds(), self.releases()
+        label = build.split("--image-label ")[1].split()[0]
+        self.assertEqual(release, f"fly deploy --image registry.fly.io/capsul:{label}")
+        self.assertIn("--push", build)
+        ran = self.ran()
+        synced = max(i for i, line in enumerate(ran) if "sha256sum" in line)
+        self.assertLess(synced, ran.index(release))
+        self.assertIn("building the image", result.stdout)
+
+    def test_builds_while_the_backup_runs(self):
+        # The build only succeeds if the backup runs before it has finished.
+        result = self.deploy(BUILD_WAITS_FOR="backup")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_failed_build_still_syncs_the_data_and_releases_nothing(self):
+        result = self.deploy(BUILD_EXIT="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.releases(), [])
+        self.assertTrue(any("sha256sum" in line for line in self.ran()), self.ran())
+        self.assertIn("building the image", result.stdout)
+        self.assertIn("build failed", result.stderr)
+
+    def test_a_script_that_stops_early_stops_the_build(self):
+        pid_file = self.tmp / "build.pid"
+
+        result = self.deploy(BUILD_HANGS=str(pid_file), SQLITE_EXIT="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid_file.read_text()), 0)
+
+    def test_extra_arguments_go_to_the_build_and_the_release(self):
+        result = self.deploy("--no-cache")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.builds()[0].endswith("--no-cache"), self.builds())
+        self.assertTrue(self.releases()[0].endswith("--no-cache"), self.releases())
+
     def test_the_library_from_git_config_is_the_default(self):
         self.configure_library(self.tmp / "metadata.db")
 
         result = self.deploy(CALIBRE_DB="")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("fly deploy", self.ran())
+        self.assertTrue(self.releases(), self.ran())
 
     def test_calibre_db_overrides_git_config(self):
         self.configure_library(self.tmp / "elsewhere.db")
@@ -337,13 +404,13 @@ exit 0""")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("backup", self.ran())
-        self.assertLess(self.ran().index("backup"), self.ran().index("fly deploy"))
+        self.assertLess(self.ran().index("backup"), self.ran().index(self.releases()[0]))
 
     def test_a_failed_backup_warns_but_still_deploys(self):
         result = self.deploy(BACKUP_EXIT="1")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("fly deploy", self.ran())
+        self.assertTrue(self.releases(), self.ran())
         self.assertIn("backup failed", result.stderr)
 
     def test_deletes_from_calibre_after_the_backup_and_before_the_snapshot(self):
@@ -368,7 +435,7 @@ exit 0""")
         result = self.deploy(DELETE_EXIT="1")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("fly deploy", self.ran())
+        self.assertTrue(self.releases(), self.ran())
         self.assertIn("still in Calibre", result.stderr)
 
 
