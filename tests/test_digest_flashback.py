@@ -50,34 +50,52 @@ class TestDigestFlashback(CapsuleTestCase):
     def test_shows_a_highlight_from_an_earlier_year_below_the_digest(self):
         self.library((2, saved_on(2023, 3, 10), "Three years back"))
         page = self.page()
-        self.assertIn("Flashback: 3 years ago", page)
-        self.assertLess(page.index("The pick"), page.index("Flashback: 3 years ago"))
-        self.assertLess(page.index("Flashback: 3 years ago"), page.index("Three years back"))
+        self.assertIn("Flashback from same week 3 years ago", page)
+        self.assertLess(page.index("The pick"), page.index("Flashback from same week 3 years ago"))
+        self.assertLess(page.index("Flashback from same week 3 years ago"), page.index("Three years back"))
 
     def test_one_year_is_singular(self):
         self.library((2, saved_on(2025, 3, 10), "Last year"))
-        self.assertIn("Flashback: 1 year ago", self.page())
+        self.assertIn("Flashback from same week 1 year ago", self.page())
 
     def test_the_week_reaches_three_days_either_side(self):
-        for when, shown in (((2025, 3, 7, 0), True), ((2025, 3, 13, 23), True),
-                            ((2025, 3, 6, 23), False), ((2025, 3, 14, 0), False)):
+        for when, same_week in (((2025, 3, 7, 0), True), ((2025, 3, 13, 23), True),
+                                ((2024, 3, 6, 23), False), ((2024, 3, 14, 0), False)):
             with self.subTest(when=when):
                 self.doCleanups()
                 path = os.path.join(self._tmpdir.name, f"{self.id()}.db")
                 if os.path.exists(path):
                     os.remove(path)
                 self.library((2, saved_on(*when), "Near the edge"))
-                self.assertEqual("Near the edge" in self.page(), shown)
+                page = self.page()
+                self.assertIn("Near the edge", page)
+                self.assertEqual("Flashback from same week" in page, same_week)
+
+    def test_without_one_from_the_week_shows_any_older_highlight(self):
+        self.library((2, saved_on(2023, 8, 1), "Another season"))
+        page = self.page()
+        self.assertIn("Flashback from 2 years ago", page)  # whole years: not yet three
+        self.assertIn("Another season", page)
+
+    def test_one_from_the_week_wins_over_the_others(self):
+        self.library(
+            (2, saved_on(2024, 3, 10), "Same week"),
+            *((i, saved_on(2023, 8, 1), f"Another season {i}") for i in range(3, 13)),
+        )
+        page = self.page()
+        self.assertIn("Same week", page)
+        self.assertNotIn("Another season", page)
 
     def test_the_week_crosses_the_new_year(self):
         self.library((2, saved_on(2023, 12, 31), "New year's eve"))
-        self.assertIn("Flashback: 2 years ago", self.page("2026-01-02"))
+        self.assertIn("Flashback from same week 2 years ago", self.page("2026-01-02"))
 
-    def test_this_year_is_not_a_flashback(self):
-        self.library((2, saved_on(2026, 3, 8), "Two days before"))
+    def test_nothing_under_a_year_old_is_a_flashback(self):
+        self.library((2, saved_on(2026, 3, 8), "Two days before"), (3, saved_on(2025, 3, 14), "Not quite"))
         page = self.page()
         self.assertNotIn("Flashback", page)
         self.assertNotIn("Two days before", page)
+        self.assertNotIn("Not quite", page)
 
     def test_only_one_and_the_same_one_every_time(self):
         self.library(*((i, saved_on(2024, 3, 10), f"Candidate {i}.") for i in range(2, 12)))
@@ -106,7 +124,7 @@ class TestDigestFlashback(CapsuleTestCase):
     def test_text_version_has_it_after_the_picks(self):
         self.library((2, saved_on(2023, 3, 10), "Three years back"))
         lines = self.page(suffix=".txt").splitlines()
-        heading = lines.index("Flashback: 3 years ago")
+        heading = lines.index("Flashback from same week 3 years ago")
         self.assertGreater(heading, lines.index("1. The pick"))
         self.assertEqual(lines[heading + 1:heading + 3], ["Three years back", "   Book One · Chapter"])
         self.assertTrue(lines[-1].endswith(f"/digest/{DAY}"))

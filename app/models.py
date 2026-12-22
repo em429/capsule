@@ -883,15 +883,17 @@ def get_digest_annotations(day, create):
 
 
 def get_digest_flashback(day, exclude):
-    """A highlight from within FLASHBACK_DAYS of `day`'s date in an earlier year, with
-    `years_ago`, or None. `exclude` are the ids already in that digest.
+    """A highlight from an earlier year to go under `day`'s digest, or None. `exclude` are
+    the ids already in that digest.
 
-    Nothing is stored: the date and the id decide which candidate wins, so the page and
-    the Shortcut agree all day, and archiving it brings up another."""
+    One saved within FLASHBACK_DAYS of `day`'s date comes first; without any, one saved at
+    least a year before. It gets `years_ago` and `same_week`. Nothing is stored: the date
+    and the id decide which candidate wins, so the page and the Shortcut agree all day,
+    and archiving it brings up another."""
     zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
     today = date.fromisoformat(day)
     state = load_state()
-    candidates = {}  # id -> how many years ago
+    same_week, older = {}, {}  # id -> how many years ago
     for row in _fetch(
         f"""
         SELECT a.id, a.timestamp
@@ -902,18 +904,29 @@ def get_digest_flashback(day, exclude):
         """,
         (not_resurfaced_ids_json(state),),
     ):
+        if row["id"] in exclude:
+            continue
         saved = datetime.fromtimestamp(row["timestamp"], zone).date()
         # The nearest anniversary, which may fall on the other side of a new year.
-        years_ago = round((today - saved).days / 365.25)
-        if years_ago >= 1 and abs((saved - years_before(today, years_ago)).days) <= FLASHBACK_DAYS:
-            candidates[row["id"]] = years_ago
+        nearest = round((today - saved).days / 365.25)
+        if nearest >= 1 and abs((saved - years_before(today, nearest)).days) <= FLASHBACK_DAYS:
+            same_week[row["id"]] = nearest
+            continue
+        whole = today.year - saved.year
+        if saved > years_before(today, whole):
+            whole -= 1
+        if whole >= 1:
+            older[row["id"]] = whole
 
-    for annotation_id in exclude:
-        candidates.pop(annotation_id, None)
+    candidates = same_week or older
     if not candidates:
         return None
     picked = min(candidates, key=lambda i: hashlib.sha256(f"{day}:{i}".encode()).digest())
-    return {**_get_annotations_by_ids([picked])[0], "years_ago": candidates[picked]}
+    return {
+        **_get_annotations_by_ids([picked])[0],
+        "years_ago": candidates[picked],
+        "same_week": bool(same_week),
+    }
 
 
 def get_adjacent_digest_days(day, today):

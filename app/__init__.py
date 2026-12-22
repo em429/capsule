@@ -1084,7 +1084,8 @@ def digest(day):
 
     flashback = get_digest_flashback(resolved, exclude=[a["id"] for a in annotations])
     flashback_label = flashback and (
-        f"Flashback: {flashback['years_ago']} year{'s' if flashback['years_ago'] > 1 else ''} ago"
+        f"Flashback from {'same week ' if flashback['same_week'] else ''}"
+        f"{flashback['years_ago']} year{'s' if flashback['years_ago'] > 1 else ''} ago"
     )
 
     day_label = date.fromisoformat(resolved).strftime("%A %d %B %Y")

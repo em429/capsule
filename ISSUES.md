@@ -120,7 +120,7 @@ Delete an item when it is done.
 - [x] review one book or tag: its due highlights in rounds of ten, or all of them in one session, vocabulary words included
 - [x] quicker deploys: the backup and the sync checks make fewer `fly ssh` calls, `metadata.db` is uploaded compressed, and the image builds while the data syncs
 - [x] faster pages: long lists (favorites, notes, book, tag, archived) are split into pages of 50, the search and related-highlight indexes are built in the background, and static files are cached for a year under versioned addresses
-- [x] one flashback under the digest: a highlight from this week in an earlier year, on the page and in the Shortcut's text
+- [x] one flashback under the digest: a highlight from this week in an earlier year, or else any at least a year old, on the page and in the Shortcut's text
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas
