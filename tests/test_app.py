@@ -159,8 +159,9 @@ class CapsuleTestCase(unittest.TestCase):
         cls.state_path = os.path.join(cls._tmpdir.name, "state.json")
         cls.digest_path = os.path.join(cls._tmpdir.name, "digests.json")
         cls.freeform_path = os.path.join(cls._tmpdir.name, "freeform.db")
+        cls.failures_path = os.path.join(cls._tmpdir.name, "login_failures.json")
         create_database(cls.db_path)
-        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD")}
+        cls._saved = {key: app.config[key] for key in ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "PUSH_FILE", "FREEFORM_DB", "CONTEXT_DB", "AUTH_PASSWORD", "LOGIN_FAILURES_FILE", "TRUST_FLY_CLIENT_IP")}
         app.config.update(
             DB_PATH=cls.db_path,
             STATE_FILE=cls.state_path,
@@ -169,6 +170,8 @@ class CapsuleTestCase(unittest.TestCase):
             CONTEXT_DB=os.path.join(cls._tmpdir.name, "context.db"),
             PUSH_FILE=os.path.join(cls._tmpdir.name, "push.json"),
             AUTH_PASSWORD=TEST_PASSWORD,
+            LOGIN_FAILURES_FILE=cls.failures_path,
+            TRUST_FLY_CLIENT_IP=True,
             TESTING=True,
         )
 
@@ -179,7 +182,7 @@ class CapsuleTestCase(unittest.TestCase):
 
     def setUp(self):
         # Every test starts with no favorites or read marks.
-        for path in (self.state_path, self.digest_path, self.freeform_path):
+        for path in (self.state_path, self.digest_path, self.freeform_path, self.failures_path):
             if os.path.exists(path):
                 os.remove(path)
         self.client = app.test_client()
@@ -1888,6 +1891,101 @@ class TestLogin(CapsuleTestCase):
 
 
 SUBSCRIPTION = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "key", "auth": "secret"}}
+
+
+class TestLoginLimit(CapsuleTestCase):
+    GUESSER = "203.0.113.7"
+
+    def guess(self, password="wrong", address=GUESSER):
+        """One request with basic auth, as a script would send it."""
+        return app.test_client().get("/favorites", headers={
+            "Authorization": basic_auth_header(app.config["AUTH_USERNAME"], password),
+            "Fly-Client-IP": address,
+        })
+
+    def form(self, password, address=GUESSER):
+        client = app.test_client()
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "test-csrf-token"
+        return client, client.post("/login", headers={"Fly-Client-IP": address}, data={
+            "username": app.config["AUTH_USERNAME"], "password": password, "csrf_token": "test-csrf-token",
+        })
+
+    def fail(self, times, **kwargs):
+        for _ in range(times):
+            self.assertEqual(self.guess(**kwargs).status_code, 401)
+
+    def test_after_ten_wrong_passwords_even_the_right_one_is_refused(self):
+        self.fail(10)
+
+        for password in ("wrong", TEST_PASSWORD):
+            response = self.guess(password)
+            self.assertEqual(response.status_code, 429)
+            self.assertTrue(0 < int(response.headers["Retry-After"]) <= 15 * 60)
+
+    def test_nine_wrong_passwords_are_still_allowed(self):
+        self.fail(9)
+
+        self.assertEqual(self.guess(TEST_PASSWORD).status_code, 200)
+
+    def test_the_form_and_basic_auth_share_the_count(self):
+        self.fail(5)
+        for _ in range(5):
+            self.assertEqual(self.form("wrong")[1].status_code, 401)
+
+        _, response = self.form(TEST_PASSWORD)
+
+        self.assertEqual(response.status_code, 429)
+        self.assertIn(b"Too many wrong passwords", response.data)
+        self.assertIn("Retry-After", response.headers)
+
+    def test_other_addresses_are_not_affected(self):
+        self.fail(10)
+
+        self.assertEqual(self.guess(TEST_PASSWORD, address="198.51.100.2").status_code, 200)
+
+    def test_an_ipv6_network_counts_as_one_address(self):
+        for host in range(10):
+            self.fail(1, address=f"2001:db8:1:2::{host}")
+
+        self.assertEqual(self.guess(address="2001:db8:1:2:ffff::1").status_code, 429)
+        self.assertEqual(self.guess(address="2001:db8:1:3::1").status_code, 401)
+
+    def test_a_logged_in_browser_stays_in(self):
+        client, _ = self.form(TEST_PASSWORD)
+        self.fail(10)
+
+        response = client.get("/favorites", headers={"Fly-Client-IP": self.GUESSER})
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_the_block_ends_after_fifteen_minutes(self):
+        start = time.time()
+        with mock.patch("app.login_limit.time.time", return_value=start):
+            self.fail(10)
+        with mock.patch("app.login_limit.time.time", return_value=start + 15 * 60 + 1):
+            self.assertEqual(self.guess(TEST_PASSWORD).status_code, 200)
+
+    def test_requests_without_a_password_are_not_guesses(self):
+        for _ in range(20):
+            app.test_client().get("/favorites", headers={"Fly-Client-IP": self.GUESSER})
+
+        self.assertEqual(self.guess(TEST_PASSWORD).status_code, 200)
+
+    def test_the_fly_header_is_ignored_away_from_fly(self):
+        with mock.patch.dict(app.config, TRUST_FLY_CLIENT_IP=False):
+            for number in range(10):
+                self.fail(1, address=f"198.51.100.{number}")
+
+            self.assertEqual(self.guess(address="198.51.100.99").status_code, 429)
+
+    def test_the_file_stays_small(self):
+        with mock.patch("app.login_limit.MAX_ADDRESSES", 3):
+            for number in range(5):
+                self.fail(1, address=f"198.51.100.{number}")
+
+        with open(self.failures_path) as f:
+            self.assertEqual(list(json.load(f)), [f"198.51.100.{n}" for n in (2, 3, 4)])
 
 
 class PushTestCase(CapsuleTestCase):

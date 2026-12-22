@@ -32,5 +32,9 @@ class Config:
     # all requests (fails closed) rather than serving the library openly.
     AUTH_USERNAME = os.getenv("AUTH_USERNAME", "capsule")
     AUTH_PASSWORD = os.getenv("AUTH_PASSWORD") or None
+    # Wrong passwords per address, to slow down guessing (app/login_limit.py).
+    LOGIN_FAILURES_FILE = os.getenv("LOGIN_FAILURES_FILE", "data/login_failures.json")
+    # On Fly the visitor's address is in a header its proxy sets; FLY_APP_NAME says we're there.
+    TRUST_FLY_CLIENT_IP = bool(os.getenv("FLY_APP_NAME"))
     # Browser logins last a year, so the home-screen app doesn't ask again.
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)

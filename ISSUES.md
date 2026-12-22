@@ -36,7 +36,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| Nothing slows down password guessing. Limit failed logins, both on the form and with basic auth. | 2 | high |
 | The session cookie has no `Secure` or `SameSite` setting. Set both (not `Secure` on the plain-http dev server). | 1 | mid |
 | Changing the password leaves old sessions logged in for up to a year, and there is no logout. Tie the session to a hash of the password and add a logout link. | 2 | mid |
 | Run the tests on GitHub Actions for each branch; they need no library. | 1 | mid |
@@ -90,6 +89,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
 - [x] delete a freeform highlight from its edit page, after a confirmation; its favorite, archive and read data go with it
 - [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
+- [x] after ten wrong passwords in 15 minutes, an address has to wait, on the login form and with basic auth
 - [x] the backup also copies the notification settings and past digests (`push.json`, `digests.json`)
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter

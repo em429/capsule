@@ -7,7 +7,7 @@ from datetime import date
 
 from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
 from config import Config
-from app import context as book_context, freeform as freeform_store, push, related as related_words
+from app import context as book_context, freeform as freeform_store, login_limit, push, related as related_words
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -142,8 +142,14 @@ def require_login():
     if session.get("logged_in"):
         return None
     auth = request.authorization
-    if auth and _credentials_ok(auth.username or "", auth.password or ""):
-        return None
+    if auth and auth.type == "basic":
+        address = login_limit.client_address()
+        wait = login_limit.seconds_blocked(address)
+        if wait:
+            return Response("Too many wrong passwords", 429, {"Retry-After": str(wait)})
+        if _credentials_ok(auth.username or "", auth.password or ""):
+            return None
+        login_limit.record_failure(address)
     if request.method == "GET" and "text/html" in request.headers.get("Accept", ""):
         return redirect(url_for("login", next=request.full_path.rstrip("?")))
     return Response(
@@ -156,7 +162,15 @@ def login():
     if request.method == "GET":
         return render_template("login.html", next=request.args.get("next", "/"), error=None)
 
+    address = login_limit.client_address()
+    wait = login_limit.seconds_blocked(address)
+    if wait:
+        minutes = math.ceil(wait / 60)
+        error = f"Too many wrong passwords. Try again in {minutes} minute{'' if minutes == 1 else 's'}."
+        page = render_template("login.html", next=request.form.get("next", "/"), error=error)
+        return page, 429, {"Retry-After": str(wait)}
     if not _credentials_ok(request.form.get("username", ""), request.form.get("password", "")):
+        login_limit.record_failure(address)
         return render_template(
             "login.html", next=request.form.get("next", "/"), error="Wrong username or password."
         ), 401
