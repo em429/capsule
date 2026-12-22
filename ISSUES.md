@@ -12,7 +12,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 - **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models._create_views`, so that every query gets it. (E2, V low)
 - **The offline digest is not confirmed to work on a phone.** (E2, V mid) The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
-  - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
 
 ## Improvements
@@ -95,6 +94,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] read times shown as how long ago ("3 weeks ago"), with the date on hover
 - [x] the navigation bar marks the current page and keeps the less used links in a "more" menu
 - [x] the latest digest is kept on the phone, so the notification opens without a connection
+- [x] without a connection, the home-screen app opens on the saved digest
 - [x] related highlights under the focused view: passages from other books that share unusual words with this one
 - [x] color each shared word on the related highlight cards, the same in every card and in its "Shares" list
 - [x] the highlight in the focused view colors its shared words to match the related cards

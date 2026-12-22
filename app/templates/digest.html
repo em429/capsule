@@ -12,6 +12,9 @@
   </nav>
   {% endif %}
 
+  {# Shown by sw.js when this page stands in for the front page without a connection. #}
+  <p data-offline-note hidden class="mb-4 text-sm text-slate-600 dark:text-slate-400">You're offline. This is the latest digest saved on this device.</p>
+
   <div class="space-y-4">
     {% for annotation in annotations %}
     <div>{{ highlight_component(annotation) }}</div>

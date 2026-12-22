@@ -247,7 +247,7 @@ No account or third-party service is needed. The app sends straight to the brows
 3. Open it from the home screen, go to **digest**, tap **Enable notifications**, and allow them.
 4. Tap **Send a test** to check that it arrives.
 
-The notification shows the start of the first highlight; tapping it opens that day's digest. The phone saves the latest digest when the notification arrives, so it also opens without a connection (marking and favoriting need one). It goes out at the time saved on the settings page, or else at `PUSH_TIME` (`fly.toml` sets 14:00). If the app is down at that moment, it is sent when it comes back the same day.
+The notification shows the start of the first highlight; tapping it opens that day's digest. The phone saves the latest digest when the notification arrives, so it also opens without a connection (marking and favoriting need one). Opening the app from the home screen without a connection shows it too. It goes out at the time saved on the settings page, or else at `PUSH_TIME` (`fly.toml` sets 14:00). If the app is down at that moment, it is sent when it comes back the same day.
 
 The sender is a thread inside the app, so the machine has to stay running: `fly.toml` turns auto-stop off, which means it is billed around the clock. If you already use the Shortcut below, turn off its automation to avoid two notifications.
 

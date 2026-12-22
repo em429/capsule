@@ -1303,7 +1303,17 @@ async function smoke() {
         (await tab.locator('h2').innerText()) === todayLabel && (await tab.locator('.highlight').count()) === onlineCount,
         `without a connection ${path} shows the latest digest`,
       );
+      check(await tab.locator('[data-offline-note]').isHidden(), `${path} has no offline line`);
     }
+    // The home-screen icon opens the front page, which is never saved itself.
+    await tab.goto(network.url + '/');
+    check(
+      (await tab.locator('h2').innerText()) === todayLabel && (await tab.locator('.highlight').count()) === onlineCount,
+      'without a connection the front page shows the latest digest',
+    );
+    check(await tab.locator('[data-offline-note]').isVisible(), 'and says that it is offline');
+    await tab.screenshot({ path: join(paths.shots, '22b-offline-home.png'), fullPage: true });
+    await tab.goto(network.url + '/digest/today');
     await tab.waitForFunction(() => document.querySelector('img').complete);
     check(
       await tab.evaluate(() => typeof postHeaders === 'function'

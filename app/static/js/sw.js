@@ -1,6 +1,7 @@
 // Service worker: shows push notifications, opens the digest when one is tapped, and keeps
 // a copy of the latest digest so that it opens without a connection. Pages always come from
-// the network when there is one, and nothing but the digest is ever answered from the copy.
+// the network when there is one. Without it, the copy answers digest addresses and the front
+// page (where the home-screen icon opens).
 const CACHE = 'capsule-offline';
 // Where the saved digest page is stored. Not a real route.
 const SAVED_DIGEST = '/offline/digest';
@@ -49,6 +50,20 @@ async function digestPage(event, day) {
     }
 }
 
+// The front page is random picks, which are never saved, so offline it is the saved digest,
+// with the page's hidden line about being offline shown.
+async function frontPage(request) {
+    try {
+        return await fetch(request);
+    } catch (error) {
+        const saved = await caches.match(SAVED_DIGEST);
+        if (!saved) throw error;
+        const html = await saved.text();
+        return new Response(html.replace('<p data-offline-note hidden', '<p data-offline-note'),
+            { headers: saved.headers });
+    }
+}
+
 self.addEventListener('install', event => {
     self.skipWaiting();
     event.waitUntil(saveDigest('/digest/today'));
@@ -67,6 +82,8 @@ self.addEventListener('fetch', event => {
     const digest = url.pathname.match(DIGEST_PATH);
     if (digest && event.request.mode === 'navigate') {
         event.respondWith(digestPage(event, digest[1]));
+    } else if (url.pathname === '/' && event.request.mode === 'navigate') {
+        event.respondWith(frontPage(event.request));
     } else if (ASSETS.includes(url.pathname)) {
         event.respondWith(fetch(event.request)
             .catch(async () => (await caches.match(url.pathname)) || Response.error()));

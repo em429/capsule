@@ -1959,6 +1959,11 @@ class TestDigest(CapsuleTestCase):
         for path in ("/digest/today", f"/digest/{paris_today().isoformat()}"):
             self.assertEqual(self.day_links(path), {"prev": "/digest/2026-01-05"}, path)
 
+    def test_digest_page_has_a_hidden_offline_note_for_the_service_worker(self):
+        page = self.client.get("/digest/today").get_data(as_text=True)
+        # sw.js shows the line by removing "hidden" from exactly this text.
+        self.assertIn("<p data-offline-note hidden", page)
+
     def test_digest_page_names_its_day_for_the_offline_copy(self):
         # The service worker reads this to keep the latest digest, not the last one looked at.
         self.store_digest_days("2026-01-02")
