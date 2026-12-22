@@ -1708,7 +1708,7 @@ class TestReadTimeOnPages(CapsuleTestCase):
 
 class TestNavigation(CapsuleTestCase):
     PRIMARY = ["/", "/books", "/favorites", "/due", "/digest/today", "/search"]
-    MORE = ["/freeform", "/highlights_with_notes", "/tags", "/archived", "/stats"]
+    MORE = ["/freeform", "/highlights_with_notes", "/tags", "/archived", "/trash", "/stats"]
 
     def page(self, path):
         response = self.client.get(path)
@@ -2083,7 +2083,7 @@ class TestFreeform(CapsuleTestCase):
         self.csrf_headers()
         return self.client.post(f"/freeform/{highlight_id}/delete", data={"csrf_token": token})
 
-    def test_delete_removes_the_highlight_and_what_was_stored_about_it(self):
+    def test_delete_takes_the_highlight_out_of_its_collection(self):
         self.add()
         self.add(text="Keep this one")
         ids = {a["text"]: a["id"] for a in self.only_collection()[1]["annotations"]}
@@ -2095,8 +2095,6 @@ class TestFreeform(CapsuleTestCase):
 
         self.assertEqual((response.status_code, response.location), (302, "/freeform"))
         self.assertEqual([a["id"] for a in self.only_collection()[1]["annotations"]], [kept])
-        with app.app_context():
-            self.assertEqual(list(load_state()), [kept])
 
     def test_deleting_the_last_highlight_drops_the_collection(self):
         self.add()
@@ -2106,11 +2104,11 @@ class TestFreeform(CapsuleTestCase):
             self.assertEqual(get_freeform_annotations(), {})
         self.assertNotIn(b"Paper Book", self.client.get("/books").data)
 
-    def test_only_a_confirmed_post_with_the_token_deletes(self):
+    def test_only_a_post_with_the_token_deletes(self):
         self.add()
         highlight_id = self.only_collection()[1]["annotations"][0]["id"]
         page = self.client.get(f"/freeform/{highlight_id}/edit").get_data(as_text=True)
-        self.assertRegex(page, rf'action="/freeform/{highlight_id}/delete"[^>]*data-confirm="[^"]+"')
+        self.assertIn(f'action="/freeform/{highlight_id}/delete"', page)
         self.assertEqual(self.delete(highlight_id, token="wrong").status_code, 403)
         self.assertEqual(self.client.get(f"/freeform/{highlight_id}/delete").status_code, 405)
         self.assertEqual(self.delete("ff-missing").status_code, 404)

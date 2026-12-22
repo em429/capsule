@@ -17,6 +17,7 @@ from flask import current_app
 
 from app import context, history, related
 from app.review import SECONDS_PER_DAY, review_weight
+from app.freeform import get_trash
 from app.utils import (
     all_tags,
     archived_ids_json,
@@ -117,15 +118,21 @@ def _create_views(conn):
         """
 
     if attached:
-        books += " UNION ALL SELECT -id, title, kind, NULL FROM freeform.collections"
         # A highlight's source takes the chapter's place. A file that hasn't been
-        # written to since the column was added doesn't have it yet.
+        # written to since a column was added doesn't have it yet.
         columns = [row[1] for row in conn.execute("PRAGMA freeform.table_info(highlights)")]
+        # The trash is left out, and so is a collection with everything in it.
+        live, live_collections = "", ""
+        if "deleted_at" in columns:
+            live = "WHERE deleted_at IS NULL"
+            live_collections = f"WHERE id IN (SELECT collection_id FROM freeform.highlights {live})"
+        books += f" UNION ALL SELECT -id, title, kind, NULL FROM freeform.collections {live_collections}"
         source = "iif(source IS NULL, NULL, json_array(source))" if "source" in columns else "NULL"
         annotations += f"""
             UNION ALL
             SELECT id, -collection_id, NULL, timestamp, text, notes, NULL, NULL, NULL, NULL, {source}
             FROM freeform.highlights
+            {live}
             """
 
     conn.execute(f"CREATE TEMP VIEW all_books AS {books}")
@@ -502,8 +509,9 @@ def _tagged_ids(state, name):
 
 def count_tagged(name):
     """(highlights with the tag, how many of them are archived), to say what renaming or
-    deleting it touches. Archived ones count, since they change too."""
+    deleting it touches. Archived and trashed ones count, since they change too."""
     state = load_state()
+    tagged = _tagged_ids(state, name)
     rows = _fetch(
         """
         SELECT DISTINCT a.id
@@ -511,9 +519,10 @@ def count_tagged(name):
         WHERE a.highlighted_text != ''
           AND a.id IN (SELECT value FROM json_each(?));
         """,
-        (json.dumps(_tagged_ids(state, name)),),
+        (json.dumps(tagged),),
     )
-    return len(rows), sum(read_archived(state, row["id"]) for row in rows)
+    ids = {row["id"] for row in rows} | ({item["id"] for item in get_trash()} & set(tagged))
+    return len(ids), sum(read_archived(state, i) for i in ids)
 
 
 def get_tagged_annotations(name, favorite_filter=None):

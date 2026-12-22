@@ -414,27 +414,44 @@ async function smoke() {
     check((await page.locator('#books-list li').count()) === 1, 'Other items lists only the other collection');
     await shot('10-other-items.png');
 
-    // 12b. Delete a freeform highlight from its edit page. Saying no to the question keeps it.
+    // 12b. A deleted freeform highlight goes to the trash, from where it can be restored or
+    // deleted for good. Saying no to the question keeps it in the trash.
     await page.goto(base + '/freeform');
     await page.selectOption('#freeform-kind', 'other');
     await page.fill('#freeform-title', 'Scratch');
     await page.fill('#freeform-text', 'Typed by mistake');
     await page.click('form button[type="submit"]');
     const mistake = page.locator('.highlight', { hasText: 'Typed by mistake' });
-    await chooseFromMenu(mistake, 'a:has-text("edit highlight")');
-    await shot('19-freeform-delete.png');
+    const trashIt = async () => {
+      await chooseFromMenu(mistake, 'a:has-text("edit highlight")');
+      await page.click('text=Move to trash');
+      await page.waitForURL(/\/freeform$/);
+    };
+    await trashIt();
+    check((await mistake.count()) === 0, 'deleting takes it off the page');
+    await page.click('#more-menu summary');
+    await page.click('#more-menu >> text=trash');
+    await page.waitForURL(/\/trash$/);
+    const old = page.locator('button:has-text("delete items trashed over 30 days ago")');
+    check(await old.isDisabled(), 'nothing is old enough to sweep');
+    await page.click('button:has-text("restore")');
+    await page.waitForURL(/\/trash$/);
+    await page.goto(base + '/freeform');
+    check((await mistake.count()) === 1, 'restore brings it back');
+    await trashIt();
+    await page.goto(base + '/trash');
+    await shot('19-trash.png');
     const asked = page.waitForEvent('dialog').then(async (d) => {
       await d.dismiss();
       return d.message();
     });
-    await page.click('text=Delete highlight');
-    check((await asked).includes('cannot be undone'), 'delete asks first');
-    const kept = await context.request.get(base + '/freeform');
-    check((await kept.text()).includes('Typed by mistake'), 'saying no keeps the highlight');
+    await page.click('button:has-text("delete permanently")');
+    check((await asked).includes('cannot be undone'), 'deleting for good asks first');
+    await page.reload();
+    check((await page.getByText('Typed by mistake').count()) === 1, 'saying no keeps it in the trash');
     page.once('dialog', (d) => d.accept());
-    await page.click('text=Delete highlight');
-    await page.waitForURL(/\/freeform$/);
-    check((await mistake.count()) === 0, 'saying yes deletes the highlight');
+    await page.click('button:has-text("delete permanently")');
+    await page.getByText('The trash is empty.').waitFor();
 
     // 12c. A capture link from the phone's share sheet fills the form in, through the login.
     // The passage is in the fragment, which the server never sees. It goes last, so an
@@ -805,8 +822,7 @@ async function smoke() {
       'copy takes a freeform passage with its title, without the note');
     // Leaves the library as the later steps expect it.
     await chooseFromMenu(saying, 'a:has-text("edit highlight")');
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.click('text=Delete highlight');
+    await page.click('text=Move to trash');
     await saying.waitFor({ state: 'detached' });
 
     // 19f. A highlight can be shared as an image, drawn in the page.

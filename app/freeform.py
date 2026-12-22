@@ -1,5 +1,6 @@
 """Highlights that aren't in Calibre: books it doesn't have, and other things to remember.
 Also the notes added or edited in Capsule on Calibre's highlights (note_edits).
+Deleting a highlight only marks it (deleted_at): it sits in the trash until removed for good.
 
 They live in their own SQLite file (FREEFORM_DB), which the server writes to and
 deploy.sh never touches. Highlights are grouped into collections by (kind, title).
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS highlights (
     text TEXT NOT NULL,
     notes TEXT,
     timestamp REAL NOT NULL,
-    source TEXT  -- the article a highlight came from, when the collection is a category
+    source TEXT,  -- the article a highlight came from, when the collection is a category
+    deleted_at REAL  -- when it was put in the trash; NULL if it wasn't
 );
 CREATE TABLE IF NOT EXISTS note_edits (
     annot_id TEXT PRIMARY KEY,
@@ -46,10 +48,12 @@ def _connect():
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    # Files made before highlights had a source lack the column.
-    if "source" not in [row["name"] for row in conn.execute("PRAGMA table_info(highlights)")]:
-        with contextlib.suppress(sqlite3.OperationalError):  # another worker just added it
-            conn.execute("ALTER TABLE highlights ADD COLUMN source TEXT")
+    # Files made before highlights had a source, or a trash, lack the column.
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(highlights)")]
+    for name, kind in (("source", "TEXT"), ("deleted_at", "REAL")):
+        if name not in columns:
+            with contextlib.suppress(sqlite3.OperationalError):  # another worker just added it
+                conn.execute(f"ALTER TABLE highlights ADD COLUMN {name} {kind}")
     return conn
 
 
@@ -79,7 +83,7 @@ def get_highlight(highlight_id):
     with closing(_connect()) as conn:
         row = conn.execute(
             "SELECT h.id, h.text, h.notes, c.kind, c.title FROM highlights h"
-            " JOIN collections c ON c.id = h.collection_id WHERE h.id = ?",
+            " JOIN collections c ON c.id = h.collection_id WHERE h.id = ? AND h.deleted_at IS NULL",
             (highlight_id,),
         ).fetchone()
     return dict(row) if row else None
@@ -113,11 +117,54 @@ def save_note_edit(annot_id, note, calibre_note):
             )
 
 
-def delete_highlight(highlight_id):
+def trash_highlight(highlight_id):
     with closing(_connect()) as conn, conn:
-        conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
+        conn.execute(
+            "UPDATE highlights SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+            (time.time(), highlight_id),
+        )
+
+
+def get_trash():
+    """The highlights in the trash, the latest deleted first."""
+    if not os.path.exists(current_app.config["FREEFORM_DB"]):
+        return []
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            "SELECT h.id, h.text, h.notes, h.deleted_at, h.collection_id, c.kind, c.title"
+            " FROM highlights h JOIN collections c ON c.id = h.collection_id"
+            " WHERE h.deleted_at IS NOT NULL ORDER BY h.deleted_at DESC"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def restore_highlight(highlight_id):
+    """Take a highlight out of the trash. False if it isn't in it."""
+    if not os.path.exists(current_app.config["FREEFORM_DB"]):
+        return False
+    with closing(_connect()) as conn, conn:
+        return conn.execute(
+            "UPDATE highlights SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+            (highlight_id,),
+        ).rowcount > 0
+
+
+def delete_trashed(highlight_ids):
+    """Delete these highlights for good and return the ids that went. Only what is in
+    the trash can go."""
+    if not os.path.exists(current_app.config["FREEFORM_DB"]):
+        return []
+    with closing(_connect()) as conn, conn:
+        gone = [
+            highlight_id for highlight_id in highlight_ids
+            if conn.execute(
+                "DELETE FROM highlights WHERE id = ? AND deleted_at IS NOT NULL", (highlight_id,)
+            ).rowcount
+        ]
         _drop_empty_collections(conn)
+    return gone
 
 
 def _drop_empty_collections(conn):
+    # A trashed highlight keeps its collection, to be restored into.
     conn.execute("DELETE FROM collections WHERE id NOT IN (SELECT collection_id FROM highlights)")

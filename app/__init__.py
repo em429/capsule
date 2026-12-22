@@ -2,6 +2,7 @@ import hmac
 import math
 import re
 import secrets
+import time
 from datetime import date
 
 from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
@@ -48,6 +49,7 @@ from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
 NOTE_LIMIT = 20000  # characters
+TRASH_OLD_DAYS = 30
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -483,9 +485,69 @@ def freeform_edit(highlight_id):
 def freeform_delete(highlight_id):
     if freeform_store.get_highlight(highlight_id) is None:
         abort(404)
-    freeform_store.delete_highlight(highlight_id)
-    forget_state(highlight_id)
+    freeform_store.trash_highlight(highlight_id)
     return redirect(url_for("freeform"))
+
+
+def _trashed_before(items, cutoff):
+    return [item for item in items if item["deleted_at"] < cutoff]
+
+
+def _old_summary(items):
+    """What the "delete old" button would remove, in words, such as "3 highlights" and
+    "2 books"."""
+    def count(number, noun):
+        return f"{number} {noun}{'' if number == 1 else 's'}"
+
+    places = [
+        count(len(ids), noun)
+        for kind, noun in (("book", "book"), ("other", "other item"))
+        if (ids := {item["collection_id"] for item in items if item["kind"] == kind})
+    ]
+    return count(len(items), "highlight"), " and ".join(places)
+
+
+@app.route("/trash", methods=["GET"])
+def trash():
+    items = freeform_store.get_trash()
+    # The cutoff goes with the form, so that no more is deleted than was counted here.
+    cutoff = time.time() - TRASH_OLD_DAYS * 86400
+    old = _trashed_before(items, cutoff)
+    return render_template(
+        "trash.html", items=items, kinds=freeform_store.KINDS, cutoff=cutoff, days=TRASH_OLD_DAYS,
+        old=_old_summary(old) if old else None,
+    )
+
+
+def _delete_for_good(highlight_ids):
+    gone = freeform_store.delete_trashed(highlight_ids)
+    forget_state(gone)
+    return gone
+
+
+@app.route("/trash/<highlight_id>/restore", methods=["POST"])
+def trash_restore(highlight_id):
+    if not freeform_store.restore_highlight(highlight_id):
+        abort(404)
+    return redirect(url_for("trash"))
+
+
+@app.route("/trash/<highlight_id>/delete", methods=["POST"])
+def trash_delete(highlight_id):
+    if not _delete_for_good([highlight_id]):
+        abort(404)
+    return redirect(url_for("trash"))
+
+
+@app.route("/trash/delete_old", methods=["POST"])
+def trash_delete_old():
+    before = request.form.get("before", type=float)
+    if before is None or not math.isfinite(before):
+        abort(400)
+    before = min(before, time.time() - TRASH_OLD_DAYS * 86400)
+    old = _trashed_before(freeform_store.get_trash(), before)
+    _delete_for_good([item["id"] for item in old])
+    return redirect(url_for("trash"))
 
 
 def _position(annotations, requested, one_book):

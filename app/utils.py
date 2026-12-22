@@ -210,9 +210,14 @@ def save_place(annotation_id):
     update_state(change)
 
 
-def forget_state(annotation_id):
-    """Drop everything stored about a highlight that has been deleted."""
-    update_state(lambda state: state.pop(str(annotation_id), None))
+def forget_state(annotation_ids):
+    """Drop everything stored about highlights that have been deleted for good."""
+
+    def change(state):
+        for annotation_id in annotation_ids:
+            state.pop(str(annotation_id), None)
+
+    update_state(change)
 
 
 MAX_TAG_LENGTH = 50
