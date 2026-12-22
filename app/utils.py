@@ -104,6 +104,30 @@ def archived_ids_json(state):
     return json.dumps([key for key, entry in state.items() if entry.get("archived")])
 
 
+# Highlights with this tag are words to look up. Nothing resurfaces them or counts them with
+# the rest; the places that list what was asked for still do.
+VOCABULARY_TAG = "vocabulary"
+
+
+def is_vocabulary(tags):
+    return any(fold_text(tag) == VOCABULARY_TAG for tag in tags)
+
+
+def read_vocabulary(state, annotation_id):
+    return is_vocabulary(read_tags(state, annotation_id))
+
+
+def vocabulary_ids(state):
+    return [key for key in state if read_vocabulary(state, key)]
+
+
+def not_resurfaced_ids_json(state):
+    """Archived and vocabulary ids, the parameter for models.NOT_ARCHIVED in queries that
+    resurface highlights or count them on the stats page."""
+    archived = json.loads(archived_ids_json(state))
+    return json.dumps(sorted({*archived, *vocabulary_ids(state)}))
+
+
 def read_count(state, annotation_id):
     """How many times the annotation has been marked read. Entries written before
     this counter existed count as one mark if they have a last_read."""
