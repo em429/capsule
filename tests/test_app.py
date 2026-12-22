@@ -968,6 +968,26 @@ class TestFocusedViewStar(CapsuleTestCase):
         self.assertTrue(self.star_on(self.page("/stats")))
 
 
+class TestBookPageAuthors(CapsuleTestCase):
+    def authors_line(self, book_id):
+        response = self.client.get(f"/book/{book_id}")
+        self.assertEqual(response.status_code, 200)
+        found = re.search(r"</h1>\s*<p[^>]*data-book-authors[^>]*>(.*?)</p>", response.get_data(as_text=True), re.S)
+        return found and unescape(found.group(1)).strip()
+
+    def test_authors_are_under_the_title(self):
+        self.assertEqual(self.authors_line(BOOK_TWO), "Örkény Example & Sample, Jr.")
+
+    def test_no_line_for_a_book_without_an_author(self):
+        self.assertIsNone(self.authors_line(BOOK_THREE))
+
+    def test_no_line_for_an_other_collection(self):
+        with app.app_context():
+            add_highlight("other", "Clippings", "A saved line")
+            book_id = next(b["book_id"] for b in get_books_with_annotations() if b["kind"] == "other")
+        self.assertIsNone(self.authors_line(book_id))
+
+
 class TestShareButton(CapsuleTestCase):
     """What script.js draws a highlight's share image from: the card's text and its button."""
 
