@@ -312,7 +312,7 @@ document.addEventListener('click', function(e) {
 
 // Capture links
 //////////////////
-// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&text=… (see the README).
+// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&tags=…&text=… (see the README).
 // The passage is in the fragment, which never reaches the server: no limit on its length,
 // and it stays out of the access log. text comes last and runs to the end, so an & or +
 // that wasn't encoded doesn't cut it short.
@@ -349,7 +349,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!form) return;
     const fields = captureFields(window.location.hash);
     if (!fields.text) return;
-    for (const name of ['kind', 'title', 'text', 'notes']) {
+    for (const name of ['kind', 'title', 'text', 'notes', 'tags']) {
         // An unknown type would leave the list with nothing picked.
         if (!fields[name] || (name === 'kind' && !['book', 'other'].includes(fields[name]))) continue;
         form.elements[name].value = fields[name];

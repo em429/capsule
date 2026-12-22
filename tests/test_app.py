@@ -49,7 +49,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_archived, toggle_favorite, update_last_read, split_matches
+from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_archived, toggle_favorite, update_last_read, split_matches, all_tags
 import random
 
 def _uid(row_id):
@@ -2397,11 +2397,40 @@ class TestArchive(CapsuleTestCase):
 
 
 class TestFreeform(CapsuleTestCase):
-    def add(self, kind="book", title="Paper Book", text="From paper", notes=""):
+    def add(self, kind="book", title="Paper Book", text="From paper", notes="", tags=""):
         self.csrf_headers()
         return self.client.post("/freeform", data={
             "csrf_token": "test-csrf-token", "kind": kind, "title": title, "text": text, "notes": notes,
+            "tags": tags,
         })
+
+    def stored_tags(self):
+        with app.app_context():
+            return all_tags(load_state())
+
+    def test_tags_typed_with_a_new_highlight_are_put_on_it(self):
+        self.assertEqual(self.add(tags=" memory,  slow  reading ,Memory").status_code, 302)
+        self.assertEqual(self.stored_tags(), ["memory", "slow reading"])
+        self.assertIn("From paper", self.client.get("/tag?name=slow reading").get_data(as_text=True))
+
+    def test_vocabulary_keeps_its_tag_beside_typed_ones(self):
+        self.add(kind="other", title="Vocabulary", tags="latin")
+        self.assertEqual(self.stored_tags(), ["latin", "vocabulary"])
+
+    def test_too_long_a_tag_saves_nothing_and_keeps_what_was_typed(self):
+        response = self.add(tags="x" * 51)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("x" * 51, response.get_data(as_text=True))
+        self.assertNotIn("From paper", self.client.get("/search?q=paper").get_data(as_text=True).split("<main")[1]
+                         .replace('value="paper"', ""))
+        self.assertEqual(self.stored_tags(), [])
+
+    def test_the_edit_page_has_no_tags_field(self):
+        self.add(tags="memory")
+        with app.app_context():
+            annot_id = next(iter(load_state()))
+        self.assertIn('id="freeform-tags"', self.client.get("/freeform").get_data(as_text=True))
+        self.assertNotIn('id="freeform-tags"', self.client.get(f"/freeform/{annot_id}/edit").get_data(as_text=True))
 
     def only_collection(self):
         with app.app_context():

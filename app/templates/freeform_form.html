@@ -1,4 +1,5 @@
-{% macro freeform_fields(values, titles) %}
+{# with_tags is for adding; an existing highlight's tags are changed on its card. #}
+{% macro freeform_fields(values, titles, with_tags=False) %}
 {% set input_classes = "w-full px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 dark:placeholder:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500" %}
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <div class="flex space-x-2">
@@ -19,4 +20,9 @@
 <textarea id="freeform-text" name="text" required maxlength="20000" rows="4" placeholder="What do you want to remember?" class="{{ input_classes }}">{{ values.get('text', '') }}</textarea>
 <label for="freeform-notes" class="sr-only">Note</label>
 <textarea id="freeform-notes" name="notes" maxlength="20000" rows="2" placeholder="Note (optional)" class="{{ input_classes }}">{{ values.get('notes') or '' }}</textarea>
+{% if with_tags %}
+<label for="freeform-tags" class="sr-only">Tags</label>
+<input id="freeform-tags" name="tags" list="tag-options" autocomplete="off" autocapitalize="off"
+       placeholder="Tags, separated by commas (optional)" value="{{ values.get('tags', '') }}" class="{{ input_classes }}">
+{% endif %}
 {% endmacro %}

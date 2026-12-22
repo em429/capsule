@@ -130,7 +130,7 @@ A Shortcut can send selected text to the freeform form, so you only add a title 
 
 Select a passage, tap **Share**, and pick **Add to Capsule**. The form opens in Safari, which asks you to log in the first time (the home-screen app's login isn't shared with it).
 
-The link takes `kind` (`book` or `other`), `title`, `notes` and `text`, all after a `#`, so the passage is never sent in the address and has no length limit on the way in. `text` must come last: everything after `text=` is the passage. For a shortcut that always files under one category, add `title=Quotes&` before `text=`. Nothing is saved until you tap **Add**.
+The link takes `kind` (`book` or `other`), `title`, `notes`, `tags` (comma-separated) and `text`, all after a `#`, so the passage is never sent in the address and has no length limit on the way in. `text` must come last: everything after `text=` is the passage. For a shortcut that always files under one category, add `title=Quotes&` before `text=`. Nothing is saved until you tap **Add**.
 
 ### Highlights in context
 

@@ -470,7 +470,7 @@ def _freeform_form():
     """The submitted add/edit fields, and what is wrong with them (or None)."""
     values = {
         name: request.form.get(name, "").replace("\r\n", "\n").strip()
-        for name in ("kind", "title", "text", "notes")
+        for name in ("kind", "title", "text", "notes", "tags")
     }
     if values["kind"] not in freeform_store.KINDS:
         return values, "Pick a type."
@@ -478,6 +478,8 @@ def _freeform_form():
         return values, "A title and some text are required."
     if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > NOTE_LIMIT:
         return values, "That is too long."
+    if any(len(name) > MAX_TAG_LENGTH for name in clean_tags(values["tags"])):
+        return values, f"A tag can be at most {MAX_TAG_LENGTH} characters."
     return values, None
 
 
@@ -508,7 +510,11 @@ def freeform():
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform.html", values, error)
-    _tag_vocabulary(freeform_store.add_highlight(**values), values["title"])
+    tags = clean_tags(values.pop("tags"))
+    highlight_id = freeform_store.add_highlight(**values)
+    if tags:
+        add_tags(highlight_id, tags)
+    _tag_vocabulary(highlight_id, values["title"])
     # Keep the type and title filled in, for the next passage from the same source.
     return redirect(url_for("freeform", kind=values["kind"], title=values["title"]))
 
@@ -523,6 +529,7 @@ def freeform_edit(highlight_id):
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform_edit.html", values, error)
+    del values["tags"]  # changed from the card's "edit tags", not here
     freeform_store.update_highlight(highlight_id, **values)
     _tag_vocabulary(highlight_id, values["title"])
     return redirect(url_for("freeform"))
