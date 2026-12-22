@@ -2016,7 +2016,7 @@ class TestFreeform(CapsuleTestCase):
             "csrf_token": "test-csrf-token", "kind": "other", "title": "Salt & Pepper #2",
             "text": "From paper", "notes": "margin",
         }).get_data(as_text=True)
-        form = page.split('<form method="post" action="/freeform"')[1].split("</form>")[0]
+        form = page.split('<form method="post" action="/freeform#"')[1].split("</form>")[0]
         self.assertIn('<option value="other" selected>', form)
         self.assertIn('value="Salt &amp; Pepper #2"', form)
         self.assertNotIn("From paper", form)

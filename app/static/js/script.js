@@ -179,6 +179,53 @@ document.addEventListener('click', function(e) {
         .catch(reportSaveFailure);
 });
 
+// Capture links
+//////////////////
+// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&text=… (see the README).
+// The passage is in the fragment, which never reaches the server: no limit on its length,
+// and it stays out of the access log. text comes last and runs to the end, so an & or +
+// that wasn't encoded doesn't cut it short.
+function decodeFragment(value) {
+    // A stray % (as in "50% off") is kept as it is.
+    return value.replace(/(%[0-9a-f]{2})+/gi, encoded => {
+        try {
+            return decodeURIComponent(encoded);
+        } catch (error) {
+            return encoded;
+        }
+    });
+}
+
+function captureFields(fragment) {
+    const fields = {};
+    let rest = fragment.replace(/^#/, '');
+    while (rest) {
+        const end = rest.startsWith('text=') ? -1 : rest.indexOf('&');
+        const pair = end === -1 ? rest : rest.slice(0, end);
+        rest = end === -1 ? '' : rest.slice(end + 1);
+        const equals = pair.indexOf('=');
+        if (equals > 0) fields[pair.slice(0, equals)] = decodeFragment(pair.slice(equals + 1));
+    }
+    return fields;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // The login form keeps the fragment, so a capture survives having to log in first.
+    const login = document.querySelector('form[data-keep-fragment]');
+    if (login) login.action += window.location.hash;
+
+    const form = document.querySelector('form[data-capture]');
+    if (!form) return;
+    const fields = captureFields(window.location.hash);
+    if (!fields.text) return;
+    for (const name of ['kind', 'title', 'text', 'notes']) {
+        // An unknown type would leave the list with nothing picked.
+        if (!fields[name] || (name === 'kind' && !['book', 'other'].includes(fields[name]))) continue;
+        form.elements[name].value = fields[name];
+    }
+    if (!fields.title) form.elements.title.focus();
+});
+
 // Filter dropdown
 //////////////////
 // Not every page has the filter menu (see base.html), so each element is checked before use.

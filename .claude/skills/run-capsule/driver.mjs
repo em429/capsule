@@ -436,6 +436,36 @@ async function smoke() {
     await page.waitForURL(/\/freeform$/);
     check((await mistake.count()) === 0, 'saying yes deletes the highlight');
 
+    // 12c. A capture link from the phone's share sheet fills the form in, through the login.
+    // The passage is in the fragment, which the server never sees. It goes last, so an
+    // unencoded & or + in it is not lost.
+    const stranger = await browser.newContext();
+    const capture = await stranger.newPage();
+    const passage = `Shared from the phone: Tom & Jerry + 50% more, \u0151\nsecond line. ${'long '.repeat(2000)}end`;
+    await capture.goto(`${base}/freeform#kind=other&title=Shared%20things&notes=a%20note&text=Shared%20from%20the%20phone:%20Tom & Jerry + 50% more, %C5%91%0Asecond line. ${'long '.repeat(2000)}end`);
+    await capture.fill('input[name="username"]', authUser);
+    await capture.fill('input[name="password"]', 'wrong');
+    await capture.click('button:has-text("Log in")');
+    await capture.waitForSelector('text=Wrong username or password.');
+    await capture.fill('input[name="username"]', authUser);
+    await capture.fill('input[name="password"]', authPassword);
+    await capture.click('button:has-text("Log in")');
+    await capture.waitForSelector('#freeform-text');
+    check((await capture.inputValue('#freeform-text')) === passage, 'the capture link fills in the passage after logging in');
+    check((await capture.inputValue('#freeform-title')) === 'Shared things', 'and the title');
+    check((await capture.inputValue('#freeform-kind')) === 'other', 'and the type');
+    check((await capture.inputValue('#freeform-notes')) === 'a note', 'and the note');
+    await capture.screenshot({ path: join(paths.shots, '36-capture.png') });
+    await capture.click('button:has-text("Add")');
+    await capture.waitForURL(/\/freeform\?/);
+    check((await capture.inputValue('#freeform-text')) === '', 'the form is empty after saving a capture');
+    check((await capture.locator('text=Tom & Jerry + 50% more').count()) === 1, 'the capture is saved');
+    // Without a title the cursor waits there, the one thing left to type.
+    await capture.goto(base + '/freeform#text=No%20title%20yet');
+    await capture.reload();
+    check((await capture.evaluate(() => document.activeElement.id)) === 'freeform-title', 'a capture without a title asks for it');
+    await stranger.close();
+
     // 13. Tap a highlight's text to see it in the book: focused view with the surrounding text.
     const marked = () => page.locator('[data-excerpt] mark').innerText();
     await page.goto(base + '/book/2');
