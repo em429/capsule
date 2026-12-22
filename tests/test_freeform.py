@@ -5,7 +5,9 @@ import sqlite3
 
 from app import app
 from app.freeform import add_highlight
-from app.models import get_focus_sequence, get_freeform_annotations, get_recent_books, get_review_stats
+from app.models.books import get_recent_books
+from app.models.lists import get_focus_sequence, get_freeform_annotations
+from app.models.stats import get_review_stats
 from app.utils import all_tags, load_state
 from tests.helpers import CapsuleTestCase
 

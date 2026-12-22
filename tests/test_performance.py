@@ -4,7 +4,8 @@ import re
 import unittest
 from unittest import mock
 
-from app import app, models
+from app import app
+from app.models import db, indexes, similar
 from app.freeform import add_highlight
 from app.utils import add_tags, fold_text, toggle_archived, toggle_favorite
 from tests.helpers import (
@@ -13,7 +14,7 @@ from tests.helpers import (
 )
 
 
-@mock.patch("app.PAGE_SIZE", 2)
+@mock.patch("app.listing.PAGE_SIZE", 2)
 class TestPagedLists(CapsuleTestCase):
     def page(self, url):
         response = self.client.get(url)
@@ -95,7 +96,7 @@ class TestIndexes(CapsuleTestCase):
         with app.app_context():
             add_highlight(kind="book", title="Paper", text="Örkény wrote this", notes="")
         self.client.get("/search?q=orkeny")
-        with mock.patch("app.models.fold_text", wraps=fold_text) as folding:
+        with mock.patch("app.models.db.fold_text", wraps=fold_text) as folding:
             page = self.client.get("/search?q=orkeny")
         self.assertIn(b"wrote this", page.data)
         folded = [call.args[0] for call in folding.call_args_list]
@@ -109,20 +110,20 @@ class TestIndexes(CapsuleTestCase):
 
     def test_prepared_indexes_are_not_built_again_by_a_request(self):
         with app.app_context():
-            models.build_indexes()
+            indexes.build_indexes()
         with mock.patch("app.related.build_index") as related_build:
             self.client.get(f"/focused?annotation_id={THIRD_BOOK_ID}")
             with app.app_context():
-                models.build_indexes()
+                indexes.build_indexes()
         related_build.assert_not_called()
 
     def test_indexes_are_built_again_after_a_change(self):
         with app.app_context():
-            models.build_indexes()
+            indexes.build_indexes()
             new_id = add_highlight(kind="book", title="Paper", text="Later passage", notes="")
-            models.build_indexes()
-            self.assertIn(new_id, models._related_cache.get().book_of)
-            self.assertIn("Later passage", models._folded_cache.get())
+            indexes.build_indexes()
+            self.assertIn(new_id, similar.related_cache.get().book_of)
+            self.assertIn("Later passage", db.folded_cache.get())
 
 
 class TestStaticCaching(CapsuleTestCase):

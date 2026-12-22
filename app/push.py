@@ -21,7 +21,7 @@ from flask import current_app
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
-from app.models import get_digest_annotations
+from app.models.digest import get_digest_annotations
 from app.utils import load_push, read_setting, update_push
 
 CHECK_SECONDS = 60

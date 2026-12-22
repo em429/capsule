@@ -6,7 +6,7 @@ once purged it stays hidden, and tools/delete_from_calibre.py deletes it there a
 
 They live in their own SQLite file (FREEFORM_DB), which the server writes to and
 deploy.sh never touches. Highlights are grouped into collections by (kind, title).
-models.py reads them through its views, where a collection is a "book" whose id is
+app/models reads them through its views, where a collection is a "book" whose id is
 the collection id negated.
 """
 import contextlib

@@ -7,7 +7,7 @@ from html import unescape
 
 from app import app
 from app.freeform import add_highlight
-from app.models import get_freeform_annotations
+from app.models.lists import get_freeform_annotations
 from app.utils import load_state
 from tests.helpers import CapsuleTestCase
 

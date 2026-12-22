@@ -6,7 +6,7 @@ from datetime import datetime
 from unittest import mock
 
 from app import app
-from app.models import years_before
+from app.models.reviewing import years_before
 from app.utils import exact_time, load_state, time_ago, to_datetime
 from tests.helpers import BOOK_ONE, BOOK_TWO, CapsuleTestCase, FAVORITE_ID, NOTE_ID, shown_date
 

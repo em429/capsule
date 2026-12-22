@@ -14,9 +14,9 @@
     {% endif %}
   </p>
   {% if archived %}
-  <a href="{{ url_for('archived') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to archived</a>
+  <a href="{{ url_for('library.archived') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to archived</a>
   {% else %}
-  <a href="{{ url_for('index') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to random</a>
+  <a href="{{ url_for('library.index') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to random</a>
   {% endif %}
 </div>
 {% endblock %}

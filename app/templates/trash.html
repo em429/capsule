@@ -4,7 +4,7 @@
 <h2 class="mb-4 ml-2 text-2xl font-bold text-sky-700 dark:text-sky-400">Trash</h2>
 
 {% if items %}
-<form method="post" action="{{ url_for('trash_delete_old') }}" class="mb-6 ml-2"
+<form method="post" action="{{ url_for('trash.trash_delete_old') }}" class="mb-6 ml-2"
       {% if old %}data-confirm="Permanently delete {{ old[0] }} trashed more than {{ days }} days ago, across {{ old[1] }}? {% if old_in_calibre %}{{ old_in_calibre }} of them will also be deleted from your Calibre library at the next deploy. {% endif %}This cannot be undone. Are you sure?"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="before" value="{{ cutoff }}">
@@ -28,11 +28,11 @@
     <div class="flex flex-wrap gap-x-4 gap-y-2 justify-between items-center mt-3 text-sm">
       <span class="text-slate-500 dark:text-slate-400" title="{{ item.deleted_at | exact_time }}">deleted {{ item.deleted_at | time_ago }}</span>
       <div class="flex gap-4">
-        <form method="post" action="{{ url_for('trash_restore', highlight_id=item.id) }}">
+        <form method="post" action="{{ url_for('trash.trash_restore', highlight_id=item.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="py-1 text-sky-700 hover:underline dark:text-sky-400">restore</button>
         </form>
-        <form method="post" action="{{ url_for('trash_delete', highlight_id=item.id) }}"
+        <form method="post" action="{{ url_for('trash.trash_delete', highlight_id=item.id) }}"
               data-confirm="Delete this highlight permanently?{% if item.book_id > 0 %} It will also be deleted from your Calibre library at the next deploy.{% endif %} This cannot be undone.">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="py-1 text-rose-700 hover:underline dark:text-rose-300">delete permanently</button>

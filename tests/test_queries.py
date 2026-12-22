@@ -7,21 +7,14 @@ import threading
 from collections import Counter
 from unittest import mock
 
-from app import app, models, utils
+from app import app, utils
+from app.models import highlights, lists, tags
 from app.freeform import add_highlight
-from app.models import (
-    get_book_annotations,
-    get_books_with_annotations,
-    get_db_connection,
-    get_due_annotations,
-    get_favorited_annotations,
-    get_flashback_annotations,
-    get_focus_sequence,
-    get_freeform_annotations,
-    get_or_create_digest,
-    get_random_annotations,
-    get_recent_books,
-)
+from app.models.books import get_book_annotations, get_books_with_annotations, get_recent_books
+from app.models.db import get_db_connection
+from app.models.digest import get_or_create_digest
+from app.models.lists import get_favorited_annotations, get_focus_sequence, get_freeform_annotations
+from app.models.reviewing import get_due_annotations, get_flashback_annotations, get_random_annotations
 from app.utils import (
     add_tags,
     digest_today,
@@ -186,13 +179,13 @@ class TestAnnotationShape(CapsuleTestCase):
             found = {
                 "book": get_book_annotations(BOOK_TWO)["annotations"][0],
                 "favorites": first(get_favorited_annotations()),
-                "archived": first(models.get_archived_annotations()),
+                "archived": first(lists.get_archived_annotations()),
                 "freeform": first(get_freeform_annotations()),
-                "notes": first(models.get_highlights_with_notes()),
-                "tag": first(models.get_tagged_annotations("theme")[1]),
-                "search": models.search_annotations("note")[0],
+                "notes": first(lists.get_highlights_with_notes()),
+                "tag": first(tags.get_tagged_annotations("theme")[1]),
+                "search": lists.search_annotations("note")[0],
                 "due": get_due_annotations()[1][0],
-                "single": models.get_highlight_source(NOTE_ID),
+                "single": highlights.get_highlight_source(NOTE_ID),
             }
 
         for view, annotation in found.items():
@@ -241,7 +234,7 @@ class TestPerformanceAndResources(CapsuleTestCase):
     def test_list_query_reads_state_file_once(self):
         with app.app_context():
             toggle_favorite(FAVORITE_ID)
-            with mock.patch("app.models.load_state", wraps=load_state) as spy:
+            with mock.patch("app.models.lists.load_state", wraps=load_state) as spy:
                 get_focus_sequence()
                 get_favorited_annotations()
         self.assertEqual(spy.call_count, 2)  # once per query, not once per row
@@ -254,7 +247,7 @@ class TestPerformanceAndResources(CapsuleTestCase):
             opened.append(conn)
             return conn
 
-        with mock.patch("app.models.get_db_connection", side_effect=tracking_connection), \
+        with mock.patch("app.models.db.get_db_connection", side_effect=tracking_connection), \
                 app.app_context():
             get_books_with_annotations()
         self.assertTrue(opened)

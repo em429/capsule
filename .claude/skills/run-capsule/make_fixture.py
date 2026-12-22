@@ -2,7 +2,7 @@
 
 Usage: venv/bin/python .claude/skills/run-capsule/make_fixture.py <path-to-new-db> <path-to-new-context-db>
 
-Reuses the fixture builder from tests/test_app.py so the browser run and the
+Reuses the fixture builder from tests/helpers.py so the browser run and the
 unit tests share one definition of the sample library.
 """
 import os
@@ -14,7 +14,7 @@ repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 sys.path.insert(0, repo)
 
 from app import context  # noqa: E402
-from tests.test_app import BOOK_TWO, create_database  # noqa: E402
+from tests.helpers import BOOK_TWO, create_database  # noqa: E402
 
 
 def create_context(path):

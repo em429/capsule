@@ -10,12 +10,12 @@
 
 <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">Overview</h2>
 <div class="grid grid-cols-2 gap-3 mb-8">
-  <a href="{{ url_for('books_list') }}" class="{{ link_card }}"><p class="{{ label }}">Highlights →</p><p class="{{ value }}">{{ s.total }}</p></a>
+  <a href="{{ url_for('library.books_list') }}" class="{{ link_card }}"><p class="{{ label }}">Highlights →</p><p class="{{ value }}">{{ s.total }}</p></a>
   <div class="{{ card }}"><p class="{{ label }}">Read at least once</p><p class="{{ value }}">{{ s.read }} <span class="text-sm font-normal">({{ '%.0f' | format(100 * s.read / s.total) if s.total else 0 }}%)</span></p></div>
-  <a href="{{ url_for('due') }}" class="{{ link_card }}"><p class="{{ label }}">Due for review →</p><p class="{{ value }}">{{ s.due }}</p></a>
-  <a href="{{ url_for('favorites') }}" class="{{ link_card }}"><p class="{{ label }}">Favorites →</p><p class="{{ value }}">{{ s.favorites }}</p></a>
-  <a href="{{ url_for('archived') }}" class="{{ link_card }}"><p class="{{ label }}">Archived →</p><p class="{{ value }}">{{ s.archived }}</p><p class="{{ label }}">Not counted in other numbers</p></a>
-  <a href="{{ url_for('tag_page', name=vocabulary_tag) }}" class="{{ link_card }}"><p class="{{ label }}">Vocabulary →</p><p class="{{ value }}">{{ s.vocabulary }}</p><p class="{{ label }}">Not counted in other numbers</p></a>
+  <a href="{{ url_for('review.due') }}" class="{{ link_card }}"><p class="{{ label }}">Due for review →</p><p class="{{ value }}">{{ s.due }}</p></a>
+  <a href="{{ url_for('library.favorites') }}" class="{{ link_card }}"><p class="{{ label }}">Favorites →</p><p class="{{ value }}">{{ s.favorites }}</p></a>
+  <a href="{{ url_for('library.archived') }}" class="{{ link_card }}"><p class="{{ label }}">Archived →</p><p class="{{ value }}">{{ s.archived }}</p><p class="{{ label }}">Not counted in other numbers</p></a>
+  <a href="{{ url_for('tags.tag_page', name=vocabulary_tag) }}" class="{{ link_card }}"><p class="{{ label }}">Vocabulary →</p><p class="{{ value }}">{{ s.vocabulary }}</p><p class="{{ label }}">Not counted in other numbers</p></a>
   <div class="{{ card }}"><p class="{{ label }}">Read in last 7 days</p><p class="{{ value }}">{{ s.read_last_7_days }}</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Read in last 30 days</p><p class="{{ value }}">{{ s.read_last_30_days }}</p></div>
   <div class="{{ card }}"><p class="{{ label }}">Total marks</p><p class="{{ value }}">{{ s.marks }}</p></div>

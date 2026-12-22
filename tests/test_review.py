@@ -6,7 +6,9 @@ import time
 from datetime import datetime
 
 from app import app
-from app.models import _weighted_pick_ids, get_review_stats, review_weight
+from app.models.reviewing import _weighted_pick_ids
+from app.models.stats import get_review_stats
+from app.review import review_weight
 from app.review import (
     MAX_INTERVAL_DAYS,
     MIN_WEIGHT,

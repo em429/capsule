@@ -8,7 +8,7 @@
   {{ favorites_notice() }}
   {% if total_due %}
   <p class="mb-4">
-    <a href="{{ url_for('review_session') }}" class="inline-block px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow hover:bg-sky-800">Start review session</a>
+    <a href="{{ url_for('review.review_session') }}" class="inline-block px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow hover:bg-sky-800">Start review session</a>
   </p>
   {% endif %}
   {% if total_due > annotations|length %}

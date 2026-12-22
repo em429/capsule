@@ -3,7 +3,7 @@
 {% from 'macros.html' import favorites_notice, filter_notice, page_links %}
 {% block content %}
 {% set input_classes = "w-full px-3 py-2 rounded border shadow-sm text-slate-700 bg-white border-slate-300 placeholder:text-slate-400 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 dark:placeholder:text-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-500" %}
-<form method="get" action="{{ url_for('search') }}" role="search" class="mb-8 space-y-3">
+<form method="get" action="{{ url_for('library.search') }}" role="search" class="mb-8 space-y-3">
   {# Searching again keeps the filters that are on. #}
   {% for name, value in filter_args().items() %}
   <input type="hidden" name="{{ name }}" value="{{ value }}">

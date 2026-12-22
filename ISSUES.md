@@ -10,23 +10,13 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ## Bugs
 
-- **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models._create_views`, so that every query gets it. (E2, V low)
+- **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models.db._create_views`, so that every query gets it. (E2, V low)
 - **The offline digest is not confirmed to work on a phone.** (E2, V mid) The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
 
 ## Improvements
 
 Delete an item when it is done.
-
-### Refactors
-
-| Change | E | V |
-|---|---|---|
-| Retire one-time code once it has done its job: `app/migrate.py` (after checking the server's state file has no row-id keys), `app/seed.py`, `tools/import_readwise.py`. | 1 | mid |
-| Split the routes in `app/__init__.py` into blueprints, and `models.py` by what it serves. | 3 | low |
-| Split `tests/test_app.py` (2,400 lines) by feature, with the fixture in one module. | 2 | low |
-| "open in Calibre" assumes the library folder is named `books` (`generate_calibre_url`). Make it a setting, for when the folder moves or is renamed. | 1 | low |
-| Small cleanups: `url_for` instead of hardcoded `/book/`, move the CSS that `script.js` injects into `input.css`, remove the unused `get_last_read`. | 1 | low |
 
 ## Feature roadmap
 

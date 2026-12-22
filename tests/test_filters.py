@@ -72,7 +72,7 @@ class TestPageFilters(CapsuleTestCase):
         html = self.page("/search?q=highlight&fav=yes")
         self.assertIn('<input type="hidden" name="fav" value="yes"', html)
 
-    @mock.patch("app.PAGE_SIZE", 2)
+    @mock.patch("app.listing.PAGE_SIZE", 2)
     def test_result_pages_keep_the_filters(self):
         html = self.page("/search?q=highlight&fav=no")
         href = re.search(r'<a href="([^"]*)" rel="next"', html).group(1)

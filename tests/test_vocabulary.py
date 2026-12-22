@@ -2,21 +2,12 @@
 import unittest
 
 from app.freeform import add_highlight
-from app.models import (
-    get_book_annotations,
-    get_digest_annotations,
-    get_due_annotations,
-    get_favorited_annotations,
-    get_flashback_annotations,
-    get_highlights_with_notes,
-    get_or_create_digest,
-    get_random_annotations,
-    get_reading_history,
-    get_related_annotations,
-    get_review_stats,
-    pick_review_ids,
-    search_annotations,
-)
+from app.models.books import get_book_annotations
+from app.models.digest import get_digest_annotations, get_or_create_digest
+from app.models.lists import get_favorited_annotations, get_highlights_with_notes, search_annotations
+from app.models.reviewing import get_due_annotations, get_flashback_annotations, get_random_annotations, pick_review_ids
+from app.models.similar import get_related_annotations
+from app.models.stats import get_reading_history, get_review_stats
 from app import app
 from app.utils import add_tags, digest_today, load_state, read_tags, toggle_archived, toggle_favorite, update_last_read
 from tests.helpers import BOOK_TWO, CapsuleTestCase, FAVORITE_ID, FLASHBACK_IDS, NOTE_ID, THIRD_BOOK_ID

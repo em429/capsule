@@ -7,7 +7,7 @@
 {% set highlight_count = all_books.values() | map(attribute='annotations') | map('length') | sum %}
 <p class="mb-2 ml-2 text-sm text-slate-500 dark:text-slate-400">
   {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} across {{ all_books | length }} book{{ 's' if all_books | length != 1 }} ·
-  <a href="{{ url_for('tags') }}" class="hover:underline">all tags</a>
+  <a href="{{ url_for('tags.tags') }}" class="hover:underline">all tags</a>
 </p>
 {% endif %}
 
@@ -15,7 +15,7 @@
 {{ export_links('mb-2 ml-2', tag=name) }}
 <details class="mb-6 ml-2 text-sm text-slate-500 dark:text-slate-400">
   <summary class="cursor-pointer">rename or delete</summary>
-  <form method="post" action="{{ url_for('rename_tag_route') }}" class="flex gap-2 mt-3">
+  <form method="post" action="{{ url_for('tags.rename_tag_route') }}" class="flex gap-2 mt-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="name" value="{{ name }}">
     <input type="text" name="new_name" value="{{ name }}" required maxlength="50" pattern="[^,]+" title="One tag, without commas"
@@ -23,7 +23,7 @@
            class="flex-1 px-3 py-1 min-w-0 text-base rounded border shadow-sm text-slate-700 bg-white border-slate-300 dark:text-sky-100 dark:bg-slate-800 dark:border-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
     <button class="px-3 py-1 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">rename</button>
   </form>
-  <p class="mt-3"><a href="{{ url_for('delete_tag_route', name=name) }}" class="text-rose-700 underline dark:text-rose-300">delete this tag</a></p>
+  <p class="mt-3"><a href="{{ url_for('tags.delete_tag_route', name=name) }}" class="text-rose-700 underline dark:text-rose-300">delete this tag</a></p>
 </details>
 {% endif %}
 
@@ -36,7 +36,7 @@
   <div class="book-section">
     <div class="mb-4 ml-2">
       <h3 class="text-xl font-semibold text-sky-600 dark:text-sky-400">
-      <a href="{{ url_for('book_annotations', book_id=book_id) }}" class="hover:underline">{{ book.book_title }}</a>
+      <a href="{{ url_for('library.book_annotations', book_id=book_id) }}" class="hover:underline">{{ book.book_title }}</a>
     </h3>
       {{ authors_line(book_id, 'mt-1 text-base') }}
     </div>
@@ -50,7 +50,7 @@
 </div>
 {% else %}
 <p class="mt-4 ml-2 text-slate-700 dark:text-slate-300">
-  No highlights with this tag{{ ' among your favorites' if session.get('favorites_only') }}. <a href="{{ url_for('tags') }}" class="underline">All tags</a>
+  No highlights with this tag{{ ' among your favorites' if session.get('favorites_only') }}. <a href="{{ url_for('tags.tags') }}" class="underline">All tags</a>
 </p>
 {% endif %}
 {{ page_links(page, page_count) }}

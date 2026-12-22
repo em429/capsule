@@ -18,25 +18,25 @@
 </head>
 <body class="min-h-screen dark:bg-slate-900 bg-slate-100">
     {% include "components/icons.html" %}
-    {% if request.endpoint != 'login' %}
+    {% if request.endpoint != 'auth.login' %}
     {# On a phone only the links used every day are in the bar; the rest are behind "more". #}
     {% set section = nav_section() %}
     {% set links = [
-        ('index', 'random', url_for('index')),
-        ('books_list', 'books', url_for('books_list')),
-        ('favorites', 'favorites', url_for('favorites')),
-        ('due', 'due', url_for('due')),
-        ('digest', 'digest', url_for('digest', day='today')),
-        ('search', 'search', url_for('search')),
+        ('library.index', 'random', url_for('library.index')),
+        ('library.books_list', 'books', url_for('library.books_list')),
+        ('library.favorites', 'favorites', url_for('library.favorites')),
+        ('review.due', 'due', url_for('review.due')),
+        ('digest.digest', 'digest', url_for('digest.digest', day='today')),
+        ('library.search', 'search', url_for('library.search')),
     ] %}
     {% set more_links = [
-        ('freeform', 'freeform', url_for('freeform')),
-        ('highlights_with_notes', 'notes', url_for('highlights_with_notes')),
-        ('tags', 'tags', url_for('tags')),
-        ('archived', 'archived', url_for('archived')),
-        ('trash', 'trash', url_for('trash')),
-        ('stats', 'stats', url_for('stats')),
-        ('settings', 'settings', url_for('settings')),
+        ('freeform.freeform', 'freeform', url_for('freeform.freeform')),
+        ('library.highlights_with_notes', 'notes', url_for('library.highlights_with_notes')),
+        ('tags.tags', 'tags', url_for('tags.tags')),
+        ('library.archived', 'archived', url_for('library.archived')),
+        ('trash.trash', 'trash', url_for('trash.trash')),
+        ('library.stats', 'stats', url_for('library.stats')),
+        ('settings.settings', 'settings', url_for('settings.settings')),
     ] %}
     <nav data-main-nav class="sticky top-0 z-10 text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200">
         <div class="flex flex-wrap justify-between items-center gap-x-1 px-2 py-1 max-w-2xl text-sm sm:justify-start sm:gap-x-4 sm:px-5 sm:text-base">
@@ -55,7 +55,7 @@
                        {% if endpoint == section %}aria-current="page"{% endif %}>{{ label }}</a>
                     {% endfor %}
                     {% if logged_in() %}
-                    <form method="post" action="{{ url_for('logout') }}" class="mt-1 border-t border-sky-600 dark:border-sky-800">
+                    <form method="post" action="{{ url_for('auth.logout') }}" class="mt-1 border-t border-sky-600 dark:border-sky-800">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="px-4 py-2 w-full text-left underline-offset-4 decoration-2 hover:underline">log out</button>
                     </form>
@@ -69,7 +69,7 @@
             <button type="button" id="favorites-only" aria-pressed="{{ 'true' if favorites_on else 'false' }}"
                     class="py-2 sm:ml-auto aria-pressed:text-amber-300"
                     title="Favorites only" aria-label="Favorites only"
-                    {% set star_target = url_for('review_session') if request.endpoint == 'review_session' else star_next %}
+                    {% set star_target = url_for('review.review_session') if request.endpoint == 'review.review_session' else star_next %}
                     {% if star_target %}data-next="{{ star_target }}"{% endif %}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{{ 'currentColor' if favorites_on else 'none' }}" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
@@ -94,12 +94,12 @@
             />
         </a>
 
-        {% if request.endpoint not in ['focused_view', 'review_session', 'stats', 'books_list', 'digest', 'login', 'freeform_edit', 'rename_tag_route', 'delete_tag_route', 'trash', 'settings'] %}
+        {% if request.endpoint not in ['focused.focused_view', 'review.review_session', 'library.stats', 'library.books_list', 'digest.digest', 'auth.login', 'freeform.freeform_edit', 'tags.rename_tag_route', 'tags.delete_tag_route', 'trash.trash', 'settings.settings'] %}
         <!-- Navigation HUD. Full-width layer that ignores clicks; the same container width as <main> keeps the buttons at the list's right edge. -->
         <div class="fixed right-0 bottom-0 left-0 pointer-events-none">
             <div class="container px-3 pb-5 max-w-2xl">
                 <div class="flex flex-col items-end space-y-2 pointer-events-auto">
-                    {% if request.endpoint in ['index', 'book_annotations', 'highlights_with_notes', 'search'] %}
+                    {% if request.endpoint in ['library.index', 'library.book_annotations', 'library.highlights_with_notes', 'library.search'] %}
                         {% include "components/filter_dropdown.html" %}
                     {% endif %}
                     {# The two jumps are shown by script.js on a long list. #}
@@ -115,7 +115,7 @@
     </main>
 
     {# Not on the login page: tags are the user's own words. #}
-    {% if request.endpoint != 'login' %}
+    {% if request.endpoint != 'auth.login' %}
     <datalist id="tag-options">
         {% for tag in known_tags() %}<option value="{{ tag }}">{% endfor %}
     </datalist>

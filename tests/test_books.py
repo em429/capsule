@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app import app
 from app.freeform import add_highlight
-from app.models import get_books_with_annotations
+from app.models.books import get_books_with_annotations
 from app.utils import add_tags
 from tests.helpers import (
     BOOK_ONE,

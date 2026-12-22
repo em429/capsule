@@ -1,4 +1,4 @@
-"""Highlights as a Markdown or JSON file, from models.get_export_books."""
+"""Highlights as a Markdown or JSON file, from models.lists.get_export_books."""
 import json
 import re
 from datetime import datetime

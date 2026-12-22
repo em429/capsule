@@ -14,7 +14,7 @@
     It will be removed from {{ total }} highlight{{ 's' if total != 1 }}{{ of_archived }}. The highlights themselves are kept. This can't be undone.
     {% endif %}
   </p>
-  <form method="post" action="{{ url_for('rename_tag_route' if new_name else 'delete_tag_route') }}" class="flex flex-wrap gap-3 items-center">
+  <form method="post" action="{{ url_for('tags.rename_tag_route' if new_name else 'tags.delete_tag_route') }}" class="flex flex-wrap gap-3 items-center">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="name" value="{{ name }}">
     {% if new_name %}
@@ -24,7 +24,7 @@
     {% else %}
     <button class="px-4 py-2 font-semibold text-white bg-rose-700 rounded shadow-sm hover:bg-rose-800">delete tag</button>
     {% endif %}
-    <a href="{{ url_for('tag_page', name=name) }}" class="underline">cancel</a>
+    <a href="{{ url_for('tags.tag_page', name=name) }}" class="underline">cancel</a>
   </form>
 </div>
 {% endblock %}

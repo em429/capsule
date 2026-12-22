@@ -5,7 +5,7 @@
 
 {% if archived %}
 <p class="mb-2 text-sm text-slate-500 dark:text-sky-300">
-  Archived highlights only. <a href="{{ url_for('archived') }}" class="hover:underline">Back to archived</a>
+  Archived highlights only. <a href="{{ url_for('library.archived') }}" class="hover:underline">Back to archived</a>
 </p>
 {% endif %}
 {% if not archived %}

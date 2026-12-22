@@ -14,7 +14,7 @@
         {% for book in flashback_data.books %}
         <div class="p-4 bg-white rounded shadow dark:bg-slate-800">
         <a
-            href="{{ url_for('book_annotations', book_id=book.book_id) }}"
+            href="{{ url_for('library.book_annotations', book_id=book.book_id) }}"
             class="text-lg font-semibold text-sky-600 dark:text-sky-300 hover:underline"
         >
             {{ book.book_title }}
@@ -25,7 +25,7 @@
         </p>
 
         <a
-            href="{{ url_for('focus_annotation', book_id=book.book_id, annotation_id=book.annotation_id) }}"
+            href="{{ url_for('focused.focus_annotation', book_id=book.book_id, annotation_id=book.annotation_id) }}"
             class="text-sm dark:text-slate-400 text-slate-500 hover:underline"
         >
             Made at {{ book.timestamp | float | to_datetime() }}
@@ -46,14 +46,14 @@
       class="flex justify-between items-center p-3 space-x-4 bg-white rounded shadow dark:bg-slate-800"
     >
       <a
-        href="{{ url_for('book_annotations', book_id=book.book_id) }}"
+        href="{{ url_for('library.book_annotations', book_id=book.book_id) }}"
         class="text-lg font-semibold text-sky-600 truncate dark:text-sky-300 hover:underline"
       >
         {{ book.book_title }}
       </a>
 
       <a
-        href="{{ url_for('focused_view', book_id=book.book_id) }}"
+        href="{{ url_for('focused.focused_view', book_id=book.book_id) }}"
         class="text-sm text-nowrap text-slate-500 dark:text-slate-400 hover:underline"
       >
         Last: {{ book.latest_annotation | float | to_datetime() }}
@@ -65,7 +65,7 @@
 
 <div id="list" class="flex mb-4 space-x-6 text-2xl font-bold text-sky-700 dark:text-sky-400">
   {% for value, label in [('book', 'Books'), ('other', 'Other items')] %}
-  <a href="{{ url_for('books_list', show=value if value == 'other' else None, _anchor='list') }}"
+  <a href="{{ url_for('library.books_list', show=value if value == 'other' else None, _anchor='list') }}"
      class="{{ '' if show == value else 'opacity-40 hover:opacity-70' }}"
      {% if show == value %}aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
@@ -84,7 +84,7 @@
   {% for book in books %}
   <li data-title="{{ (book.book_title or '') | lower }}" data-author="{{ book.authors | lower }}">
     <a
-      href="{{ url_for('book_annotations', book_id=book.book_id) }}"
+      href="{{ url_for('library.book_annotations', book_id=book.book_id) }}"
       class="text-sky-600 dark:text-sky-300 hover:underline"
       >{{ book.book_title }}</a
     >
@@ -93,7 +93,7 @@
     {% endif %}
     <span class="text-slate-400">{{ book.annotation_count }}</span>
     <a
-      href="{{ url_for('focused_view', book_id=book.book_id) }}"
+      href="{{ url_for('focused.focused_view', book_id=book.book_id) }}"
       class="text-slate-500 hover:underline"
       >focus</a
     >

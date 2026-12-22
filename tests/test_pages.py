@@ -5,7 +5,8 @@ import os
 import re
 
 from app import app
-from app.models import get_due_annotations, get_review_stats
+from app.models.reviewing import get_due_annotations
+from app.models.stats import get_review_stats
 from app.utils import is_favorite, toggle_favorite
 from tests.helpers import (
     BOOK_TWO,

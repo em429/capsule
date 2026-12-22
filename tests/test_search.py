@@ -217,7 +217,7 @@ class TestSearch(CapsuleTestCase):
     def test_search_without_a_term_marks_nothing(self):
         self.assertEqual(self.marked_words("/search?book=Book+Two"), [])
 
-    @mock.patch("app.PAGE_SIZE", 2)
+    @mock.patch("app.listing.PAGE_SIZE", 2)
     def test_search_results_are_split_into_pages(self):
         first = self.get_unmarked("/search?q=highlight").get_data(as_text=True)
         self.assertIn("3 results", first)
@@ -229,7 +229,7 @@ class TestSearch(CapsuleTestCase):
         self.assertIn("Third book", second)
         self.assertNotIn("Favorited highlight", second)
 
-    @mock.patch("app.PAGE_SIZE", 2)
+    @mock.patch("app.listing.PAGE_SIZE", 2)
     def test_search_page_links_keep_the_search(self):
         def links(page_number):
             page = self.client.get(
@@ -244,14 +244,14 @@ class TestSearch(CapsuleTestCase):
         self.assertEqual(links(1), {"next": {**search, "page": ["2"]}})
         self.assertEqual(links(2), {"prev": {**search, "page": ["1"]}})
 
-    @mock.patch("app.PAGE_SIZE", 2)
+    @mock.patch("app.listing.PAGE_SIZE", 2)
     def test_search_page_out_of_range_shows_the_nearest_page(self):
         for given, shown in (("99", 2), ("0", 1), ("-3", 1), ("abc", 1)):
             with self.subTest(page=given):
                 response = self.client.get(f"/search?q=highlight&page={given}")
                 self.assertIn(f"Page {shown} of 2".encode(), response.data)
 
-    @mock.patch("app.PAGE_SIZE", 2)
+    @mock.patch("app.listing.PAGE_SIZE", 2)
     def test_search_filters_apply_before_paging(self):
         with app.app_context():
             update_last_read(FAVORITE_ID)

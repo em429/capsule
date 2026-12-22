@@ -80,11 +80,11 @@
 
 {% macro highlight_component(annotation, show_title=True, mark="", excerpt=None, mark_button=True, word_colors={}, show_authors=False) %}
 {# Links followed from focused view stay in it, keeping "favorites only" as it is. #}
-{% set stay = 1 if request.endpoint == 'focused_view' else none %}
+{% set stay = 1 if request.endpoint == 'focused.focused_view' else none %}
 <div class="p-2 rounded transition-all duration-300 highlight">
   <!-- title -->
   {% if show_title %}
-      <a href="{{ url_for('book_annotations', book_id=annotation.book_id) }}" class="mb-1 text-xl font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+      <a href="{{ url_for('library.book_annotations', book_id=annotation.book_id) }}" class="mb-1 text-xl font-semibold text-sky-600 dark:text-sky-400 hover:underline">
       {{ annotation.book_title }}
     </a>
     {% if show_authors %}{{ authors_line(annotation.book_id, 'mb-2 text-sm') }}{% endif %}
@@ -100,7 +100,7 @@
   {{ in_context(annotation, excerpt, word_colors) }}
   {% elif has_context(annotation.book_id) %}
   <p class="passage-text mb-2 cursor-pointer text-slate-700 dark:text-sky-200" role="link" tabindex="0" data-highlight-text
-     data-context-url="{{ url_for('focused_view', book_id=annotation.book_id, archived=1 if annotation.is_archived else None, annotation_id=annotation.id, context=1, stay=stay) }}" title="Show in context">
+     data-context-url="{{ url_for('focused.focused_view', book_id=annotation.book_id, archived=1 if annotation.is_archived else None, annotation_id=annotation.id, context=1, stay=stay) }}" title="Show in context">
     {{ colored(annotation.text, word_colors) if word_colors else marked(annotation.text, mark) }}
   </p>
   {% else %}
@@ -128,7 +128,7 @@
       <span class="text-sm font-light text-sky-700 empty:-ml-2 dark:text-sky-400" role="status" data-copy-status></span>
       <!-- timestamp -->
       <a
-        href="{{ url_for('focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None, stay=stay) }}"
+        href="{{ url_for('focused.focus_annotation', annotation_id=annotation.id, book_id=annotation.book_id, archived=1 if annotation.is_archived else None, stay=stay) }}"
         class="whitespace-nowrap text-sm font-light text-slate-400/70 dark:text-sky-900"
       >
         {{ annotation.timestamp | float | to_datetime() }}
@@ -188,7 +188,7 @@
   {#- Only highlights with a position in the book open in the epub-viewer. #}
   {%- if annotation.spine_index is not none and annotation.start_cfi is not none %} data-calibre-url="{{ annotation.book_id | generate_calibre_url(annotation.format, annotation.spine_index, annotation.start_cfi) }}"{% endif %}
   {#- Freeform highlights (negative book id) can be edited. #}
-  {%- if annotation.book_id < 0 %} data-edit-url="{{ url_for('freeform_edit', highlight_id=annotation.id) }}"{% endif %} class="relative">
+  {%- if annotation.book_id < 0 %} data-edit-url="{{ url_for('freeform.freeform_edit', highlight_id=annotation.id) }}"{% endif %} class="relative">
   <summary class="card-menu-button" title="More actions" aria-label="More actions">{{ icon('more', 'size-6') }}</summary>
 </details>
 {% endmacro %}
@@ -278,7 +278,7 @@
 {# A short card for a passage related to the one in focused view. The whole card opens it
    in its own book, so the arrows there step through that book. #}
 {% macro related_passage(annotation) %}
-<a href="{{ url_for('focused_view', book_id=annotation.book_id, annotation_id=annotation.id, stay=1) }}" data-related
+<a href="{{ url_for('focused.focused_view', book_id=annotation.book_id, annotation_id=annotation.id, stay=1) }}" data-related
    class="block p-3 mb-3 bg-white rounded shadow dark:bg-slate-800 hover:ring-2 hover:ring-sky-300 dark:hover:ring-sky-700">
   <p class="mb-1 text-sm font-semibold text-sky-600 dark:text-sky-400">{{ annotation.book_title }}</p>
   <p class="passage-text whitespace-pre-line break-words line-clamp-6 text-slate-700 dark:text-sky-200">
@@ -312,8 +312,8 @@
 {% macro export_links(classes) %}
 <p class="text-sm text-slate-500 dark:text-slate-400 {{ classes }}">
   export:
-  <a href="{{ url_for('export', format='md', **kwargs) }}" download class="underline">Markdown</a> ·
-  <a href="{{ url_for('export', format='json', **kwargs) }}" download class="underline">JSON</a>
+  <a href="{{ url_for('library.export', format='md', **kwargs) }}" download class="underline">Markdown</a> ·
+  <a href="{{ url_for('library.export', format='json', **kwargs) }}" download class="underline">JSON</a>
 </p>
 {% endmacro %}
 
@@ -323,9 +323,9 @@
 {% if total %}
 <p class="flex flex-wrap gap-2 mb-4 ml-2 text-sm font-semibold">
   {% if due %}
-  <a href="{{ url_for('review_session', **kwargs) }}" class="inline-block px-4 py-2 text-white bg-sky-700 rounded shadow hover:bg-sky-800">Review {{ due }} due</a>
+  <a href="{{ url_for('review.review_session', **kwargs) }}" class="inline-block px-4 py-2 text-white bg-sky-700 rounded shadow hover:bg-sky-800">Review {{ due }} due</a>
   {% endif %}
-  <a href="{{ url_for('review_session', all=1, **kwargs) }}" class="inline-block px-4 py-2 text-sky-700 rounded border border-sky-700 shadow-sm hover:bg-sky-100 dark:text-sky-300 dark:border-sky-500 dark:hover:bg-slate-800">Review all</a>
+  <a href="{{ url_for('review.review_session', all=1, **kwargs) }}" class="inline-block px-4 py-2 text-sky-700 rounded border border-sky-700 shadow-sm hover:bg-sky-100 dark:text-sky-300 dark:border-sky-500 dark:hover:bg-slate-800">Review all</a>
 </p>
 {% endif %}
 {% endmacro %}

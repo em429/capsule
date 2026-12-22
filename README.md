@@ -268,8 +268,9 @@ On Fly.io, `fly.toml` already puts `DIGEST_FILE`, `PUSH_FILE` and `SETTINGS_FILE
 ```
 run.py                  dev entrypoint
 config.py               settings from environment variables
-app/__init__.py         routes
-app/models.py           SQL queries and filtering
+app/__init__.py         creates the app
+app/routes/             pages and actions, one blueprint per area
+app/models/             SQL queries and filtering
 app/utils.py            favorites / read state, digest file, Calibre URLs, template helpers
 app/history.py          reading days, the streak and the calendar
 app/freeform.py         highlights that aren't in Calibre

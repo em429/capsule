@@ -37,7 +37,7 @@ class TestErrorPages(CapsuleTestCase):
 
     def test_crash_shows_a_page_with_a_link_home(self):
         with mock.patch.dict(app.config, PROPAGATE_EXCEPTIONS=False):
-            with mock.patch("app.get_tag_counts", side_effect=RuntimeError("secret detail")):
+            with mock.patch("app.routes.tags.get_tag_counts", side_effect=RuntimeError("secret detail")):
                 with self.assertLogs(app.logger, "ERROR"):
                     response = self.client.get("/tags", headers=self.BROWSER)
         self.assertEqual(response.status_code, 500)

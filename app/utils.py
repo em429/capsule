@@ -190,7 +190,7 @@ def read_archived(state, annotation_id):
 
 
 def archived_ids_json(state):
-    """Archived annotation ids as a JSON array, the parameter for models.NOT_ARCHIVED."""
+    """Archived annotation ids as a JSON array, the parameter for models.db.NOT_ARCHIVED."""
     return json.dumps([key for key, entry in state.items() if entry.get("archived")])
 
 
@@ -212,7 +212,7 @@ def vocabulary_ids(state):
 
 
 def not_resurfaced_ids_json(state):
-    """Archived and vocabulary ids, the parameter for models.NOT_ARCHIVED in queries that
+    """Archived and vocabulary ids, the parameter for models.db.NOT_ARCHIVED in queries that
     resurface highlights or count them on the stats page."""
     archived = json.loads(archived_ids_json(state))
     return json.dumps(sorted({*archived, *vocabulary_ids(state)}))

@@ -9,7 +9,9 @@ from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from app import app
-from app.models import get_or_create_digest, get_random_annotations, get_related_annotations
+from app.models.digest import get_or_create_digest
+from app.models.reviewing import get_random_annotations
+from app.models.similar import get_related_annotations
 from app.push import send_digest_if_due
 from app.utils import toggle_favorite
 from tests.helpers import FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase, PushTestCase, _uid
@@ -80,7 +82,7 @@ class TestSettingsPage(CapsuleTestCase):
 
     def test_related_highlights_shown(self):
         ranked = [(FAVORITE_ID, ["word"]), (THIRD_BOOK_ID, ["word"])]
-        with mock.patch("app.models.related.rank", return_value=ranked):
+        with mock.patch("app.related.rank", return_value=ranked):
             for wanted, shown in (("1", 1), ("0", 0), ("3", 2)):
                 self.save(related_count=wanted)
                 with app.test_request_context():

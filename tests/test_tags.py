@@ -167,7 +167,7 @@ class TestTagPages(TagTestCase):
             "csrf_token": self.csrf_headers()["X-CSRFToken"],
         })
         with app.app_context():
-            from app.models import get_freeform_annotations
+            from app.models.lists import get_freeform_annotations
             (collection,) = get_freeform_annotations().values()
         self.add(collection["annotations"][0]["id"], "theme")
         self.assertIn("Typed from paper", self.page("theme"))

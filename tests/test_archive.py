@@ -1,15 +1,10 @@
 """Archived highlights."""
 import unittest
 from app import app
-from app.models import (
-    get_books_with_annotations,
-    get_digest_annotations,
-    get_flashback_annotations,
-    get_or_create_digest,
-    get_random_annotations,
-    get_recent_books,
-    get_review_stats,
-)
+from app.models.books import get_books_with_annotations, get_recent_books
+from app.models.digest import get_digest_annotations, get_or_create_digest
+from app.models.reviewing import get_flashback_annotations, get_random_annotations
+from app.models.stats import get_review_stats
 from app.utils import toggle_favorite
 from tests.helpers import (
     BOOK_ONE,

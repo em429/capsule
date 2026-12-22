@@ -145,8 +145,8 @@ class TestFocusedViewStar(CapsuleTestCase):
 class TestFocusedAllBooks(CapsuleTestCase):
     def test_only_the_highlight_on_screen_is_loaded_in_full(self):
         for url in ("/focused?index=2", f"/focused?annotation_id={NOTE_ID}", f"/focused?near={NOTE_ID}"):
-            with mock.patch("app.get_related_annotations", return_value=[]), \
-                    mock.patch("app.models.chapter_array_to_str", return_value="Chapter") as loaded:
+            with mock.patch("app.routes.focused.get_related_annotations", return_value=[]), \
+                    mock.patch("app.models.highlights.chapter_array_to_str", return_value="Chapter") as loaded:
                 response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
             self.assertEqual(loaded.call_count, 1, url)
