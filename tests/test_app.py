@@ -974,6 +974,12 @@ class TestShareButton(CapsuleTestCase):
             for button in re.findall(r'<button[^>]*class="share-btn[ "][^>]*>', self.page(url))
         ]
 
+    def copy_buttons(self, url):
+        return [
+            {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
+            for button in re.findall(r'<button[^>]*class="copy-btn[ "][^>]*>', self.page(url))
+        ]
+
     def passages(self, url):
         found = re.findall(r"<p[^>]*data-highlight-text[^>]*>(.*?)</p>", self.page(url), re.S)
         return [unescape(text).strip() for text in found]
@@ -999,6 +1005,12 @@ class TestShareButton(CapsuleTestCase):
         self.assertEqual(self.share_buttons("/freeform"), [{"title": 'A "quoted" <title>', "author": ""}])
         self.assertEqual(self.passages("/freeform"), ['Line one\nline "two" <b>'])
 
+    def test_copy_button_has_what_the_share_button_has(self):
+        for url in (f"/book/{BOOK_TWO}", f"/focused?annotation_id={NOTE_ID}&context=1"):
+            with self.subTest(url=url):
+                self.assertEqual(self.copy_buttons(url), self.share_buttons(url))
+                self.assertTrue(self.copy_buttons(url))
+
     def test_every_page_with_cards_has_the_dialog(self):
         for url in ("/", f"/book/{BOOK_TWO}", "/focused", "/digest/today"):
             with self.subTest(url=url):
@@ -1021,7 +1033,7 @@ class TestCardMenu(CapsuleTestCase):
         for present in ("favorite-btn", "last-read-btn"):
             self.assertIn(present, outside)
             self.assertNotIn(present, menu)
-        for tucked in ("share-btn", "archive-btn", "calibre://"):
+        for tucked in ("copy-btn", "share-btn", "archive-btn", "calibre://"):
             self.assertIn(tucked, menu)
             self.assertNotIn(tucked, outside)
 
