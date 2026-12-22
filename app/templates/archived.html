@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'macros.html' import authors_line, highlight_component %}
+{% from 'macros.html' import authors_line, highlight_component, page_links %}
 {% block title %}Archived{% endblock %}
 {% block content %}
 <div class="space-y-12">
@@ -23,4 +23,5 @@
   <p class="text-slate-700 dark:text-slate-300">No archived highlights.</p>
   {% endfor %}
 </div>
+{{ page_links(page, page_count) }}
 {% endblock %}

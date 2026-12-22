@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from 'macros.html' import authors_line, export_links, highlight_component, favorites_notice, review_buttons %}
+{% from 'macros.html' import authors_line, export_links, highlight_component, favorites_notice, page_links, review_buttons %}
 {% block title %}{{ name }}{% endblock %}
 {% block content %}
 <h2 class="mb-1 ml-2 text-2xl font-semibold break-all text-sky-600 dark:text-sky-400">{{ name }}</h2>
 {% if books %}
-{% set highlight_count = books.values() | map(attribute='annotations') | map('length') | sum %}
+{% set highlight_count = all_books.values() | map(attribute='annotations') | map('length') | sum %}
 <p class="mb-2 ml-2 text-sm text-slate-500 dark:text-slate-400">
-  {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} across {{ books | length }} book{{ 's' if books | length != 1 }} ·
+  {{ highlight_count }} highlight{{ 's' if highlight_count != 1 }} across {{ all_books | length }} book{{ 's' if all_books | length != 1 }} ·
   <a href="{{ url_for('tags') }}" class="hover:underline">all tags</a>
 </p>
 {% endif %}
@@ -53,4 +53,5 @@
   No highlights with this tag{{ ' among your favorites' if session.get('favorites_only') }}. <a href="{{ url_for('tags') }}" class="underline">All tags</a>
 </p>
 {% endif %}
+{{ page_links(page, page_count) }}
 {% endblock %}

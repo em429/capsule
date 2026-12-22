@@ -2,14 +2,17 @@ import hashlib
 import hmac
 import io
 import math
+import os
 import re
 import secrets
 import time
 import sqlite3
 from datetime import date
+from itertools import groupby
 
 from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, send_file, session, get_template_attribute
 from werkzeug.exceptions import HTTPException
+from werkzeug.security import safe_join
 from config import Config
 from app import context as book_context, export as exporting, freeform as freeform_store, login_limit, push, related as related_words
 from app.migrate import migrate_row_ids
@@ -52,13 +55,15 @@ from app.models import (
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
+    start_index_builder,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, read_setting, save_settings, parse_setting, NUMBER_SETTINGS, SETTINGS, VOCABULARY_TAG
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, read_setting, file_version, save_settings, parse_setting, NUMBER_SETTINGS, SETTINGS, VOCABULARY_TAG
 
-SEARCH_PAGE_SIZE = 50
+PAGE_SIZE = 50  # highlights on each page of a long list
 NOTE_LIMIT = 20000  # characters
 TRASH_OLD_DAYS = 30
+STATIC_MAX_AGE = 365 * 86400  # for a static file asked for by its current version
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -68,6 +73,47 @@ app.jinja_env.filters["exact_time"] = exact_time
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
 app.jinja_env.filters["split_matches"] = split_matches
 app.jinja_env.filters["split_shared"] = related_words.mark
+
+
+# {path: (file_version, hash of its contents)}. Entries are only ever replaced whole.
+_static_versions = {}
+
+
+def static_version(filename):
+    """A short hash of a static file's contents, or None if there is no such file."""
+    path = safe_join(app.static_folder, filename)
+    if path is None or not os.path.isfile(path):
+        return None
+    version = file_version(path)
+    known = _static_versions.get(path)
+    if known is None or known[0] != version:
+        with open(path, "rb") as f:
+            known = (version, hashlib.sha256(f.read()).hexdigest()[:12])
+        _static_versions[path] = known
+    return known[1]
+
+
+@app.url_defaults
+def version_static_urls(endpoint, values):
+    """Every url_for of a static file names its contents, so it can be cached for long."""
+    if endpoint == "static" and "filename" in values:
+        version = static_version(values["filename"])
+        if version:
+            values.setdefault("v", version)
+
+
+@app.after_request
+def cache_versioned_static(response):
+    # Only for the version that is really being sent: during a deploy, a page from one
+    # release can ask the other for a file, which must not be kept under that address.
+    asked = request.args.get("v")
+    if request.endpoint == "static" and asked and response.status_code in (200, 304) \
+            and asked == static_version(request.view_args["filename"]):
+        response.cache_control.no_cache = None
+        response.cache_control.public = True
+        response.cache_control.max_age = STATIC_MAX_AGE
+        response.cache_control.immutable = True
+    return response
 
 
 def csrf_token():
@@ -284,6 +330,35 @@ app.jinja_env.globals["filter_args"] = filter_args
 app.jinja_env.globals["url_without_filters"] = url_without_filters
 
 
+def page_url(number):
+    """This page of a long list, at another of its page numbers."""
+    # url_for reads names starting with "_" as its own options.
+    kept = {k: v for k, v in request.args.items() if v and not k.startswith("_") and k != "endpoint"}
+    return url_for(request.endpoint, **{**kept, **request.view_args, "page": number})
+
+
+app.jinja_env.globals["page_url"] = page_url
+
+
+def paged(items):
+    """(the items on the page the address asks for, {page, page_count}). Paged after the
+    filters and sorting, so every page but the last is full."""
+    page_count = max(1, math.ceil(len(items) / PAGE_SIZE))
+    page = min(max(request.args.get("page", 1, type=int), 1), page_count)
+    start = (page - 1) * PAGE_SIZE
+    return items[start:start + PAGE_SIZE], {"page": page, "page_count": page_count}
+
+
+def paged_books(books):
+    """paged() for highlights grouped by book. A book that runs over a page break is
+    headed on both pages."""
+    shown, pages = paged([(book_id, a) for book_id, book in books.items() for a in book["annotations"]])
+    on_page = {}
+    for book_id, annotation in shown:
+        on_page.setdefault(book_id, {**books[book_id], "annotations": []})["annotations"].append(annotation)
+    return on_page, pages
+
+
 def favorites_only_filter():
     """The favorite filter set by the star in the navigation bar."""
     return True if session.get("favorites_only") else None
@@ -330,8 +405,11 @@ def book_annotations(book_id):
     by_position = sortable and request.args.get("sort") == "position"
     if not by_position:
         groups = [("", book_data["annotations"])]
+    shown, pages = paged([(heading, a) for heading, annotations in groups for a in annotations])
+    groups = [(heading, [a for _, a in run]) for heading, run in groupby(shown, key=lambda item: item[0])]
     return render_template(
         "book.html", book_data=book_data, groups=groups, sortable=sortable, by_position=by_position,
+        **pages,
         review_counts=count_reviewable(favorites_only_filter(), book_id=book_id),
     )
 
@@ -419,8 +497,9 @@ def tag_page():
     # The name is a query parameter, since a tag may hold "/" or be "..".
     asked = request.args.get("name", "")
     name, books = get_tagged_annotations(asked, favorites_only_filter())
+    shown, pages = paged_books(books)
     return render_template(
-        "tag.html", name=name or asked, in_use=name is not None, books=books,
+        "tag.html", name=name or asked, in_use=name is not None, books=shown, all_books=books, **pages,
         review_counts=count_reviewable(favorites_only_filter(), tag=name) if name else (0, 0),
     )
 
@@ -490,15 +569,15 @@ def save_note(annotation_id):
 
 @app.route("/favorites", methods=["GET"])
 def favorites():
-    favorited_annotations = get_favorited_annotations()
-    return render_template(
-        "favorites.html", favorited_annotations=favorited_annotations
-    )
+    books = get_favorited_annotations()
+    shown, pages = paged_books(books)
+    return render_template("favorites.html", favorited_annotations=shown, all_books=books, **pages)
 
 
 @app.route("/archived", methods=["GET"])
 def archived():
-    return render_template("archived.html", archived_annotations=get_archived_annotations())
+    shown, pages = paged_books(get_archived_annotations())
+    return render_template("archived.html", archived_annotations=shown, **pages)
 
 
 def _freeform_form():
@@ -836,8 +915,8 @@ def focus_annotation(annotation_id):
 
 @app.route("/highlights_with_notes", methods=["GET"])
 def highlights_with_notes():
-    annotations = get_highlights_with_notes(*listing_filters())
-    return render_template("highlights_with_notes.html", annotations=annotations)
+    shown, pages = paged_books(get_highlights_with_notes(*listing_filters()))
+    return render_template("highlights_with_notes.html", annotations=shown, **pages)
 
 
 @app.route("/due", methods=["GET"])
@@ -1162,10 +1241,7 @@ def search():
     if searched and not book_not_found:
         results = search_annotations(query, book_id, *listing_filters(), match_authors)
 
-    # Paged here, after the page's filters have been applied, so every page but the last is full.
-    page_count = max(1, math.ceil(len(results) / SEARCH_PAGE_SIZE))
-    page = min(max(request.args.get("page", 1, type=int), 1), page_count)
-    start = (page - 1) * SEARCH_PAGE_SIZE
+    shown, pages = paged(results)
 
     return render_template(
         "search.html",
@@ -1175,10 +1251,9 @@ def search():
         books=books,
         searched=searched,
         book_not_found=book_not_found,
-        results=results[start:start + SEARCH_PAGE_SIZE],
+        results=shown,
         result_count=len(results),
-        page=page,
-        page_count=page_count,
+        **pages,
     )
 
 
@@ -1193,3 +1268,5 @@ def favorites_only():
 
 if app.config["PUSH_SCHEDULER"]:
     push.start_scheduler(app)
+if app.config["BACKGROUND_INDEX"]:
+    start_index_builder(app)
