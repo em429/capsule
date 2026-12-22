@@ -49,15 +49,25 @@ function offerUndo(btn, markedAt) {
     btn.after(undo);
 }
 
-// The "more" menu in the navigation bar. <details> opens and closes it from its own
-// button; a tap elsewhere or Escape closes it too. pointerdown, because iOS doesn't send
-// clicks on plain text up to the document.
-const moreMenu = document.getElementById('more-menu');
-if (moreMenu) {
-    const closeUnless = (keepOpen) => { if (!keepOpen) moreMenu.open = false; };
-    document.addEventListener('pointerdown', (event) => closeUnless(moreMenu.contains(event.target)));
-    document.addEventListener('keydown', (event) => closeUnless(event.key !== 'Escape'));
+// Drop-down menus: "more" in the navigation bar and "⋯" on each highlight card. <details>
+// opens and closes them from their own button; a tap elsewhere or Escape closes them too,
+// and so does choosing something marked data-menu-item. pointerdown, because iOS doesn't
+// send clicks on plain text up to the document.
+function closeMenus(keep) {
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+        if (keep && menu.contains(keep)) return;
+        // Focus must not be left on something that is now hidden.
+        if (menu.contains(document.activeElement)) menu.querySelector('summary').focus();
+        menu.open = false;
+    });
 }
+document.addEventListener('pointerdown', (event) => closeMenus(event.target));
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenus();
+});
+document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-menu-item]')) closeMenus();
+});
 
 // A form with data-confirm asks before it is sent. For what can't be undone.
 document.addEventListener('submit', function(e) {
@@ -125,8 +135,7 @@ document.addEventListener('click', function(e) {
 // or unarchived in an archived one (the archived page, or focused view with archived=1).
 function showArchived(btn, isArchived) {
     btn.dataset.isArchived = isArchived ? 'true' : 'false';
-    btn.title = isArchived ? 'Unarchive' : 'Archive';
-    btn.setAttribute('aria-label', btn.title);
+    btn.querySelector('[data-label]').textContent = isArchived ? 'unarchive' : 'archive';
     const inArchivedList = window.location.pathname === '/archived'
         || new URLSearchParams(window.location.search).get('archived') === '1';
     const removed = isArchived !== inArchivedList;
@@ -331,8 +340,8 @@ function wrapLines(context, text, maxWidth) {
     return lines;
 }
 
-function drawShareImage(shareText, shareTitle, shareAuthor) {
-    const theme = SHARE_THEMES[window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'];
+function drawShareImage({ text, title, author }, themeName) {
+    const theme = SHARE_THEMES[themeName];
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     const width = SHARE_WIDTH - 2 * SHARE_MARGIN;
@@ -347,14 +356,14 @@ function drawShareImage(shareText, shareTitle, shareAuthor) {
         (sum, b) => sum + (b.lines.length ? b.space + b.lines.length * b.lineHeight : 0), 0);
 
     const credit = [
-        block(shareTitle, `600 SIZE ${SHARE_SANS}`, 34, theme.accent, 1.35, 56),
-        block(shareAuthor, `SIZE ${SHARE_SANS}`, 30, theme.muted, 1.35, 8),
+        block(title, `600 SIZE ${SHARE_SANS}`, 34, theme.accent, 1.35, 56),
+        block(author, `SIZE ${SHARE_SANS}`, 30, theme.muted, 1.35, 8),
     ];
     let blocks;
     for (const size of SHARE_TEXT_SIZES) {
         blocks = [
             block('\u201c', `SIZE ${SHARE_SERIF}`, 160, theme.accent, 0.6, 0),
-            block(shareText, `SIZE ${SHARE_SERIF}`, size, theme.text, 1.5, 0),
+            block(text, `SIZE ${SHARE_SERIF}`, size, theme.text, 1.5, 0),
             ...credit,
         ];
         if (heightOf(blocks) + 2 * SHARE_MARGIN <= SHARE_WIDTH * 1.25) break;
@@ -386,26 +395,40 @@ if (shareDialog) {
     const send = document.getElementById('share-send');
     const save = document.getElementById('share-save');
     let file = null;
+    let passage = null; // what the image is of: { text, title, author }
 
     const fail = () => alert('Could not make the image.');
 
-    document.addEventListener('click', (event) => {
-        const button = event.target.closest('.share-btn');
-        if (!button) return;
-        const { shareTitle, shareAuthor } = button.dataset;
-        const shareText = button.dataset.shareText
-            ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
-        drawShareImage(shareText, shareTitle, shareAuthor).toBlob((blob) => {
+    // Draws the passage in the chosen theme into the preview, then calls done.
+    function render(done) {
+        const theme = shareDialog.querySelector('input[name="share-theme"]:checked').value;
+        drawShareImage(passage, theme).toBlob((blob) => {
             // A canvas too large for the browser gives no image.
             if (!blob) return fail();
             URL.revokeObjectURL(preview.src);
             preview.src = save.href = URL.createObjectURL(blob);
-            preview.alt = shareText;
+            preview.alt = passage.text;
             file = new File([blob], 'highlight.png', { type: 'image/png' });
             // The share sheet needs HTTPS and a browser that shares files; saving always works.
             send.classList.toggle('hidden', !navigator.canShare?.({ files: [file] }));
-            shareDialog.showModal();
+            done?.();
         }, 'image/png');
+    }
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('.share-btn');
+        if (!button) return;
+        const { shareTitle: title, shareAuthor: author } = button.dataset;
+        const text = button.dataset.shareText
+            ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
+        passage = { text, title, author };
+        // Starts in the browser's theme each time; the choice is for this image only.
+        const current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        shareDialog.querySelector(`input[name="share-theme"][value="${current}"]`).checked = true;
+        render(() => shareDialog.showModal());
+    });
+    shareDialog.querySelectorAll('input[name="share-theme"]').forEach((input) => {
+        input.addEventListener('change', () => render());
     });
 
     // Its own tap, with the image already made: iOS only opens the share sheet straight after one.

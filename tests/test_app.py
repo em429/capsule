@@ -832,7 +832,7 @@ class TestShareButton(CapsuleTestCase):
     def share_buttons(self, url):
         return [
             {name: unescape(value) for name, value in re.findall(r'data-share-(\w+)="([^"]*)"', button)}
-            for button in re.findall(r'<button[^>]*class="share-btn"[^>]*>', self.page(url))
+            for button in re.findall(r'<button[^>]*class="share-btn[ "][^>]*>', self.page(url))
         ]
 
     def passages(self, url):
@@ -864,6 +864,38 @@ class TestShareButton(CapsuleTestCase):
         for url in ("/", f"/book/{BOOK_TWO}", "/focused", "/digest/today"):
             with self.subTest(url=url):
                 self.assertIn('id="share-dialog"', self.page(url))
+
+
+class TestCardMenu(CapsuleTestCase):
+    """Favorite and "mark as read" stay on the card; the other actions are behind "⋯"."""
+
+    def card_parts(self, url):
+        """(markup outside the menu, markup inside it) of the first card on the page."""
+        html = self.client.get(url).get_data(as_text=True)
+        card = html[html.index('transition-all duration-300 highlight'):]
+        start = card.index('<details data-menu')
+        end = card.index('</details>', start)
+        return card[:start], card[start:end]
+
+    def test_menu_holds_share_archive_and_calibre(self):
+        outside, menu = self.card_parts(f"/book/{BOOK_TWO}")
+        for present in ("favorite-btn", "last-read-btn"):
+            self.assertIn(present, outside)
+            self.assertNotIn(present, menu)
+        for tucked in ("share-btn", "archive-btn", "calibre://"):
+            self.assertIn(tucked, menu)
+            self.assertNotIn(tucked, outside)
+
+    def test_edit_is_in_the_menu_of_a_freeform_highlight(self):
+        with app.app_context():
+            add_highlight("other", "Sayings", "Freeform passage")
+        outside, menu = self.card_parts("/freeform")
+        self.assertIn(">edit</", menu)
+        self.assertNotIn(">edit</", outside)
+
+    def test_share_preview_offers_a_light_and_a_dark_theme(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertEqual(re.findall(r'name="share-theme" value="(\w+)"', html), ["light", "dark"])
 
 
 class TestStatsLinks(CapsuleTestCase):

@@ -62,6 +62,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] focused view of a book resumes where you stopped stepping through it
 - [x] reading history on the stats page: the current streak and a 26-week calendar of reading days
 - [x] share a highlight as an image card: a preview of the passage, book and author, to send from the phone's share sheet or save
+- [x] pick a light or dark share image; a ⋯ menu on each card for share, archive, open in Calibre and edit
 - [ ] ability to edit existing notes, and add new notes -- should new notes be stored in calibre or no?
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 

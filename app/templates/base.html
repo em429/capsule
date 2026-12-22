@@ -41,7 +41,7 @@
             {% endfor %}
 
             {# Positioned against the bar on a phone, so the menu can't run off the screen. #}
-            <details id="more-menu" class="sm:relative">
+            <details id="more-menu" data-menu class="sm:relative">
                 <summary class="py-2 list-none cursor-pointer underline-offset-4 decoration-2 hover:underline data-[current]:underline data-[current]:text-white [&::-webkit-details-marker]:hidden"
                          {% if section in more_links | map('first') %}data-current{% endif %}>more ▾</summary>
                 <div class="flex absolute right-2 top-full flex-col py-1 min-w-[10rem] bg-sky-800 rounded-b-md ring-1 ring-sky-600 shadow-lg sm:right-auto sm:left-0 dark:bg-sky-950 dark:ring-sky-800">
@@ -102,6 +102,15 @@
     {# Preview of a highlight's share image, filled in by script.js. #}
     <dialog id="share-dialog" aria-label="Share as image"
             class="w-[min(28rem,calc(100vw-1.5rem))] p-3 bg-white rounded-lg shadow-xl backdrop:bg-slate-900/70 dark:bg-slate-800">
+        <fieldset class="flex justify-center mb-3 text-sm">
+            <legend class="sr-only">Image theme</legend>
+            {% for theme in ['light', 'dark'] %}
+            <label class="cursor-pointer">
+                <input type="radio" name="share-theme" value="{{ theme }}" class="sr-only peer">
+                <span class="block px-4 py-1 border border-sky-700 text-sky-700 dark:text-sky-300 peer-checked:bg-sky-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 {{ 'rounded-l' if loop.first else 'rounded-r' }}">{{ theme }}</span>
+            </label>
+            {% endfor %}
+        </fieldset>
         <img id="share-preview" class="mx-auto max-h-[65vh] rounded ring-1 ring-slate-200 dark:ring-slate-700" alt="">
         <div class="flex flex-wrap gap-2 justify-end mt-3 text-sm">
             <button id="share-send" type="button" class="hidden px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">share</button>
