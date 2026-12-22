@@ -71,6 +71,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
 - [x] rename, merge or delete a whole tag from its page
 - [x] trash for deleted highlights, Calibre's and freeform: restore, delete permanently, or delete everything trashed over 30 days ago after saying how many across how many books
+- [x] a `vocabulary` tag for words to look up: listed in books, favorites, search, notes, archived and its tag page, left out of everything that resurfaces highlights, counted on its own in stats; highlights saved to the Vocabulary collection get it
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
 ## Feature ideas

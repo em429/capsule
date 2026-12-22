@@ -26,12 +26,15 @@ from app.utils import (
     fold_text,
     load_digests,
     load_state,
+    not_resurfaced_ids_json,
     read_archived,
     read_count,
     read_flags,
     read_interval,
     read_tags,
+    read_vocabulary,
     update_digests,
+    vocabulary_ids,
 )
 
 
@@ -183,7 +186,7 @@ def _weighted_pick_ids(favorite_filter, read_filter, count, now):
         WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
-        (archived_ids_json(state),),
+        (not_resurfaced_ids_json(state),),
     )
     for row in rows:
         annotation_id = row["id"]
@@ -237,7 +240,7 @@ def get_review_stats(now=None):
         WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
-        (archived_ids_json(state),),
+        (not_resurfaced_ids_json(state),),
     )
 
     buckets = [
@@ -288,15 +291,21 @@ def get_review_stats(now=None):
         buckets[index] = (buckets[index][0], buckets[index][1] + 1)
 
     # Not part of any total above.
-    stats["archived"] = _fetch(
-        """
-        SELECT COUNT(*) AS count
-        FROM all_annotations a
-        WHERE a.highlighted_text != ''
-          AND a.id IN (SELECT value FROM json_each(?));
-        """,
-        (archived_ids_json(state),),
-    )[0]["count"]
+    def count(ids):
+        return _fetch(
+            """
+            SELECT COUNT(DISTINCT a.id) AS count
+            FROM all_annotations a
+            WHERE a.highlighted_text != ''
+              AND a.id IN (SELECT value FROM json_each(?));
+            """,
+            (json.dumps(ids),),
+        )[0]["count"]
+
+    words = set(vocabulary_ids(state))
+    archived = set(json.loads(archived_ids_json(state)))
+    stats["archived"] = count(sorted(archived - words))
+    stats["vocabulary"] = count(sorted(words - archived))
 
     stats["buckets"] = buckets
     stats["unread_share"] = (
@@ -311,7 +320,9 @@ def get_reading_history(now=None):
     reading an archived highlight, or one since removed from Calibre, still counts."""
     zone = ZoneInfo(current_app.config["DIGEST_TIMEZONE"])
     today = datetime.fromtimestamp(time.time() if now is None else now, zone).date()
-    days = history.read_days(load_state(), zone)
+    state = load_state()
+    words = set(vocabulary_ids(state))
+    days = history.read_days({k: v for k, v in state.items() if k not in words}, zone)
     weeks = history.calendar_weeks(days, today)
     shown = [cell for week in weeks for cell in week if cell]
     return {
@@ -765,7 +776,7 @@ def get_flashback_annotations(favorite_filter=None, read_filter=None):
     current_date = datetime.now()
     date_range = 10  # Days before and after the target date
 
-    archived = archived_ids_json(load_state())
+    hidden = not_resurfaced_ids_json(load_state())
 
     for years_ago in years_order:
         target_date = years_before(current_date, years_ago)
@@ -782,7 +793,7 @@ def get_flashback_annotations(favorite_filter=None, read_filter=None):
               AND {NOT_ARCHIVED}
             ORDER BY RANDOM();
             """,
-            (start_date.timestamp(), end_date.timestamp(), archived),
+            (start_date.timestamp(), end_date.timestamp(), hidden),
             favorite_filter,
             read_filter,
             1,
@@ -817,7 +828,7 @@ def _due_candidates(favorite_filter, read_filter, now):
         WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
-        (archived_ids_json(state),),
+        (not_resurfaced_ids_json(state),),
     )
 
     due = []
@@ -867,7 +878,8 @@ def get_digest_annotations(day, create):
         ids = load_digests().get(day)
         if ids is None:
             return None
-    return _get_annotations_by_ids(ids)
+    state = load_state()
+    return _get_annotations_by_ids([i for i in ids if not read_vocabulary(state, i)])
 
 
 def get_adjacent_digest_days(day, today):
@@ -882,10 +894,15 @@ def get_adjacent_digest_days(day, today):
 def get_or_create_digest(day, now=None):
     """Highlight ids for `day`. The first call for a day picks and stores them, so later
     calls return the same three even after marks change the weights. A pick that has
-    since been archived is replaced on the next call, in the same position."""
+    since been archived or tagged as vocabulary is replaced on the next call, in the same
+    position."""
     state = load_state()
+
+    def hidden(annotation_id):
+        return read_archived(state, annotation_id) or read_vocabulary(state, annotation_id)
+
     stored = load_digests().get(day)
-    if stored is not None and not any(read_archived(state, i) for i in stored):
+    if stored is not None and not any(hidden(i) for i in stored):
         return stored
 
     now = time.time() if now is None else now
@@ -901,7 +918,7 @@ def get_or_create_digest(day, now=None):
             digests[day] = picks[:DIGEST_PICK_COUNT]
         else:
             spare = (i for i in picks if i not in current)
-            replaced = (next(spare, None) if read_archived(state, i) else i for i in current)
+            replaced = (next(spare, None) if hidden(i) else i for i in current)
             digests[day] = [i for i in replaced if i is not None]
         return digests[day]
 
@@ -909,7 +926,7 @@ def get_or_create_digest(day, now=None):
 
 
 def _pick_for_digest(state, now, exclude):
-    """Up to DIGEST_PICK_COUNT ids that are neither archived nor in `exclude`.
+    """Up to DIGEST_PICK_COUNT ids that are not archived, vocabulary or in `exclude`.
 
     Due highlights come first, weighted as in random picks. Unread highlights count as
     due (weight 3.0). If fewer than three are due, the rest come from the not-yet-due
@@ -922,7 +939,7 @@ def _pick_for_digest(state, now, exclude):
         WHERE a.highlighted_text != ''
           AND {NOT_ARCHIVED};
         """,
-        (archived_ids_json(state),),
+        (not_resurfaced_ids_json(state),),
     ):
         annotation_id = row["id"]
         if annotation_id in exclude:
@@ -1238,7 +1255,9 @@ def get_related_annotations(annotation_id, favorite_filter=None):
     for other, shared in related.rank(index, annotation_id):
         book_id = index.book_of[other]
         passage = index.passage_of[other]
-        if book_id in books or passage in passages or read_archived(state, other):
+        if book_id in books or passage in passages:
+            continue
+        if read_archived(state, other) or read_vocabulary(state, other):
             continue
         if not _matches_filters(*read_flags(state, other), favorite_filter, None):
             continue

@@ -46,7 +46,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG, is_vocabulary
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -456,6 +456,12 @@ def _freeform_page(template, values, error):
     ), 400 if error else 200
 
 
+def _tag_vocabulary(highlight_id, title):
+    """A highlight saved to the Vocabulary collection gets the tag of the same name."""
+    if fold_text(title) == VOCABULARY_TAG:
+        add_tags(highlight_id, [VOCABULARY_TAG])
+
+
 @app.route("/freeform", methods=["GET", "POST"])
 def freeform():
     if request.method == "GET":
@@ -464,7 +470,7 @@ def freeform():
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform.html", values, error)
-    freeform_store.add_highlight(**values)
+    _tag_vocabulary(freeform_store.add_highlight(**values), values["title"])
     # Keep the type and title filled in, for the next passage from the same source.
     return redirect(url_for("freeform", kind=values["kind"], title=values["title"]))
 
@@ -480,6 +486,7 @@ def freeform_edit(highlight_id):
     if error:
         return _freeform_page("freeform_edit.html", values, error)
     freeform_store.update_highlight(highlight_id, **values)
+    _tag_vocabulary(highlight_id, values["title"])
     return redirect(url_for("freeform"))
 
 
@@ -631,7 +638,7 @@ def focused_view():
         annotations = book_data["annotations"]
         book_title = book_data["book_title"]
     else:
-        annotations = get_all_annotations(favorite_filter)
+        annotations = [a for a in get_all_annotations(favorite_filter) if not is_vocabulary(a["tags"])]
         book_title = "All Books"
     # One book is stepped through as it reads; all books, newest first.
     if book_id:
@@ -910,6 +917,7 @@ def stats():
     # Unfiltered on purpose: the page describes the whole library.
     return render_template(
         "stats.html",
+        vocabulary_tag=VOCABULARY_TAG,
         stats=get_review_stats(),
         history=get_reading_history(),
         base_interval=BASE_INTERVAL_DAYS,

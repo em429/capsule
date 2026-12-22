@@ -1061,6 +1061,7 @@ class TestStatsLinks(CapsuleTestCase):
             "Due for review": "/due",
             "Favorites": "/favorites",
             "Archived": "/archived",
+            "Vocabulary": "/tag?name=vocabulary",
         })
 
 
