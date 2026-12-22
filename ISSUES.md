@@ -32,7 +32,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| Run the tests on GitHub Actions for each branch; they need no library. | 1 | mid |
 | The image runs as root. Add a user, and make sure it can still write to the volume. | 2 | low |
 | Update the pinned Python base image and packages. | 1 | low |
 | The favorite and ↑/↓ buttons have no accessible names, and the favorite button doesn't report its state. | 1 | low |
