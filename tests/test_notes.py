@@ -7,7 +7,7 @@ from html import unescape
 
 from app import app
 from app.freeform import add_highlight
-from tests.test_app import BOOK_TWO, BOOK_THREE, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase
+from tests.helpers import BOOK_TWO, BOOK_THREE, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase
 
 WARNING = "data-note-overlap"
 

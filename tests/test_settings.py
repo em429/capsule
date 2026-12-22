@@ -12,8 +12,8 @@ from app import app
 from app.models import get_or_create_digest, get_random_annotations, get_related_annotations
 from app.push import send_digest_if_due
 from app.utils import toggle_favorite
-from test_app import FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase, PushTestCase, _uid
-from test_context import TestExtractAndView, in_context
+from tests.helpers import FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase, PushTestCase, _uid
+from tests.test_context import TestExtractAndView, in_context
 
 
 class TestSettingsPage(CapsuleTestCase):
@@ -120,12 +120,6 @@ class TestNotificationTime(PushTestCase):
             json.dump({"push_time": "18:30"}, f)
         self.assertEqual(self.send_at(18).call_count, 0)
         self.assertEqual(self.send_at(19).call_count, 1)
-
-
-# Imported for its helpers: don't run its tests a second time.
-for name in [n for n in vars(PushTestCase) if n.startswith("test_")]:
-    setattr(TestNotificationTime, name, None)
-del PushTestCase
 
 
 class TestContextLength(TestExtractAndView):

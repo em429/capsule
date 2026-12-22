@@ -9,7 +9,7 @@ from app import app
 from app.freeform import add_highlight
 from app.models import get_freeform_annotations
 from app.utils import load_state
-from tests.test_app import CapsuleTestCase
+from tests.helpers import CapsuleTestCase
 
 DAY = 86400
 

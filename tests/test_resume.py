@@ -4,7 +4,7 @@ from html import unescape
 
 from app import app
 from app.utils import load_state, toggle_archived, update_last_read
-from tests.test_app import BOOK_ONE, BOOK_TWO, FAVORITE_ID, NOTE_ID, CapsuleTestCase, _uid
+from tests.helpers import BOOK_ONE, BOOK_TWO, FAVORITE_ID, NOTE_ID, CapsuleTestCase, _uid
 
 # Book One in book order. All three have the same position, so the time decides.
 FIRST, SECOND, THIRD = _uid(3), _uid(2), _uid(1)

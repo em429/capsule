@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from app import app
 from app.freeform import add_highlight
 from app.utils import toggle_archived, toggle_favorite, update_last_read
-from tests.test_app import CapsuleTestCase, _uid
+from tests.helpers import CapsuleTestCase, _uid
 
 # Every highlight in the fixture library that has text. All unread, so all due.
 ALL_IDS = {_uid(n) for n in range(1, 7)}

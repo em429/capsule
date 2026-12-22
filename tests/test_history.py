@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from app import app, history
 from app.utils import toggle_archived, undo_last_read, update_last_read
-from tests.test_app import FAVORITE_ID, NOTE_ID, CapsuleTestCase
+from tests.helpers import FAVORITE_ID, NOTE_ID, CapsuleTestCase
 
 PARIS = ZoneInfo("Europe/Paris")
 TODAY = date(2026, 3, 18)  # a Wednesday

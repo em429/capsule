@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from tests.test_app import (
+from tests.helpers import (
     BOOK_ONE,
     CapsuleTestCase,
     _annot_data,

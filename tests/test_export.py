@@ -5,7 +5,7 @@ import unittest
 from app.freeform import add_highlight, trash_highlight
 from app.utils import add_tags, toggle_archived, toggle_favorite, update_last_read
 from app import app
-from test_app import BOOK_ONE, BOOK_TWO, FAVORITE_ID, NOTE_ID, CapsuleTestCase, _uid
+from tests.helpers import BOOK_ONE, BOOK_TWO, FAVORITE_ID, NOTE_ID, CapsuleTestCase, _uid
 
 
 class TestExport(CapsuleTestCase):

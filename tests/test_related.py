@@ -9,7 +9,7 @@ from unittest import mock
 from app import app, related
 from app.freeform import add_highlight
 from app.utils import toggle_archived, toggle_favorite
-from test_app import CapsuleTestCase, _annot_data, create_database, database_at
+from tests.helpers import CapsuleTestCase, _annot_data, create_database, database_at
 
 
 def ranked(highlights, annotation_id):

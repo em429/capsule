@@ -16,7 +16,7 @@ from unittest import mock
 
 from app import app
 from app.utils import load_state
-from tests.test_app import BOOK_TWO, FAVORITE_ID, NOTE_ID, create_database
+from tests.helpers import BOOK_TWO, FAVORITE_ID, NOTE_ID, create_database
 from tests.test_trash import DAY, TrashTestCase
 from tools import delete_from_calibre
 from tools.calibre import CALIBRE_DEBUG

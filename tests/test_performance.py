@@ -7,7 +7,7 @@ from unittest import mock
 from app import app, models
 from app.freeform import add_highlight
 from app.utils import add_tags, fold_text, toggle_archived, toggle_favorite
-from test_app import (
+from tests.helpers import (
     BOOK_ONE, BOOK_THREE, BOOK_TWO, FAVORITE_ID, FLASHBACK_IDS, NOTE_ID, THIRD_BOOK_ID,
     CapsuleTestCase, _uid,
 )

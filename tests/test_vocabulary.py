@@ -19,8 +19,7 @@ from app.models import (
 )
 from app import app
 from app.utils import add_tags, digest_today, load_state, read_tags, toggle_archived, toggle_favorite, update_last_read
-from tests import test_app
-from tests.test_app import BOOK_TWO, FAVORITE_ID, FLASHBACK_IDS, NOTE_ID, THIRD_BOOK_ID
+from tests.helpers import BOOK_TWO, CapsuleTestCase, FAVORITE_ID, FLASHBACK_IDS, NOTE_ID, THIRD_BOOK_ID
 
 ALL_IDS = {*FLASHBACK_IDS, NOTE_ID, FAVORITE_ID, THIRD_BOOK_ID}
 REST = ALL_IDS - {NOTE_ID}
@@ -30,7 +29,7 @@ def ids(annotations):
     return {annotation["id"] for annotation in annotations}
 
 
-class VocabularyCase(test_app.CapsuleTestCase):
+class VocabularyCase(CapsuleTestCase):
     def setUp(self):
         super().setUp()
         context = app.app_context()

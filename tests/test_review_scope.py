@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from app import app
 from app.freeform import add_highlight
 from app.utils import add_tags, toggle_archived, toggle_favorite, undo_last_read, update_last_read
-from tests.test_app import BOOK_ONE, BOOK_TWO, CapsuleTestCase, FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, _uid
+from tests.helpers import BOOK_ONE, BOOK_TWO, CapsuleTestCase, FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, _uid
 
 BOOK_ONE_IDS = {_uid(1), _uid(2), _uid(3)}
 

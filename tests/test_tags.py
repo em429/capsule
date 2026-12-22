@@ -2,7 +2,7 @@ import unittest
 
 from app import app
 from app.utils import load_state
-from tests.test_app import (
+from tests.helpers import (
     BOOK_ONE, BOOK_TWO, EMPTY_TEXT_ID, FAVORITE_ID, NOTE_ID, THIRD_BOOK_ID, CapsuleTestCase,
 )
 
