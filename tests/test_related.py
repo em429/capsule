@@ -84,6 +84,33 @@ PASSAGES = [
 ]
 
 
+class TestMarking(unittest.TestCase):
+    def test_marks_every_spelling_of_a_shared_word(self):
+        text = "Keeper\u2019s log: the KEEPER, a lighthouse-keeper."
+        parts = related.mark(text, ["keeper", "lighthouse"])
+        self.assertEqual("".join(part for part, _ in parts), text)
+        self.assertEqual(
+            [(part, word) for part, word in parts if word],
+            [("Keeper\u2019s", "keeper"), ("KEEPER", "keeper"), ("lighthouse", "lighthouse"), ("keeper", "keeper")],
+        )
+
+    def test_accents_do_not_matter(self):
+        parts = related.mark("Ba\u0301torsa\u0301g!", ["batorsag"])
+        self.assertEqual(parts, [("Bátorság", "batorsag"), ("!", None)])
+
+    def test_a_word_keeps_its_colour_in_every_card(self):
+        colors = related.color_words([["lantern", "keeper"], ["wick", "keeper"]], 7)
+        self.assertEqual(sorted(colors), ["keeper", "lantern", "wick"])
+        self.assertNotEqual(colors["lantern"], colors["keeper"])
+        self.assertNotEqual(colors["wick"], colors["keeper"])
+
+    def test_words_of_one_card_never_share_a_colour(self):
+        cards = [list("abcdef"), list("ghijkl"), list("agmnop")]
+        colors = related.color_words(cards, 7)
+        for card in cards:
+            self.assertEqual(len({colors[word] for word in card}), len(card), card)
+
+
 class TestRelatedOnFocusedView(CapsuleTestCase):
     def setUp(self):
         super().setUp()
@@ -131,9 +158,28 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
     def test_shows_the_passage_its_book_and_the_shared_words(self):
         html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
         self.assertIn("Related highlights", html)
-        self.assertIn("polished the lantern before dusk", html)
-        self.assertIn("Shares: lantern, keeper, lighthouse", html)
+        plain = re.sub(r"<[^>]+>", "", html)
+        self.assertIn("polished the lantern before dusk", plain)
+        self.assertIn("Shares: lantern, keeper, lighthouse", plain)
         self.assertIn('href="/focused?book_id=2&amp;annotation_id=best"', html)
+
+    def test_a_shared_word_has_one_style_in_the_text_and_the_list(self):
+        html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
+        styles = {}
+        for style, written in re.findall(r'<span class="([^"]*)" data-shared>([^<]+)</span>', html):
+            styles.setdefault(written.lower(), []).append(style)
+        self.assertEqual(sorted(styles), ["keeper", "lantern", "lighthouse"])
+        for word, found in styles.items():
+            self.assertGreater(len(found), 1, word)
+            self.assertEqual(len(set(found)), 1, word)
+        self.assertEqual(len({found[0] for found in styles.values()}), 3)
+
+    def test_marked_text_stays_escaped(self):
+        self.insert([("markup", 4, "<b>lantern</b> keeper")])
+        self.mark(toggle_archived, "best", "second-of-book", "third", "fourth", "fifth")
+        html = self.client.get("/focused?annotation_id=source").get_data(as_text=True)
+        self.assertNotIn("<b>", html)
+        self.assertIn("&lt;b&gt;", html)
 
     def test_no_section_when_nothing_is_related(self):
         html = self.client.get("/focused?annotation_id=unrelated").get_data(as_text=True)

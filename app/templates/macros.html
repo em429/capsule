@@ -289,11 +289,31 @@
 
 {# A short card for a passage related to the one in focused view. The whole card opens it
    in its own book, so the arrows there step through that book. #}
+{% macro shared_word(written, color) -%}
+{#- One shade for each of models.RELATED_COLORS. Spelled out so that Tailwind emits them. #}
+{%- set word_colors = [
+  'text-teal-700 dark:text-teal-300',
+  'text-violet-700 dark:text-violet-300',
+  'text-blue-700 dark:text-blue-400',
+  'text-fuchsia-800 dark:text-fuchsia-300',
+  'text-green-700 dark:text-green-300',
+  'text-rose-800 dark:text-rose-300',
+  'text-cyan-700 dark:text-cyan-400',
+] -%}
+<span class="font-medium {{ word_colors[color] }}" data-shared>{{ written }}</span>
+{%- endmacro %}
+
 {% macro related_passage(annotation) %}
 <a href="{{ url_for('focused_view', book_id=annotation.book_id, annotation_id=annotation.id) }}" data-related
    class="block p-3 mb-3 bg-white rounded shadow dark:bg-slate-800 hover:ring-2 hover:ring-sky-300 dark:hover:ring-sky-700">
   <p class="mb-1 text-sm font-semibold text-sky-600 dark:text-sky-400">{{ annotation.book_title }}</p>
-  <p class="whitespace-pre-line break-words line-clamp-6 text-slate-700 dark:text-sky-200">{{ annotation.text }}</p>
-  <p class="mt-1 text-xs text-slate-500 dark:text-sky-300">Shares: {{ annotation.shared_words | join(', ') }}</p>
+  <p class="whitespace-pre-line break-words line-clamp-6 text-slate-700 dark:text-sky-200">
+    {%- for part, word in annotation.text_parts -%}
+      {%- if word %}{{ shared_word(part, annotation.word_colors[word]) }}{% else %}{{ part }}{% endif -%}
+    {%- endfor -%}
+  </p>
+  <p class="mt-1 text-xs text-slate-500 dark:text-sky-300">Shares: {% for word in annotation.shared_words -%}
+    {{ shared_word(word, annotation.word_colors[word]) }}{{ ', ' if not loop.last }}
+  {%- endfor %}</p>
 </a>
 {% endmacro %}

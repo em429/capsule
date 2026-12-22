@@ -33,6 +33,7 @@ RANDOM_PICK_COUNT = 3
 DUE_PAGE_LIMIT = 200  # The due page shows the most overdue this many; the total is reported separately.
 RELATED_COUNT = 3     # Related highlights shown under focused view.
 RELATED_WORDS = 6     # Shared words named for each, rarest first.
+RELATED_COLORS = 7    # As many as `word_colors` in macros.html.
 
 # Archived highlights are hidden everywhere except the archived page. Every query that
 # lists or counts highlights ends its WHERE with this and passes archived_ids_json(state).
@@ -1070,7 +1071,8 @@ def _related_index():
 
 def get_related_annotations(annotation_id):
     """Up to RELATED_COUNT highlights from other books that share unusual words with this
-    one, the most related first and at most one per book. Each has `shared_words`."""
+    one, the most related first and at most one per book. Each has `shared_words`,
+    `text_parts` (see related.mark) and `word_colors` (see related.color_words)."""
     index = _related_index()
     state = load_state()
     shared_words, books, passages = {}, set(), set()
@@ -1085,8 +1087,14 @@ def get_related_annotations(annotation_id):
         if len(shared_words) == RELATED_COUNT:
             break
 
+    colors = related.color_words(list(shared_words.values()), RELATED_COLORS)
     return [
-        {**annotation, "shared_words": shared_words[annotation["id"]]}
+        {
+            **annotation,
+            "shared_words": shared_words[annotation["id"]],
+            "text_parts": related.mark(annotation["text"], shared_words[annotation["id"]]),
+            "word_colors": colors,
+        }
         for annotation in _get_annotations_by_ids(list(shared_words))
     ]
 
