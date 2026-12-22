@@ -69,6 +69,34 @@ document.addEventListener('click', (event) => {
     if (event.target.closest('[data-menu-item]')) closeMenus();
 });
 
+// The passage a card's copy or share button stands for, and where it is from.
+function cardPassage(button) {
+    const { shareTitle: title, shareAuthor: author } = button.dataset;
+    const text = button.dataset.shareText
+        ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
+    return { text, title, author };
+}
+
+const COPIED_MILLISECONDS = 1500;
+
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('.copy-btn');
+    if (!button) return;
+    const { text, title, author } = cardPassage(button);
+    const status = button.closest('.highlight').querySelector('[data-copy-status]');
+    // navigator.clipboard is missing on plain http, such as a phone on the dev server.
+    Promise.resolve()
+        .then(() => navigator.clipboard.writeText(`${text}\n\n— ${[author, title].filter(Boolean).join(', ')}`))
+        .then(() => {
+            status.textContent = 'copied';
+            setTimeout(() => { status.textContent = ''; }, COPIED_MILLISECONDS);
+        })
+        .catch((error) => {
+            console.error('Copy failed:', error);
+            alert('Could not copy. Select the text and copy it by hand.');
+        });
+});
+
 // A form with data-confirm asks before it is sent. For what can't be undone.
 document.addEventListener('submit', function(e) {
     const question = e.target.dataset.confirm;
@@ -509,10 +537,7 @@ if (shareDialog) {
     document.addEventListener('click', (event) => {
         const button = event.target.closest('.share-btn');
         if (!button) return;
-        const { shareTitle: title, shareAuthor: author } = button.dataset;
-        const text = button.dataset.shareText
-            ?? button.closest('.highlight').querySelector('[data-highlight-text]').textContent.trim();
-        passage = { text, title, author };
+        passage = cardPassage(button);
         // Starts in the browser's theme each time; the choice is for this image only.
         const current = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         shareDialog.querySelector(`input[name="share-theme"][value="${current}"]`).checked = true;

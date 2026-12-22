@@ -780,6 +780,35 @@ async function smoke() {
     await plain.locator('[data-note-text]').waitFor({ state: 'detached' });
     check((await plain.locator('.note-btn [data-label]').textContent()) === 'add note', 'an emptied note is removed');
 
+    // 19e3. "copy text" in the menu puts the passage and where it is from on the clipboard.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const copyFrom = async (card) => {
+      await chooseFromMenu(card, '.copy-btn');
+      await card.locator('[data-copy-status]', { hasText: 'copied' }).waitFor();
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    await page.goto(base + '/book/2');
+    const noted = page.locator('.highlight', { hasText: 'Highlight with a note' });
+    check(/^Highlight with a note\n\n— .*Book Two$/.test(await copyFrom(noted)),
+      'copy takes the passage, author and title, without the note');
+    check((await openMenus()) === 0, 'copying closes the menu');
+    await page.screenshot({ path: join(paths.shots, '44-copied.png') });
+    await noted.locator('[data-copy-status]').filter({ hasText: 'copied' }).waitFor({ state: 'detached' });
+    await page.goto(base + '/freeform');
+    await page.selectOption('#freeform-kind', 'other');
+    await page.fill('#freeform-title', 'Sayings');
+    await page.fill('#freeform-text', 'First line\nsecond line');
+    await page.fill('#freeform-notes', 'A private note');
+    await page.click('form button[type="submit"]');
+    const saying = page.locator('.highlight', { hasText: 'First line' });
+    check((await copyFrom(saying)) === 'First line\nsecond line\n\n— Sayings',
+      'copy takes a freeform passage with its title, without the note');
+    // Leaves the library as the later steps expect it.
+    await chooseFromMenu(saying, 'a:has-text("edit highlight")');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('text=Delete highlight');
+    await saying.waitFor({ state: 'detached' });
+
     // 19f. A highlight can be shared as an image, drawn in the page.
     await page.goto(base + '/book/2');
     // Stands in for the phone's share sheet, which a headless browser doesn't have.

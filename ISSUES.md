@@ -66,6 +66,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] share a highlight as an image card: a preview of the passage, book and author, to send from the phone's share sheet or save
 - [x] pick a light or dark share image; a ⋯ menu on each card for share, archive, open in Calibre and edit
 - [x] capture from the phone's share sheet: an iOS Shortcut opens the freeform form already filled in with the shared text
+- [x] "copy text" in each card's ⋯ menu puts the passage, author and book title on the clipboard
 - [x] add, edit and remove a highlight's note from its ⋯ menu, kept in Capsule; if Calibre's note changes afterwards it is shown, with a warning and a button for Capsule's
 - [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
 - [x] rename, merge or delete a whole tag from its page
@@ -78,5 +79,4 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ### Writing and sharing
 
-- **Copy button** that puts the passage, book and author on the clipboard.
 - **Export to Markdown**: one book, the favorites, or a search result.
