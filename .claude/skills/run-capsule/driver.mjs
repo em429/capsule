@@ -339,7 +339,7 @@ async function smoke() {
     await shot('05c-favorites-focused.png');
     await page.goto(base + '/books');
     check(
-      (await page.locator('#favorites-notice').innerText()).includes('flashback and recently highlighted showing only favorites'),
+      (await page.locator('#favorites-notice').innerText()).includes('flashback showing only favorites'),
       'the books page says which sections are narrowed',
     );
     await shot('05-favorites-books.png');
