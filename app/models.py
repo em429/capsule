@@ -364,47 +364,67 @@ def get_books_with_annotations():
     ]
 
 
-def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
-    query = """
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.title, b.id as book_id
-    FROM all_annotations a
-    JOIN all_books b ON a.book = b.id
-    WHERE a.book = ? AND a.highlighted_text != ''
-    ORDER BY a.timestamp;
-    """
+def _highlight_rows(where, params=(), order=""):
+    """Rows of highlights joined to their books, with every column `_annotation` reads."""
+    return _fetch(
+        f"""
+        SELECT a.id, a.highlighted_text, a.notes, a.capsule_note, a.calibre_note, a.format,
+               a.spine_index, a.start_cfi, a.chapter_array, a.timestamp,
+               b.id AS book_id, b.title AS book_title, b.kind
+        FROM all_annotations a
+        JOIN all_books b ON a.book = b.id
+        WHERE {where}
+        {f"ORDER BY {order}" if order else ""};
+        """,
+        params,
+    )
 
-    rows = _fetch(query, (book_id,))
+
+def _annotation(row, state):
+    """The one shape a highlight has for templates. A new field is added here, and to
+    `_highlight_rows` if it comes from the database."""
+    is_fav, last_read = read_flags(state, row["id"])
+    return {
+        "id": row["id"],
+        "book_id": row["book_id"],
+        "book_title": row["book_title"],
+        "text": row["highlighted_text"],
+        "notes": row["notes"],
+        "capsule_note": row["capsule_note"],
+        "format": row["format"],
+        "spine_index": row["spine_index"],
+        "start_cfi": row["start_cfi"],
+        "timestamp": row["timestamp"],
+        "chapter_name": chapter_array_to_str(row["chapter_array"]),
+        "is_favorite": is_fav,
+        "last_read": last_read,
+        "is_archived": read_archived(state, row["id"]),
+        "tags": read_tags(state, row["id"]),
+    }
+
+
+def _group_by_book(rows, state, keep=lambda annotation: True):
+    """{book id: {book_title, kind, annotations}} for the highlights `keep` accepts, in
+    the order of the rows. A book with none of them is left out."""
+    books = {}
+    for row in rows:
+        annotation = _annotation(row, state)
+        if not keep(annotation):
+            continue
+        book = books.setdefault(
+            row["book_id"], {"book_title": row["book_title"], "kind": row["kind"], "annotations": []}
+        )
+        book["annotations"].append(annotation)
+    return books
+
+
+def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
+    rows = _highlight_rows("a.book = ? AND a.highlighted_text != ''", (book_id,), "a.timestamp")
     if not rows:
         return None
 
     state = load_state()
-    annotations = []
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        annotations.append(
-            {
-                "book_title": rows[0]["title"],
-                "book_id": rows[0]["book_id"],
-                "id": row["id"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "timestamp": row["timestamp"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": read_archived(state, row["id"]),
-                "tags": read_tags(state, row["id"]),
-            }
-        )
+    annotations = [_annotation(row, state) for row in rows]
 
     # Archived rows are dropped here, not in SQL, so a book whose highlights are all
     # archived is an empty page rather than a 404.
@@ -413,7 +433,7 @@ def get_book_annotations(book_id, favorite_filter=None, read_filter=None):
     )
 
     return {
-        "book_title": rows[0]["title"],
+        "book_title": rows[0]["book_title"],
         "book_id": rows[0]["book_id"],
         "annotations": filtered_annotations,
     }
@@ -452,56 +472,13 @@ def group_by_position(annotations):
 
 
 def get_favorited_annotations():
-    query = f"""
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.id as book_id, b.title as book_title, b.kind
-    FROM all_annotations a
-    JOIN all_books b ON a.book = b.id
-    WHERE a.highlighted_text != ''
-      AND {NOT_ARCHIVED}
-    ORDER BY b.title, a.timestamp;
-    """
-
     state = load_state()
-    rows = _fetch(query, (archived_ids_json(state),))
-
-    favorited_annotations = {}
-
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        if not is_fav:
-            continue
-        book_id = row["book_id"]
-        if book_id not in favorited_annotations:
-            favorited_annotations[book_id] = {
-                "book_title": row["book_title"],
-                "kind": row["kind"],
-                "annotations": [],
-            }
-        favorited_annotations[book_id]["annotations"].append(
-            {
-                "id": row["id"],
-                "book_id": row["book_id"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "timestamp": row["timestamp"],
-                "is_favorite": True,
-                "last_read": last_read,
-                "is_archived": read_archived(state, row["id"]),
-                "tags": read_tags(state, row["id"]),
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-            }
-        )
-
-    return favorited_annotations
+    rows = _highlight_rows(
+        f"a.highlighted_text != '' AND {NOT_ARCHIVED}",
+        (archived_ids_json(state),),
+        "b.title, a.timestamp",
+    )
+    return _group_by_book(rows, state, lambda annotation: annotation["is_favorite"])
 
 
 def _library_highlights(annot_ids):
@@ -607,93 +584,25 @@ def get_tagged_annotations(name, favorite_filter=None):
 def get_archived_annotations():
     """Archived highlights grouped by book. Not filtered, like the favorites page."""
     state = load_state()
-    rows = _fetch(
-        """
-        SELECT a.id, a.highlighted_text,
-               a.notes, a.capsule_note,
-               a.format, a.spine_index,
-               a.start_cfi,
-               a.chapter_array,
-               a.timestamp, b.id as book_id, b.title as book_title
-        FROM all_annotations a
-        JOIN all_books b ON a.book = b.id
-        WHERE a.highlighted_text != ''
-          AND a.id IN (SELECT value FROM json_each(?))
-        ORDER BY b.title, a.timestamp;
-        """,
+    rows = _highlight_rows(
+        "a.highlighted_text != '' AND a.id IN (SELECT value FROM json_each(?))",
         (archived_ids_json(state),),
+        "b.title, a.timestamp",
     )
-
-    archived = {}
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        book = archived.setdefault(row["book_id"], {"book_title": row["book_title"], "annotations": []})
-        book["annotations"].append(
-            {
-                "id": row["id"],
-                "book_id": row["book_id"],
-                "book_title": row["book_title"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "timestamp": row["timestamp"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": True,
-                "tags": read_tags(state, row["id"]),
-            }
-        )
-    return archived
+    return _group_by_book(rows, state)
 
 
 def get_freeform_annotations(favorite_filter=None):
     """Freeform highlights grouped by collection."""
     state = load_state()
-    rows = _fetch(
-        f"""
-        SELECT a.id, a.highlighted_text, a.notes, a.capsule_note, a.chapter_array, a.timestamp,
-               b.id as book_id, b.title as book_title, b.kind
-        FROM all_annotations a
-        JOIN all_books b ON a.book = b.id
-        WHERE b.id < 0 AND {NOT_ARCHIVED}
-        ORDER BY b.kind, b.title, a.timestamp;
-        """,
+    rows = _highlight_rows(
+        f"b.id < 0 AND {NOT_ARCHIVED}",
         (archived_ids_json(state),),
+        "b.kind, b.title, a.timestamp",
     )
-
-    collections = {}
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        if not _matches_filters(is_fav, last_read, favorite_filter, None):
-            continue
-        collection = collections.setdefault(
-            row["book_id"],
-            {"book_title": row["book_title"], "kind": row["kind"], "annotations": []},
-        )
-        collection["annotations"].append(
-            {
-                "id": row["id"],
-                "book_id": row["book_id"],
-                "book_title": row["book_title"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": None,
-                "spine_index": None,
-                "start_cfi": None,
-                "timestamp": row["timestamp"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": False,
-                "tags": read_tags(state, row["id"]),
-            }
-        )
-    return collections
+    return _group_by_book(
+        rows, state, lambda annotation: filter_annotation(annotation, favorite_filter, None)
+    )
 
 
 def get_focus_sequence(favorite_filter=None):
@@ -938,55 +847,15 @@ def _pick_for_digest(state, now, exclude):
 
 
 def get_highlights_with_notes(favorite_filter=None, read_filter=None):
-    query = f"""
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.id as book_id, b.title as book_title
-    FROM all_annotations a
-    JOIN all_books b ON a.book = b.id
-    WHERE a.highlighted_text != ''
-      AND a.notes != ''
-      AND {NOT_ARCHIVED}
-    ORDER BY b.title, a.timestamp;
-    """
-
     state = load_state()
-    rows = _fetch(query, (archived_ids_json(state),))
-
-    highlights_with_notes = {}
-
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        annotation = {
-            "id": row["id"],
-            "book_id": row["book_id"],
-            "text": row["highlighted_text"],
-            "notes": row["notes"],
-            "capsule_note": row["capsule_note"],
-            "format": row["format"],
-            "spine_index": row["spine_index"],
-            "start_cfi": row["start_cfi"],
-            "timestamp": row["timestamp"],
-            "is_favorite": is_fav,
-            "last_read": last_read,
-            "is_archived": read_archived(state, row["id"]),
-            "tags": read_tags(state, row["id"]),
-            "chapter_name": chapter_array_to_str(row["chapter_array"]),
-        }
-
-        if filter_annotation(annotation, favorite_filter, read_filter):
-            book_id = row["book_id"]
-            if book_id not in highlights_with_notes:
-                highlights_with_notes[book_id] = {
-                    "book_title": row["book_title"],
-                    "annotations": [],
-                }
-            highlights_with_notes[book_id]["annotations"].append(annotation)
-
-    return highlights_with_notes
+    rows = _highlight_rows(
+        f"a.highlighted_text != '' AND a.notes != '' AND {NOT_ARCHIVED}",
+        (archived_ids_json(state),),
+        "b.title, a.timestamp",
+    )
+    return _group_by_book(
+        rows, state, lambda annotation: filter_annotation(annotation, favorite_filter, read_filter)
+    )
 
 
 def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None,
@@ -1015,45 +884,8 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
     conditions.append(NOT_ARCHIVED)
     params.append(archived_ids_json(state))
 
-    query = f"""
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.id as book_id, b.title as book_title
-    FROM all_annotations a
-    JOIN all_books b ON a.book = b.id
-    WHERE {' AND '.join(conditions)}
-    ORDER BY a.timestamp DESC, b.title;
-    """
-
-    rows = _fetch(query, params)
-
-    annotations = []
-    for row in rows:
-        is_fav, last_read = read_flags(state, row["id"])
-        annotations.append(
-            {
-                "id": row["id"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "timestamp": row["timestamp"],
-                "book_id": row["book_id"],
-                "book_title": row["book_title"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": read_archived(state, row["id"]),
-                "tags": read_tags(state, row["id"]),
-            }
-        )
-
-    return filter_annotations(annotations, favorite_filter, read_filter)
+    rows = _highlight_rows(" AND ".join(conditions), params, "a.timestamp DESC, b.title")
+    return filter_annotations([_annotation(row, state) for row in rows], favorite_filter, read_filter)
 
 
 def filter_annotations(annotations, favorite_filter, read_filter):
@@ -1096,42 +928,13 @@ def _pick_matching_ids(query, params, favorite_filter, read_filter, count):
 
 
 def get_highlight_source(annotation_id):
-    """One highlight by id, or None, with its format for finding it in the book's text.
-    The filters don't apply and archived highlights are included: this is only asked
-    for one the user tapped."""
-    rows = _fetch(
-        """
-        SELECT a.id, a.highlighted_text, a.notes, a.capsule_note, a.calibre_note, a.format, a.spine_index, a.start_cfi,
-               a.chapter_array, a.timestamp, b.id AS book_id, b.title AS book_title
-        FROM all_annotations a
-        JOIN all_books b ON a.book = b.id
-        WHERE a.id = ? AND a.highlighted_text != '';
-        """,
-        (annotation_id,),
-    )
+    """One highlight by id, or None, with `calibre_note` as well, and its format for
+    finding it in the book's text. The filters don't apply and archived highlights are
+    included: this is only asked for one the user tapped."""
+    rows = _highlight_rows("a.id = ? AND a.highlighted_text != ''", (annotation_id,))
     if not rows:
         return None
-    row = rows[0]
-    state = load_state()
-    is_fav, last_read = read_flags(state, row["id"])
-    return {
-        "is_archived": read_archived(state, row["id"]),
-        "tags": read_tags(state, row["id"]),
-        "id": row["id"],
-        "text": row["highlighted_text"],
-        "notes": row["notes"],
-        "capsule_note": row["capsule_note"],
-        "calibre_note": row["calibre_note"],
-        "timestamp": row["timestamp"],
-        "format": row["format"],
-        "spine_index": row["spine_index"],
-        "start_cfi": row["start_cfi"],
-        "chapter_name": chapter_array_to_str(row["chapter_array"]),
-        "book_id": row["book_id"],
-        "book_title": row["book_title"],
-        "is_favorite": is_fav,
-        "last_read": last_read,
-    }
+    return {**_annotation(rows[0], load_state()), "calibre_note": rows[0]["calibre_note"]}
 
 
 def get_saved_place(book_id):
@@ -1154,49 +957,17 @@ def _get_annotations_by_ids(annotation_ids):
         return []
 
     placeholders = ",".join("?" for _ in annotation_ids)
-    query = f"""
-    SELECT a.id, a.highlighted_text,
-           a.notes, a.capsule_note,
-           a.format, a.spine_index,
-           a.start_cfi,
-           a.chapter_array,
-           a.timestamp, b.title as book_title, b.id as book_id
-    FROM all_annotations a
-    JOIN all_books b ON a.book = b.id
-    WHERE a.id IN ({placeholders});
-    """
-
-    rows = {row["id"]: row for row in _fetch(query, annotation_ids)}
+    found = _highlight_rows(f"a.id IN ({placeholders})", annotation_ids)
+    rows = {row["id"]: row for row in found}
     state = load_state()
 
-    annotations = []
-    for annotation_id in annotation_ids:
-        row = rows.get(annotation_id)
-        # Missing: deleted from Calibre. Archived: a stored digest can name highlights
-        # that were archived after it was picked.
-        if row is None or read_archived(state, annotation_id):
-            continue
-        is_fav, last_read = read_flags(state, row["id"])
-        annotations.append(
-            {
-                "id": row["id"],
-                "text": row["highlighted_text"],
-                "notes": row["notes"],
-                "capsule_note": row["capsule_note"],
-                "format": row["format"],
-                "spine_index": row["spine_index"],
-                "start_cfi": row["start_cfi"],
-                "book_title": row["book_title"],
-                "book_id": row["book_id"],
-                "timestamp": row["timestamp"],
-                "chapter_name": chapter_array_to_str(row["chapter_array"]),
-                "is_favorite": is_fav,
-                "last_read": last_read,
-                "is_archived": read_archived(state, row["id"]),
-                "tags": read_tags(state, row["id"]),
-            }
-        )
-    return annotations
+    # Missing: deleted from Calibre. Archived: a stored digest can name highlights
+    # that were archived after it was picked.
+    return [
+        _annotation(rows[annotation_id], state)
+        for annotation_id in annotation_ids
+        if annotation_id in rows and not read_archived(state, annotation_id)
+    ]
 
 
 # The word index behind related highlights, with the versions of the files it was built from.

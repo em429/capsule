@@ -47,7 +47,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 
 | Change | E | V |
 |---|---|---|
-| Nine functions in `models.py` build the annotation dict by hand. Use one `_annotation(row, state)` and one group-by-book helper. Do this before the next new field. | 2 | high |
 | Retire one-time code once it has done its job: `app/migrate.py` (after checking the server's state file has no row-id keys), `app/seed.py`, `tools/import_readwise.py`. | 1 | mid |
 | Split the routes in `app/__init__.py` into blueprints, and `models.py` by what it serves. | 3 | low |
 | Split `tests/test_app.py` (2,400 lines) by feature, with the fixture in one module. | 2 | low |

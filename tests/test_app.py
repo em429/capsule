@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from pywebpush import WebPushException
 
-from app import app, utils
+from app import app, models, utils
 from app.freeform import add_highlight
 from app.push import get_subscription, public_key, send_digest_if_due
 from app.models import (
@@ -48,7 +48,7 @@ from app.review import (
     default_interval_days,
     next_interval_days,
 )
-from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_favorite, update_last_read, split_matches
+from app.utils import add_tags, digest_today, exact_time, is_favorite, load_digests, load_state, read_count, time_ago, to_datetime, toggle_archived, toggle_favorite, update_last_read, split_matches
 import random
 
 def _uid(row_id):
@@ -1348,6 +1348,39 @@ class TestQueries(CapsuleTestCase):
             self.assertNotEqual(initial_state, is_favorite(NOTE_ID))
             toggle_favorite(NOTE_ID)
             self.assertEqual(initial_state, is_favorite(NOTE_ID))
+
+
+class TestAnnotationShape(CapsuleTestCase):
+    KEYS = {"id", "book_id", "book_title", "text", "notes", "capsule_note", "format",
+            "spine_index", "start_cfi", "timestamp", "chapter_name", "is_favorite",
+            "last_read", "is_archived", "tags"}
+
+    def test_every_list_returns_highlights_with_the_same_fields(self):
+        with app.app_context():
+            add_highlight("book", "Paper Book", "Kept in a collection", notes="Its note")
+            toggle_favorite(NOTE_ID)
+            toggle_archived(THIRD_BOOK_ID)
+            add_tags(NOTE_ID, ["theme"])
+
+            def first(groups):
+                return next(iter(groups.values()))["annotations"][0]
+
+            found = {
+                "book": get_book_annotations(BOOK_TWO)["annotations"][0],
+                "favorites": first(get_favorited_annotations()),
+                "archived": first(models.get_archived_annotations()),
+                "freeform": first(get_freeform_annotations()),
+                "notes": first(models.get_highlights_with_notes()),
+                "tag": first(models.get_tagged_annotations("theme")[1]),
+                "search": models.search_annotations("note")[0],
+                "due": get_due_annotations()[1][0],
+                "single": models.get_highlight_source(NOTE_ID),
+            }
+
+        for view, annotation in found.items():
+            with self.subTest(view=view):
+                extra = {"calibre_note"} if view == "single" else set()
+                self.assertEqual(set(annotation), self.KEYS | extra)
 
 
 class TestStateFile(CapsuleTestCase):
