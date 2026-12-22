@@ -150,6 +150,7 @@ document.addEventListener('click', function(e) {
             .then(data => {
                 // Use the stored state from the server, not the state this page had when it loaded.
                 btn.dataset.isFavorite = data.is_favorite ? 'true' : 'false';
+                btn.setAttribute('aria-pressed', btn.dataset.isFavorite);
                 btn.querySelector('svg').style.fill = data.is_favorite ? 'currentColor' : 'none';
             })
             .catch(reportSaveFailure);

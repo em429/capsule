@@ -285,6 +285,22 @@ class TestRoutes(CapsuleTestCase):
         with app.app_context():
             self.assertTrue(is_favorite(NOTE_ID))
 
+    def test_favorite_button_has_a_name_and_says_whether_it_is_on(self):
+        def button():
+            page = self.client.get(f"/focused?annotation_id={NOTE_ID}&stay=1").get_data(as_text=True)
+            return re.search(r'<button[^>]*class="favorite-btn"[^>]*>', page).group(0)
+
+        self.assertIn('aria-label="Favorite"', button())
+        self.assertIn('aria-pressed="false"', button())
+        self.client.post(f"/toggle_favorite/{NOTE_ID}", headers=self.csrf_headers())
+        self.assertIn('aria-pressed="true"', button())
+
+    def test_highlight_arrows_have_names(self):
+        page = self.client.get("/").get_data(as_text=True)
+        for element_id, name in (("prevHighlight", "Previous highlight"),
+                                 ("nextHighlight", "Next highlight")):
+            self.assertRegex(page, rf'<button id="{element_id}"[^>]*aria-label="{name}"')
+
     def test_toggle_favorite_without_csrf_token_is_forbidden(self):
         response = self.client.post(f"/toggle_favorite/{NOTE_ID}")
         self.assertEqual(response.status_code, 403)

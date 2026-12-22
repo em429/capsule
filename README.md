@@ -183,7 +183,7 @@ To load the same on Fly, after `./deploy.sh` has uploaded the library:
 
 ```bash
 fly ssh console -C "sh -c 'cat > /data/readwise_seed.json'" < data/readwise_seed.json
-fly ssh console -C "sh -c 'cd /app && PUSH_SCHEDULER=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
+fly ssh console --user capsule -C "sh -c 'cd /app && PUSH_SCHEDULER=0 HIGHLIGHTS_STATE_FILE=/data/state.json FREEFORM_DB=/data/freeform.db .venv/bin/python -m app.seed /data/readwise_seed.json'"
 ```
 
 ### Deployment (Fly.io)
@@ -198,6 +198,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (1 worker, 4 threads).
+- The app runs as the unprivileged user `capsule`. Each start gives that user everything in `/data`. `fly ssh console` still connects as root, so pass `--user capsule` to commands that write files the app changes.
 
 #### Backups
 
@@ -212,8 +213,8 @@ A dated copy is added only when a file has changed, and the newest 30 of each ar
 To restore one (this replaces everything changed since that copy was made):
 
 ```bash
-fly ssh console -C "sh -c 'cat > /data/state.json.new'" < data/backups/state-YYYYMMDD-HHMMSS-ffffff.json
-fly ssh console -C "mv /data/state.json.new /data/state.json"
+fly ssh console --user capsule -C "sh -c 'cat > /data/state.json.new'" < data/backups/state-YYYYMMDD-HHMMSS-ffffff.json
+fly ssh console --user capsule -C "mv /data/state.json.new /data/state.json"
 ```
 
 Do the same with `freeform.db` for the freeform highlights and notes.

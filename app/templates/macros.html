@@ -214,6 +214,7 @@
   class="favorite-btn"
   data-annotation-id="{{ annotation.id }}"
   data-is-favorite="{{ 'true' if annotation.is_favorite else 'false' }}"
+  title="Favorite" aria-label="Favorite" aria-pressed="{{ 'true' if annotation.is_favorite else 'false' }}"
 >
   {# No "icon" class: it would hide the fill the button sets. #}
   <svg class="size-6" stroke="currentColor" stroke-width="1.5"><use href="#i-star"/></svg>
