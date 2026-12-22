@@ -219,12 +219,12 @@ class TestExtractAndView(unittest.TestCase):
         self.assertNotIn("<mark", html)
         self.assertNotIn("The gulls left at noon.", html)
         self.assertNotIn('id="context-back"', html)
-        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain", "context": "1"}])
+        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain", "stay": "1", "context": "1"}])
 
     def test_tapping_the_marked_passage_hides_the_context(self):
         self.extract()
         _, html = self.get(in_context("plain"))
-        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain"}])
+        self.assertEqual(text_links(html), [{"book_id": "1", "annotation_id": "plain", "stay": "1"}])
         self.assertIn('id="context-back"', html)
 
     def test_arrows_keep_the_context_open(self):
@@ -232,9 +232,9 @@ class TestExtractAndView(unittest.TestCase):
         # In book order "imported", which has no position, comes after the others.
         _, html = self.get(in_context("second-copy"))
         self.assertEqual(link(html, "next-link"),
-                         {"book_id": "1", "annotation_id": "imported", "context": "1", "moved": "1"})
+                         {"book_id": "1", "annotation_id": "imported", "stay": "1", "context": "1", "moved": "1"})
         self.assertEqual(link(html, "prev-link"),
-                         {"book_id": "1", "annotation_id": "missing", "context": "1", "moved": "1"})
+                         {"book_id": "1", "annotation_id": "missing", "stay": "1", "context": "1", "moved": "1"})
         _, html = self.get("/focused?book_id=1&annotation_id=second-copy")
         self.assertNotIn("context", link(html, "next-link"))
 
@@ -244,7 +244,7 @@ class TestExtractAndView(unittest.TestCase):
             _, html = self.get(in_context("plain"))
             self.assertNotIn("The gulls left at noon.", html)
             self.assertEqual(link(html, "context-more"),
-                             {"book_id": "1", "annotation_id": "plain", "context": "1", "more": "1"})
+                             {"book_id": "1", "annotation_id": "plain", "stay": "1", "context": "1", "more": "1"})
             _, html = self.get(in_context("plain") + "&more=1")
         self.assertIn("The gulls left at noon.", html)
         self.assertNotIn('id="context-more"', html)

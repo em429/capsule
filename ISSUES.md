@@ -9,7 +9,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - **The offline digest is not confirmed to work on a phone.** The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
   - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
-- look into filtering in flashbacks, and anywhere else where the filter is not changeable but remains from another pages filters, flashbacks being an example of this
 
 ## Feature roadmap
 
@@ -29,6 +28,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] search on the books page, right below the 'Books' heading; the list filters as you type (flashback and recently annotated books are not filtered)
 - [x] installable on your phone: web app manifest and icons, so Capsule can be added to the home screen
 - [x] make a 'due' page that only displays highlights due for review
+- [x] filters stay on the page they are set on, and a "favorites only" star narrows the lists, search, flashback and review
 - [x] daily digest: three highlights per day at `/digest/today`, picked due-first and stored per day so the page and the iOS Shortcut show the same ones. The Shortcut pulls `/digest/today.txt` (documented in the README)
 - [x] one-command dev server (`./dev.sh`): sets up venv and npm packages on first run, builds CSS, and reloads Flask on every change
 - [x] ngrok tunnel from `./dev.sh` (on by default, `NGROK=0` to skip), so the dev server can be opened on a phone without deploying
@@ -54,6 +54,8 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] the navigation bar marks the current page and keeps the less used links in a "more" menu
 - [x] the latest digest is kept on the phone, so the notification opens without a connection
 - [x] related highlights under the focused view: passages from other books that share unusual words with this one
+- [x] color each shared word on the related highlight cards, the same in every card and in its "Shares" list
+- [x] the highlight in the focused view colors its shared words to match the related cards
 - [x] add links on stats page where makes sense: favorites should take us to faveorites page, due for review to duee page, aaarchived to archive, and anything else you think makes sense. also, On top of the favorites page, display how many highlights are favorited, accross how many books
 - [x] a book page can be sorted by position in the book, with chapter headings
 - [x] focused view of a single book steps through it in book order
@@ -61,8 +63,11 @@ This repo is public. Anything about the library's contents (titles, counts, find
 - [x] swipe left or right to move between highlights in focused view and review sessions; on a computer the arrows move and f, r, a favorite, mark read and archive
 - [x] focused view of a book resumes where you stopped stepping through it
 - [x] reading history on the stats page: the current streak and a 26-week calendar of reading days
+- [x] share a highlight as an image card: a preview of the passage, book and author, to send from the phone's share sheet or save
+- [x] pick a light or dark share image; a ⋯ menu on each card for share, archive, open in Calibre and edit
+- [x] capture from the phone's share sheet: an iOS Shortcut opens the freeform form already filled in with the shared text
+- [x] add, edit and remove a highlight's note from its ⋯ menu, kept in Capsule; if Calibre's note changes afterwards it is shown, with a warning and a button for Capsule's
 - [x] tags on highlights, with a page per tag that groups passages about one theme across books, and a list of all tags
-- [ ] ability to edit existing notes, and add new notes -- should new notes be stored in calibre or no?
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..)
 
 ## Feature ideas
@@ -72,8 +77,5 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ### Writing and sharing
 
-- **Add your own note to any highlight**, stored in Capsule's own files, never in Calibre.
 - **Copy button** that puts the passage, book and author on the clipboard.
-- **Share a highlight as an image card**, for passing a good passage to someone else from your phone.
 - **Export to Markdown**: one book, the favorites, or a search result.
-- **Capture from the phone's share sheet**: a link that opens the freeform form already filled in, used by an iOS Shortcut.

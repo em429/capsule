@@ -16,6 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from app import app
+from app.freeform import save_note_edit
 from tools import backup
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,6 +108,19 @@ class TestBackup(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT text FROM highlights").fetchall(),
                              [("from a paper book",)])
         self.assertEqual(list((self.server / "tmp").iterdir()), [], "snapshots left on the server")
+
+    def test_notes_written_in_the_app_are_in_the_copy(self):
+        live = str(self.server / "data" / "freeform.db")
+        with mock.patch.dict(app.config, FREEFORM_DB=live), app.app_context():
+            save_note_edit("hl-1", "my note", "Calibre's note")
+
+        status, _, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        [copy] = self.copies("freeform-*.db")
+        with contextlib.closing(sqlite3.connect(copy)) as conn:
+            self.assertEqual(conn.execute("SELECT annot_id, note FROM note_edits").fetchall(),
+                             [("hl-1", "my note")])
 
     def test_an_unchanged_file_is_not_copied_again(self):
         self.put_state({"hl-1": {}})

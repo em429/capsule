@@ -35,14 +35,14 @@
         ('stats', 'stats', url_for('stats')),
     ] %}
     <nav data-main-nav class="sticky top-0 z-10 text-sky-50 bg-sky-800 dark:bg-sky-950 dark:text-sky-200">
-        <div class="flex flex-wrap justify-between items-center gap-x-2 px-3 py-1 max-w-2xl text-sm sm:justify-start sm:gap-x-4 sm:px-5 sm:text-base">
+        <div class="flex flex-wrap justify-between items-center gap-x-1 px-2 py-1 max-w-2xl text-sm sm:justify-start sm:gap-x-4 sm:px-5 sm:text-base">
             {% for endpoint, label, href in links %}
             <a href="{{ href }}" class="py-2 underline-offset-4 decoration-2 hover:underline aria-[current=page]:underline aria-[current=page]:text-white"
                {% if endpoint == section %}aria-current="page"{% endif %}>{{ label }}</a>
             {% endfor %}
 
             {# Positioned against the bar on a phone, so the menu can't run off the screen. #}
-            <details id="more-menu" class="sm:relative">
+            <details id="more-menu" data-menu class="sm:relative">
                 <summary class="py-2 list-none cursor-pointer underline-offset-4 decoration-2 hover:underline data-[current]:underline data-[current]:text-white [&::-webkit-details-marker]:hidden"
                          {% if section in more_links | map('first') %}data-current{% endif %}>more ▾</summary>
                 <div class="flex absolute right-2 top-full flex-col py-1 min-w-[10rem] bg-sky-800 rounded-b-md ring-1 ring-sky-600 shadow-lg sm:right-auto sm:left-0 dark:bg-sky-950 dark:ring-sky-800">
@@ -52,6 +52,19 @@
                     {% endfor %}
                 </div>
             </details>
+
+            {# Narrows the lists and what is up for review. On a session page it draws a
+               new one, since there it only decides what is drawn. #}
+            {% set favorites_on = session.get('favorites_only') %}
+            <button type="button" id="favorites-only" aria-pressed="{{ 'true' if favorites_on else 'false' }}"
+                    class="py-2 sm:ml-auto aria-pressed:text-amber-300"
+                    title="Favorites only" aria-label="Favorites only"
+                    {% set star_target = url_for('review_session') if request.endpoint == 'review_session' else star_next %}
+                    {% if star_target %}data-next="{{ star_target }}"{% endif %}>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{{ 'currentColor' if favorites_on else 'none' }}" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+                </svg>
+            </button>
         </div>
     </nav>
     {% endif %}
@@ -76,7 +89,7 @@
         <div class="fixed right-0 bottom-0 left-0 pointer-events-none">
             <div class="container px-3 pb-5 max-w-2xl">
                 <div class="flex flex-col items-end space-y-2 pointer-events-auto">
-                    {% if request.path not in [url_for('focused_view'), url_for('books_list'), url_for('favorites'), url_for('archived'), url_for('freeform'), url_for('tags'), url_for('tag_page')] %}
+                    {% if request.endpoint in ['index', 'book_annotations', 'highlights_with_notes', 'search'] %}
                         {% include "components/filter_dropdown.html" %}
                     {% endif %}
                     <button id="prevHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↑</button>
@@ -94,6 +107,42 @@
         {% for tag in known_tags() %}<option value="{{ tag }}">{% endfor %}
     </datalist>
     {% endif %}
+
+    {# Preview of a highlight's share image, filled in by script.js. #}
+    <dialog id="share-dialog" aria-label="Share as image"
+            class="w-[min(28rem,calc(100vw-1.5rem))] p-3 bg-white rounded-lg shadow-xl backdrop:bg-slate-900/70 dark:bg-slate-800">
+        <fieldset class="flex justify-center mb-3 text-sm">
+            <legend class="sr-only">Image theme</legend>
+            {% for theme in ['light', 'dark'] %}
+            <label class="cursor-pointer">
+                <input type="radio" name="share-theme" value="{{ theme }}" class="sr-only peer">
+                <span class="block px-4 py-1 border border-sky-700 text-sky-700 dark:text-sky-300 peer-checked:bg-sky-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 {{ 'rounded-l' if loop.first else 'rounded-r' }}">{{ theme }}</span>
+            </label>
+            {% endfor %}
+        </fieldset>
+        <img id="share-preview" class="mx-auto max-h-[65vh] rounded ring-1 ring-slate-200 dark:ring-slate-700" alt="">
+        <div class="flex flex-wrap gap-2 justify-end mt-3 text-sm">
+            <button id="share-send" type="button" class="hidden px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">share</button>
+            <a id="share-save" download="highlight.png" class="px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800">save image</a>
+            <form method="dialog">
+                <button class="px-3 py-2 rounded border border-slate-400 text-slate-700 dark:border-slate-600 dark:text-slate-300">close</button>
+            </form>
+        </div>
+    </dialog>
+
+    {# Where a highlight's note is written, filled in by script.js. #}
+    <dialog id="note-dialog" aria-label="Note"
+            class="w-[min(32rem,calc(100vw-1.5rem))] p-3 bg-white rounded-lg shadow-xl backdrop:bg-slate-900/70 dark:bg-slate-800">
+        <form id="note-form">
+            <textarea name="note" rows="8" maxlength="20000" aria-label="Note" autofocus
+                      class="p-2 w-full text-base rounded border border-slate-300 text-slate-800 dark:bg-slate-900 dark:border-slate-600 dark:text-sky-100"></textarea>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Saved in Capsule, not in Calibre. Empty it to remove the note.</p>
+            <div class="flex gap-2 justify-end mt-3 text-sm">
+                <button type="button" id="note-cancel" class="px-3 py-2 rounded border border-slate-400 text-slate-700 dark:border-slate-600 dark:text-slate-300">cancel</button>
+                <button id="note-save" class="px-3 py-2 font-bold text-white bg-sky-700 rounded hover:bg-sky-800 disabled:opacity-50">save</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 

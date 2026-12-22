@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Review{% endblock %}
-{% from 'macros.html' import filter_notice, key_hint %}
+{% from 'macros.html' import favorites_notice, key_hint %}
 {% block content %}
 
-{# Clearing the filters draws a new session, since they only decide what is drawn. #}
-{{ filter_notice(clear_url=url_for('review_session')) }}
+{# Turning it off draws a new session, since it only decides what is drawn. #}
+{{ favorites_notice(next_url=url_for('review_session')) }}
 
 <p id="session-undo" class="hidden mb-2 ml-2 text-sm text-slate-500 dark:text-sky-300">
   Marked the last one read · <button type="button" class="underline hover:text-sky-700 dark:hover:text-sky-100">undo</button>

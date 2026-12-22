@@ -13,17 +13,20 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - The front page shows 3 random annotations.
 - The books page lists every book with highlights, a "flashback in time" section, and recently annotated books.
 - Focused mode shows one annotation at a time, alone or in the surrounding text of its book. It can be limited to a single book, which it steps through from start to end. Coming back to a book opens it where you stopped stepping through it; opening a single highlight from elsewhere doesn't move that place.
-- Under the focused view, see up to three related passages from other books that share unusual words with the one on screen. The shared words are named. A word counts as unusual when at most 1% of your highlights have it.
+- Under the focused view, see up to three related passages from other books that share unusual words with the one on screen. The shared words are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
 - Each book has its own page with all of its highlights, in the order you made them or by position in the book under chapter headings. Highlights without a position (imported ones) are listed last.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
 - Tag highlights with the tag button on a card (several at once, separated by commas). Each tag has its own page that gathers its passages from all your books, and the **tags** page, under "more", lists them. Tags ignore case and accents, and are kept in the state file.
 - Show notes attached to highlights, and browse all highlights that have notes.
+- Add, edit or remove a highlight's note from its ⋯ menu. Capsule keeps these itself and never writes them to Calibre. If the note changes in Calibre afterwards, Calibre's is shown, with a warning and a button to see Capsule's.
+- Share a highlight as an image: the passage with its book and author, light or dark (it starts in your device's theme). Notes are left out. Send it from the phone's share sheet (needs HTTPS) or save it. Notes, sharing, archiving, opening in Calibre and editing freeform highlights are in each card's ⋯ menu.
 - Search highlights and notes, and filter the book list. Both ignore case and accents, so `orkeny` finds `Örkény`.
 - Tap a highlight to read it in the surrounding text of its book, on any device. See [Highlights in context](#highlights-in-context).
-- Mark highlights as read, and filter by read / unread and favorite / non-favorite. While a filter is on, the views it applies to say so and offer to clear it. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
+- Mark highlights as read. The front page, book pages, notes and search can be filtered by read / unread and favorite / non-favorite; a filter is part of that page's address and doesn't follow you to other pages.
+- **Favorites only** (the star in the navigation bar) narrows the random picks, flashback on the books page (not its book lists), book pages, search, notes, the freeform list, the due page and review sessions. Each says so while it is on. It stays on until you turn it off, except that entering focused view turns it off; turned on there, it narrows that view too. A mark can be undone for ten seconds. Every read time is logged, and pages show how long ago the last one was.
 - Open a highlight in the Calibre viewer at the exact location. This uses the `calibre://` link scheme, so it only works on a device with Calibre installed.
-- Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows your filters, and lives in the page address, so reloading keeps the same set.
+- Review due highlights one at a time: **Start review session** on the due page draws up to ten, weighted like the random picks, with **read, next**, skip and a count. The session follows **favorites only**, and lives in the page address, so reloading keeps the same set.
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
 - The stats page shows your current streak and a calendar of the days you read over the last 26 weeks.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](#daily-digest-optional).
@@ -95,7 +98,7 @@ All settings are environment variables.
 | `PUSH_TIME` | `08:00` | When the daily notification goes out, in `DIGEST_TIMEZONE`. |
 | `PUSH_SCHEDULER` | off | Set to `1` to send the daily notification. `fly.toml` sets it. |
 | `VAPID_SUBJECT` | `https://capsul.fly.dev` | Contact sent to the push service: an `https:` or `mailto:` URL. |
-| `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (your filter settings) reset on every restart. |
+| `SECRET_KEY` | random at startup | Signs the Flask session cookie. Set a fixed value for any deployment, or sessions (the favorites only setting) reset on every restart. |
 | `AUTH_PASSWORD` | none | Password for the login form. If unset, Capsule refuses every request (503). Use a long random value. Changing it doesn't log out existing sessions; change `SECRET_KEY` to do that. |
 | `AUTH_USERNAME` | `capsule` | Username for the login form and for basic auth (used by the Shortcut). |
 | `HOST` | `127.0.0.1` | Address `run.py` binds to. Use `0.0.0.0` to accept connections from other devices. |
@@ -109,6 +112,20 @@ User state (favorites, tags, archived flags and read timestamps) is kept in the 
 The **freeform** page records things that aren't in your Calibre library: passages from books Calibre doesn't have, or anything else, grouped by category. They are stored in `FREEFORM_DB` (default `data/freeform.db`, `/data/freeform.db` on Fly). They show up everywhere other highlights do, and the books page lists them under **Books** or **Other items**. A highlight's **edit** page can also delete it for good, along with its favorite, archive and read data (archiving only hides it).
 
 On Fly that file is the only copy of what you add there; see [Backups](#backups).
+
+#### Capture from the share sheet (iPhone)
+
+A Shortcut can send selected text to the freeform form, so you only add a title and tap **Add**.
+
+1. In the **Shortcuts** app, create a shortcut named **Add to Capsule**.
+2. Open its details (the ⓘ button) and turn on **Show in Share Sheet**. Under **Share Sheet Types**, leave only **Text**.
+3. Add a **URL Encode** action. Its input is **Shortcut Input**.
+4. Add a **Text** action containing `https://capsul.fly.dev/freeform#kind=other&text=` followed by the **URL Encoded Text** result.
+5. Add an **Open URLs** action with that Text as its input.
+
+Select a passage, tap **Share**, and pick **Add to Capsule**. The form opens in Safari, which asks you to log in the first time (the home-screen app's login isn't shared with it).
+
+The link takes `kind` (`book` or `other`), `title`, `notes` and `text`, all after a `#`, so the passage is never sent in the address and has no length limit on the way in. `text` must come last: everything after `text=` is the passage. For a shortcut that always files under one category, add `title=Quotes&` before `text=`. Nothing is saved until you tap **Add**.
 
 ### Highlights in context
 
@@ -162,14 +179,14 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
 - `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload finishes before `fly deploy` starts, because replacing the machine would cut it off, and the swap happens only after the uploaded file's hash checks out. Set `CALIBRE_DB` to your library's `metadata.db`: `CALIBRE_DB="$HOME/Calibre Library/metadata.db" ./deploy.sh`.
-- `deploy.sh` [backs up](#backups) the state file and the freeform highlights before it deploys.
+- `deploy.sh` [backs up](#backups) the state file, the freeform highlights and your notes before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
 #### Backups
 
-Favorites, archived flags, read history (`state.json`) and freeform highlights (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
+Favorites, archived flags, read history (`state.json`), and freeform highlights and notes written in Capsule (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
 
 ```bash
 venv/bin/python -m tools.backup
@@ -184,7 +201,7 @@ fly ssh console -C "sh -c 'cat > /data/state.json.new'" < data/backups/state-YYY
 fly ssh console -C "mv /data/state.json.new /data/state.json"
 ```
 
-Do the same with `freeform.db` for the freeform highlights.
+Do the same with `freeform.db` for the freeform highlights and notes.
 
 #### Deploy on push
 
@@ -223,7 +240,7 @@ How the three are chosen:
 
 - Due highlights first, weighted the same way as the random picks. Unread highlights count as due.
 - If fewer than three are due, the rest come from read highlights that aren't due yet.
-- Digests ignore the read and favorite filters, because the Shortcut can't set them.
+- Digests ignore **favorites only**, because the Shortcut can't set it.
 - The first request of the day stores the picks in `DIGEST_FILE`. After that the page and the Shortcut show the same three, even if you mark them read. If you archive one of today's picks, another takes its place the next time the digest is loaded. Opening a digest never marks anything read.
 - "Today" is the date in `DIGEST_TIMEZONE`.
 

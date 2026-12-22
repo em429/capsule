@@ -4,9 +4,9 @@ import re
 import secrets
 from datetime import date
 
-from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session
+from flask import Flask, Response, g, render_template, jsonify, abort, request, url_for, redirect, session, get_template_attribute
 from config import Config
-from app import context as book_context, freeform as freeform_store, push
+from app import context as book_context, freeform as freeform_store, push, related as related_words
 from app.migrate import migrate_row_ids
 from app.models import (
     get_random_annotations,
@@ -36,6 +36,7 @@ from app.models import (
     get_highlight_source,
     get_saved_place,
     get_context_books,
+    get_book_info,
     get_book_sections,
     get_related_annotations,
     DUE_PAGE_LIMIT,
@@ -45,6 +46,7 @@ from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, load_state
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
+NOTE_LIMIT = 20000  # characters
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -53,6 +55,7 @@ app.jinja_env.filters["time_ago"] = time_ago
 app.jinja_env.filters["exact_time"] = exact_time
 app.jinja_env.filters["generate_calibre_url"] = generate_calibre_url
 app.jinja_env.filters["split_matches"] = split_matches
+app.jinja_env.filters["split_shared"] = related_words.mark
 
 
 def csrf_token():
@@ -81,6 +84,16 @@ def known_tags():
 
 
 app.jinja_env.globals["known_tags"] = known_tags
+
+
+def book_info(book_id):
+    """(title, authors) of a highlight's book, for its share image. Looked up once per request."""
+    if "book_info" not in g:
+        g.book_info = get_book_info()
+    return g.book_info[book_id]
+
+
+app.jinja_env.globals["book_info"] = book_info
 
 
 # Pages listed under another page's navigation link.
@@ -167,28 +180,60 @@ def migrate_state():
     migrate_row_ids()
 
 
-def get_filter_params():
-    favorite_filter = session.get('favorite_filter')
-    read_filter = session.get('read_filter')
-    
-    return favorite_filter, read_filter
+# The filter menu's choice is kept in the address of the page it was made on, so it
+# stays there and doesn't follow to the other pages.
+PAGE_FILTERS = {"fav": {"yes": True, "no": False}, "read": {"read": True, "unread": False}}
+
+
+def page_filters():
+    """(favorite_filter, read_filter) from the page's address. None means off."""
+    return tuple(values.get(request.args.get(name)) for name, values in PAGE_FILTERS.items())
+
+
+def filter_args():
+    """The filters in the page's address, for links that stay on the page."""
+    return {
+        name: request.args[name]
+        for name, values in PAGE_FILTERS.items()
+        if request.args.get(name) in values
+    }
+
+
+def url_without_filters():
+    """This page with its filters off, from the first page of results."""
+    kept = {k: v for k, v in request.args.items() if k not in PAGE_FILTERS and k != "page"}
+    return url_for(request.endpoint, **request.view_args, **kept)
+
+
+app.jinja_env.globals["filter_args"] = filter_args
+app.jinja_env.globals["url_without_filters"] = url_without_filters
+
+
+def favorites_only_filter():
+    """The favorite filter set by the star in the navigation bar."""
+    return True if session.get("favorites_only") else None
+
+
+def listing_filters():
+    """page_filters() for the pages the star narrows too. It wins over the menu's
+    favorite filter, so the two can't combine into a page that is always empty."""
+    favorite_filter, read_filter = page_filters()
+    return favorites_only_filter() or favorite_filter, read_filter
 
 
 @app.route("/", methods=["GET"])
 def index():
-    favorite_filter, read_filter = get_filter_params()
-    annotations = get_random_annotations(favorite_filter, read_filter)
-    return render_template("index.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
+    annotations = get_random_annotations(*listing_filters())
+    return render_template("index.html", annotations=annotations)
 
 
 @app.route("/books", methods=["GET"])
 def books_list():
-    favorite_filter, read_filter = get_filter_params()
     # "Books" and "Other items" share the list at the bottom; ?show=other picks the second.
     show = "other" if request.args.get("show") == "other" else "book"
     books = [b for b in get_books_with_annotations() if b["kind"] == show]
     recent_books = get_recent_books()
-    flashback_data = get_flashback_annotations(favorite_filter, read_filter)
+    flashback_data = get_flashback_annotations(favorites_only_filter())
     return render_template(
         "books.html",
         recent_books=recent_books,
@@ -200,8 +245,7 @@ def books_list():
 
 @app.route("/book/<int(signed=True):book_id>", methods=["GET"])
 def book_annotations(book_id):
-    favorite_filter, read_filter = get_filter_params()
-    book_data = get_book_annotations(book_id, favorite_filter, read_filter)
+    book_data = get_book_annotations(book_id, *listing_filters())
     if book_data is None:
         abort(404)
     # ?sort=position lists the highlights as they come in the book. Offered only
@@ -213,7 +257,6 @@ def book_annotations(book_id):
         groups = [("", book_data["annotations"])]
     return render_template(
         "book.html", book_data=book_data, groups=groups, sortable=sortable, by_position=by_position,
-        favorite_filter=favorite_filter, read_filter=read_filter,
     )
 
 
@@ -302,6 +345,32 @@ def tag_page():
     return render_template("tag.html", name=name, books=books)
 
 
+@app.route("/note/<annotation_id>", methods=["POST"])
+def save_note(annotation_id):
+    """Add, edit or (with an empty note) remove a highlight's note. Kept in Capsule."""
+    note = request.form.get("note")
+    if note is None:
+        abort(400)
+    note = note.replace("\r\n", "\n").strip()
+    if len(note) > NOTE_LIMIT:
+        abort(400)
+    highlight = get_highlight_source(annotation_id)
+    if highlight is None:
+        abort(404)
+    if highlight["book_id"] < 0:
+        freeform_store.set_note(annotation_id, note)
+    else:
+        freeform_store.save_note_edit(annotation_id, note, highlight["calibre_note"])
+    # The card's new notes, so the page can change in place: a reload would draw
+    # other highlights on the front page.
+    saved = get_highlight_source(annotation_id)
+    return jsonify({
+        "success": True,
+        "html": get_template_attribute("macros.html", "note_block")(saved),
+        "note": saved["notes"] or "",
+    })
+
+
 @app.route("/favorites", methods=["GET"])
 def favorites():
     favorited_annotations = get_favorited_annotations()
@@ -325,16 +394,17 @@ def _freeform_form():
         return values, "Pick a type."
     if not values["title"] or not values["text"]:
         return values, "A title and some text are required."
-    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > 20000:
+    if len(values["title"]) > 500 or len(values["text"]) > 20000 or len(values["notes"]) > NOTE_LIMIT:
         return values, "That is too long."
     return values, None
 
 
 def _freeform_page(template, values, error):
     collections = get_freeform_annotations()
+    listed = get_freeform_annotations(favorites_only_filter())
     return render_template(
         template,
-        collections=collections,
+        collections=listed,
         titles=sorted({c["book_title"] for c in collections.values()}),
         kinds=freeform_store.KINDS,
         values=values,
@@ -411,15 +481,21 @@ def _excerpt(annotation, more):
 
 @app.route("/focused", methods=["GET"])
 def focused_view():
-    favorite_filter, read_filter = get_filter_params()
     book_id = request.args.get("book_id", type=int)
     annotation_id = request.args.get("annotation_id")
     index = request.args.get("index", 0, type=int)
-    # archived=1 (from the archived page) steps through archived highlights only,
-    # unfiltered, like that page. None keeps it out of the URLs otherwise.
+    # archived=1 (from the archived page) steps through archived highlights only.
+    # None keeps it out of the URLs otherwise.
     archived = 1 if request.args.get("archived", type=int) else None
     # context=1 shows the highlight inside the text of its book. The arrows keep it.
     context = 1 if request.args.get("context", type=int) else None
+    # Entering the view turns "favorites only" off. Links within it carry stay=1, so it
+    # can be turned on there. The archive is never narrowed, and leaves it alone.
+    if not archived and not request.args.get("stay"):
+        session.pop("favorites_only", None)
+    favorite_filter = None if archived else favorites_only_filter()
+    # near=<id> starts at that highlight, or where it would be if it isn't in the list.
+    near = request.args.get("near")
 
     if archived:
         books = get_archived_annotations()
@@ -430,13 +506,13 @@ def focused_view():
             annotations = [a for book in books.values() for a in book["annotations"]]
             book_title = "All Books"
     elif book_id:
-        book_data = get_book_annotations(book_id, favorite_filter, read_filter)
+        book_data = get_book_annotations(book_id, favorite_filter)
         if book_data is None:
             abort(404)
         annotations = book_data["annotations"]
         book_title = book_data["book_title"]
     else:
-        annotations = get_all_annotations(favorite_filter, read_filter)
+        annotations = get_all_annotations(favorite_filter)
         book_title = "All Books"
     # One book is stepped through as it reads; all books, newest first.
     if book_id:
@@ -445,12 +521,17 @@ def focused_view():
     if annotation_id:
         index = next((i for i, a in enumerate(annotations) if a["id"] == annotation_id), None)
         if index is None:
-            # Asked for by name, so shown even if the filters or the archive leave it out.
+            # Asked for by name, so shown even if the archive leaves it out.
             requested = get_highlight_source(annotation_id)
             if requested is None:
                 abort(404)
             index = _position(annotations, requested, one_book=bool(book_id))
             annotations = [*annotations[:index], requested, *annotations[index:]]
+    elif near:
+        index = next((i for i, a in enumerate(annotations) if a["id"] == near), None)
+        if index is None:
+            source = get_highlight_source(near)
+            index = _position(annotations, source, one_book=bool(book_id)) if source else 0
     elif book_id and not archived and "index" not in request.args:
         # A book opens where stepping through it last stopped.
         saved = get_saved_place(book_id)
@@ -459,8 +540,16 @@ def focused_view():
             if index is None:
                 index = _position(annotations, saved, one_book=True)  # the one after it
 
+    def star_next(highlight):
+        """Where pressing the star leads: this view again, at the same place."""
+        if archived:
+            return None
+        return url_for("focused_view", book_id=book_id, near=highlight, context=context, stay=1)
+
     if not annotations:
-        return render_template("focused_empty.html", book_title=book_title, archived=archived)
+        return render_template(
+            "focused_empty.html", book_title=book_title, archived=archived, star_next=star_next(near),
+        )
 
     total = len(annotations)
     index = max(0, min(index, total - 1))
@@ -478,7 +567,7 @@ def focused_view():
     arrows = {
         name: url_for("focused_view", book_id=book_id, archived=archived,
                       annotation_id=annotations[step]["id"], context=context,
-                      moved=1 if keeps_place else None)
+                      moved=1 if keeps_place else None, stay=1)
         for name, step in steps.items()
     }
 
@@ -486,17 +575,19 @@ def focused_view():
     if context:
         more = max(0, min(request.args.get("more", 0, type=int), book_context.MAX_MORE))
         excerpt = _excerpt(get_highlight_source(current_annotation["id"]), more)
-        here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"]}
+        here = {"book_id": book_id, "archived": archived, "annotation_id": current_annotation["id"], "stay": 1}
         excerpt["hide_url"] = url_for("focused_view", **here)
         has_more = (excerpt["has_before"] or excerpt["has_after"]) and more < book_context.MAX_MORE
         excerpt["more_url"] = url_for("focused_view", **here, context=1, more=more + 1) if has_more else None
 
-    # The archived view is unfiltered, and so is what it suggests.
-    filters = (None, None) if archived else (favorite_filter, read_filter)
+    related = get_related_annotations(current_annotation["id"], favorite_filter)
 
     return render_template(
         "focused.html",
-        related=get_related_annotations(current_annotation["id"], *filters),
+        related=related,
+        # The highlight in focus colors the words it shares as the cards do.
+        word_colors=related[0]["word_colors"] if related else {},
+        star_next=star_next(current_annotation["id"]),
         annotation=current_annotation,
         review=get_review_info(current_annotation["id"]),
         index=index,
@@ -514,22 +605,21 @@ def focused_view():
 def focus_annotation(annotation_id):
     book_id = request.args.get("book_id", type=int)
     archived = request.args.get("archived", type=int)
+    stay = request.args.get("stay", type=int)
     return redirect(
-        url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived)
+        url_for("focused_view", book_id=book_id, annotation_id=annotation_id, archived=archived, stay=stay)
     )
 
 
 @app.route("/highlights_with_notes", methods=["GET"])
 def highlights_with_notes():
-    favorite_filter, read_filter = get_filter_params()
-    annotations = get_highlights_with_notes(favorite_filter, read_filter)
-    return render_template("highlights_with_notes.html", annotations=annotations, favorite_filter=favorite_filter, read_filter=read_filter)
+    annotations = get_highlights_with_notes(*listing_filters())
+    return render_template("highlights_with_notes.html", annotations=annotations)
 
 
 @app.route("/due", methods=["GET"])
 def due():
-    favorite_filter, read_filter = get_filter_params()
-    total_due, annotations = get_due_annotations(favorite_filter, read_filter)
+    total_due, annotations = get_due_annotations(favorites_only_filter())
     return render_template(
         "due.html",
         annotations=annotations,
@@ -542,9 +632,9 @@ def due():
 def review_session():
     """The due highlights one at a time. The session is the list of ids in the URL, so
     it stays the same across reloads and nothing is stored on the server."""
-    favorite_filter, read_filter = get_filter_params()
+    favorite_filter = favorites_only_filter()
     if "ids" not in request.args:
-        picked = pick_review_ids(favorite_filter, read_filter, REVIEW_SESSION_SIZE)
+        picked = pick_review_ids(favorite_filter, None, REVIEW_SESSION_SIZE)
         if not picked:
             return render_template("review.html", annotation=None, total=0)
         return redirect(url_for("review_session", ids=",".join(picked)))
@@ -567,7 +657,7 @@ def review_session():
         return render_template(
             "review.html", annotation=None, total=len(ids),
             marked=sum(not a["is_due"] for a in queue.values()),
-            still_due=count_due(favorite_filter, read_filter),
+            still_due=count_due(favorite_filter),
             previous_url=step(previous),
         )
     return render_template(
@@ -712,7 +802,6 @@ def stats():
 
 @app.route("/search", methods=["GET"])
 def search():
-    favorite_filter, read_filter = get_filter_params()
     query = request.args.get("q", "").strip()[:200]
     book_title = request.args.get("book", "").strip()[:200]
     match_authors = request.args.get("authors") == "1"
@@ -730,9 +819,9 @@ def search():
     book_not_found = bool(book_title) and book_id is None
     results = []
     if searched and not book_not_found:
-        results = search_annotations(query, book_id, favorite_filter, read_filter, match_authors)
+        results = search_annotations(query, book_id, *listing_filters(), match_authors)
 
-    # Paged here, after the session filters have been applied, so every page but the last is full.
+    # Paged here, after the page's filters have been applied, so every page but the last is full.
     page_count = max(1, math.ceil(len(results) / SEARCH_PAGE_SIZE))
     page = min(max(request.args.get("page", 1, type=int), 1), page_count)
     start = (page - 1) * SEARCH_PAGE_SIZE
@@ -749,31 +838,16 @@ def search():
         result_count=len(results),
         page=page,
         page_count=page_count,
-        favorite_filter=favorite_filter,
-        read_filter=read_filter,
     )
 
 
-@app.route('/apply_filters', methods=['POST'])
-def apply_filters():
-    read_filter = request.form.get('read_filter')
-    favorite_filter = request.form.get('favorite_filter')
-    
-    if read_filter == 'off':
-        session.pop('read_filter', None)
-    elif read_filter == 'read':
-        session['read_filter'] = True
-    elif read_filter == 'unread':
-        session['read_filter'] = False
-    
-    if favorite_filter == 'off':
-        session.pop('favorite_filter', None)
-    elif favorite_filter == 'favorites':
-        session['favorite_filter'] = True
-    elif favorite_filter == 'non_favorites':
-        session['favorite_filter'] = False
-    
-    return '', 204  # No content response
+@app.route("/favorites_only", methods=["POST"])
+def favorites_only():
+    if request.form.get("on") == "1":
+        session["favorites_only"] = True
+    else:
+        session.pop("favorites_only", None)
+    return "", 204
 
 
 if app.config["PUSH_SCHEDULER"]:
