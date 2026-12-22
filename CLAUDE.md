@@ -29,7 +29,7 @@ AUTH_PASSWORD=your-login-password BOOKS_DB_PATH=/path/to/calibre/metadata.db pyt
 python3 -m unittest discover -s tests
 
 # Deploy (Fly.io app `capsul`): starts the machine if stopped, backs up the volume's
-# state.json and freeform.db, snapshots metadata.db, uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
+# own files (tools/backup.py), snapshots metadata.db, uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
 ./deploy.sh   # library from `git config capsule.calibredb`; CALIBRE_DB=/path/to/metadata.db overrides
 
 # The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md)
@@ -48,7 +48,7 @@ git push origin main
 - `app/push.py`: Web Push (VAPID key, subscriptions, daily digest sender thread). Only runs the thread when `PUSH_SCHEDULER=1`. The service worker is `app/static/js/sw.js`, served at `/sw.js`; it also keeps the latest digest for offline use.
 - `app/context.py`: the context view's matching (find a highlight in book text, cut the excerpt) and the schema of `CONTEXT_DB`. `tools/extract_context.py` writes that file on the machine with the library; the app only reads it.
 - `app/freeform.py`: the freeform store. `app/seed.py`: loads the importer's seed file (`python3 -m app.seed <file>`).
-- `tools/backup.py`: copies `state.json` and `freeform.db` from the Fly volume into `data/backups/`. `deploy.sh` runs it; `tests/test_backup.py` runs both against a stand-in `fly`.
+- `tools/backup.py`: copies `state.json`, `freeform.db`, `push.json` and `digests.json` from the Fly volume into `data/backups/`. `deploy.sh` runs it; `tests/test_backup.py` runs both against a stand-in `fly`.
 - `tools/delete_from_calibre.py`: deletes purged highlights from the library (`calibre_delete.py` runs inside Calibre's Python). `tests/test_delete_calibre.py` covers it, partly against a real throwaway library.
 - `tools/import_readwise.py`: one-time Readwise CSV import (`match`, then `apply`). Runs on the machine with the Calibre library; not part of the Docker image.
 - `app/related.py`: related highlights (which words are unusual, how passages are ranked). `STOPWORDS` lists everyday Hungarian and English words. `tests/test_related.py` covers it.

@@ -183,14 +183,14 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
 - `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it to the volume only when the volume's copy differs (compared by SHA-256). The upload finishes before `fly deploy` starts, because replacing the machine would cut it off, and the swap happens only after the uploaded file's hash checks out. It takes your library's `metadata.db` from `git config capsule.calibredb` (see "Deploy on push"), so `./deploy.sh` is enough; `CALIBRE_DB=/path/to/metadata.db ./deploy.sh` overrides it for one run.
-- `deploy.sh` [backs up](#backups) the state file, the freeform highlights and your notes before it deploys.
+- `deploy.sh` [backs up](#backups) the files that exist only on the volume before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
 - The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
 
 #### Backups
 
-Favorites, archived flags, read history (`state.json`), and freeform highlights and notes written in Capsule (`freeform.db`) exist only on the Fly volume. `deploy.sh` copies both into `data/backups/` before it deploys. To do it at any other time:
+Favorites, tags, archived flags, read history (`state.json`), freeform highlights and notes written in Capsule (`freeform.db`), notification settings (`push.json`) and past digests (`digests.json`) exist only on the Fly volume. `deploy.sh` copies them into `data/backups/` before it deploys. To do it at any other time:
 
 ```bash
 venv/bin/python -m tools.backup

@@ -2,8 +2,9 @@
 
     python3 -m tools.backup
 
-state.json holds favorites, archive flags and read history; freeform.db holds the
-highlights added in the app and the notes written there. Each run that finds a changed file adds a dated copy,
+state.json holds favorites, tags, archive flags and read history; freeform.db holds the
+highlights added in the app and the notes written there; push.json the key and devices for
+notifications; digests.json which highlights each day's digest picked. Each run that finds a changed file adds a dated copy,
 and the newest KEEP of each are kept. deploy.sh runs this before it deploys.
 """
 import argparse
@@ -16,14 +17,14 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # fly reads fly.toml from here
-FILES = ("state.json", "freeform.db")
+FILES = ("state.json", "freeform.db", "push.json", "digests.json")
 KEEP = 30
 REMOTE_PYTHON = "/app/.venv/bin/python"
 TIMEOUT_SECONDS = 120
 
 # Runs on the Fly machine. freeform.db is copied through SQLite, so a write in progress
-# can't leave half a change in the copy. state.json is replaced by rename, so a plain
-# copy is whole. Prints the copy's SHA-256.
+# can't leave half a change in the copy. The JSON files are replaced by rename, so a plain
+# copy of one is whole. Prints the copy's SHA-256.
 SNAPSHOT = """
 import hashlib, os, shutil, sqlite3, sys
 

@@ -10,7 +10,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ## Bugs
 
-- **⌘, Ctrl or Alt with ↑/↓ is taken over on list pages**, so "jump to top" and similar don't work. The list-page key handler in `script.js` lacks the modifier check that focused view has. (E1, V low)
 - **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models._create_views`, so that every query gets it. (E2, V low)
 - **The offline digest is not confirmed to work on a phone.** (E2, V mid) The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
   - Only digest addresses are answered offline. The home-screen icon opens `/`, which isn't saved, so without a connection it shows an error and the digest can only be reached from the notification.
@@ -38,7 +37,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 | Change | E | V |
 |---|---|---|
 | Nothing slows down password guessing. Limit failed logins, both on the form and with basic auth. | 2 | high |
-| Favorites, tags, notes and freeform highlights are backed up only when you deploy. Run `tools.backup` on a schedule (launchd), and include `push.json` and `digests.json`. | 1 | high |
 | The session cookie has no `Secure` or `SameSite` setting. Set both (not `Secure` on the plain-http dev server). | 1 | mid |
 | Changing the password leaves old sessions logged in for up to a year, and there is no logout. Tie the session to a hash of the password and add a logout link. | 2 | mid |
 | Run the tests on GitHub Actions for each branch; they need no library. | 1 | mid |
@@ -92,6 +90,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] the freeform form keeps the type and title after adding a highlight, so several passages from one source don't need them retyped
 - [x] delete a freeform highlight from its edit page, after a confirmation; its favorite, archive and read data go with it
 - [x] show when a filter is on: a line such as "unread only · clear" on every view the filters apply to, so missing highlights don't look lost
+- [x] the backup also copies the notification settings and past digests (`push.json`, `digests.json`)
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter
 - [x] undo "mark as read" for ten seconds after the tap

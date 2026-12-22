@@ -109,6 +109,20 @@ class TestBackup(unittest.TestCase):
                              [("from a paper book",)])
         self.assertEqual(list((self.server / "tmp").iterdir()), [], "snapshots left on the server")
 
+    def test_copies_the_push_subscriptions_and_the_digests(self):
+        push = {"vapid_private_key": "key", "subscriptions": {}}
+        digests = {"2026-01-02": ["hl-1"]}
+        (self.server / "data" / "push.json").write_text(json.dumps(push))
+        (self.server / "data" / "digests.json").write_text(json.dumps(digests))
+
+        status, _, err = self.run_backup()
+
+        self.assertEqual(status, 0, err)
+        [push_copy] = self.copies("push-*.json")
+        self.assertEqual(json.loads(push_copy.read_text()), push)
+        [digests_copy] = self.copies("digests-*.json")
+        self.assertEqual(json.loads(digests_copy.read_text()), digests)
+
     def test_notes_written_in_the_app_are_in_the_copy(self):
         live = str(self.server / "data" / "freeform.db")
         with mock.patch.dict(app.config, FREEFORM_DB=live), app.app_context():
