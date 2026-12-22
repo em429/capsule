@@ -299,3 +299,16 @@
   <a href="{{ url_for('export', format='json', **kwargs) }}" download class="underline">JSON</a>
 </p>
 {% endmacro %}
+
+{# Review sessions drawn from one book or tag. `counts` is (reviewable, due). #}
+{% macro review_buttons(counts) %}
+{% set total, due = counts %}
+{% if total %}
+<p class="flex flex-wrap gap-2 mb-4 ml-2 text-sm font-semibold">
+  {% if due %}
+  <a href="{{ url_for('review_session', **kwargs) }}" class="inline-block px-4 py-2 text-white bg-sky-700 rounded shadow hover:bg-sky-800">Review {{ due }} due</a>
+  {% endif %}
+  <a href="{{ url_for('review_session', all=1, **kwargs) }}" class="inline-block px-4 py-2 text-sky-700 rounded border border-sky-700 shadow-sm hover:bg-sky-100 dark:text-sky-300 dark:border-sky-500 dark:hover:bg-slate-800">Review all</a>
+</p>
+{% endif %}
+{% endmacro %}

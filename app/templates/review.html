@@ -4,14 +4,20 @@
 {% block content %}
 
 {# Turning it off draws a new session, since it only decides what is drawn. #}
-{{ favorites_notice(next_url=url_for('review_session')) }}
+{{ favorites_notice(next_url=restart_url) }}
+
+{% if scope_name %}
+<p id="session-scope" class="mb-2 ml-2 text-sm break-words text-slate-500 dark:text-sky-300">
+  Reviewing <a href="{{ scope_url }}" class="font-semibold hover:underline">{{ scope_name }}</a>
+</p>
+{% endif %}
 
 <p id="session-undo" class="hidden mb-2 ml-2 text-sm text-slate-500 dark:text-sky-300">
   Marked the last one read · <button type="button" class="underline hover:text-sky-700 dark:hover:text-sky-100">undo</button>
 </p>
 
 {% if annotation %}
-<div class="pb-4">{{ highlight_component(annotation, mark_button=False) }}</div>
+<div class="pb-4">{{ highlight_component(annotation, mark_button=False, show_title=not in_book) }}</div>
 {{ key_hint() }}
 
 {% if annotation.is_due %}
@@ -45,16 +51,16 @@
   <p class="mb-3">{{ marked }} of {{ total }} marked read. {{ still_due }} still due.</p>
   {% if still_due %}
   <p class="mb-2">
-    <a href="{{ url_for('review_session') }}" class="inline-block px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow hover:bg-sky-800">Another round</a>
+    <a href="{{ start_url }}" class="inline-block px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow hover:bg-sky-800">Another round</a>
   </p>
   {% endif %}
   {% if previous_url %}
   <p class="mb-2"><a href="{{ previous_url }}" data-session-link data-step="prev" class="text-sky-600 dark:text-sky-300 hover:underline">← back to the last one</a></p>
   {% endif %}
   {% else %}
-  <p class="mb-2">Nothing is due right now.</p>
+  <p class="mb-2">{{ 'Nothing to review here' if scope_name else 'Nothing is due right now' }}.</p>
   {% endif %}
-  <a href="{{ url_for('due') }}" class="text-sky-600 dark:text-sky-300 hover:underline">Back to due</a>
+  <a href="{{ scope_url }}" class="break-words text-sky-600 dark:text-sky-300 hover:underline">Back to {{ scope_name or 'due' }}</a>
 </div>
 {% endif %}
 {% endblock %}

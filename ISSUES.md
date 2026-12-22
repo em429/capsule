@@ -126,6 +126,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] export highlights, notes, tags and favorites as Markdown or JSON: all of them, one book or one tag
 - [x] a settings page under "more", with how much text the context view shows at first and per **show earlier** / **show later**
 - [x] more on the settings page: theme, text size of highlights, highlights on the front page, in a review session and in the digest, how many related highlights to show (or none), and the notification time
+- [x] review one book or tag: its due highlights in rounds of ten, or all of them in one session, vocabulary words included
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 
 ## Feature ideas
@@ -134,7 +135,6 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - **Add from a photo of a page**: an iOS Shortcut reads the text from the picture and opens the freeform form, using the capture link that exists. Mostly a README recipe. (E1, V mid)
 
 ### Reviewing
-- **Review one tag or one book**: a review session drawn only from it. (E2, V high)
 - **Show me less (or more) of a book**: a per-book weight on random picks and the digest. (E2, V mid)
 - **One flashback in the digest**: make one of the three a highlight from this week in an earlier year. (E1, V mid)
 - **Pairs**: two highlights from different books side by side, with a box for what connects them, saved as a note. (E3, V mid)
