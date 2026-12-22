@@ -93,8 +93,11 @@
                     {% if request.endpoint in ['index', 'book_annotations', 'highlights_with_notes', 'search'] %}
                         {% include "components/filter_dropdown.html" %}
                     {% endif %}
+                    {# The two jumps are shown by script.js on a long list. #}
+                    <button id="jumpTop" class="hidden w-12 h-8 font-bold text-white bg-sky-700 rounded hover:bg-sky-800" title="To the top" aria-label="To the top">⤒</button>
                     <button id="prevHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↑</button>
                     <button id="nextHighlight" class="font-bold text-white bg-sky-700 rounded size-12 hover:bg-sky-800">↓</button>
+                    <button id="jumpBottom" class="hidden w-12 h-8 font-bold text-white bg-sky-700 rounded hover:bg-sky-800" title="To the bottom" aria-label="To the bottom">⤓</button>
                 </div>
             </div>
         </div>

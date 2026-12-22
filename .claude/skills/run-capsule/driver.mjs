@@ -580,6 +580,32 @@ async function smoke() {
     }
     await page.goto(base + '/search?q=passage');
     check((await page.locator('.highlight mark').count()) === 50, 'search marks the match on each of 50 results');
+
+    // A long list has buttons to its very top and bottom, and keys with a modifier stay the browser's.
+    const jumpTop = page.locator('#jumpTop');
+    const jumpBottom = page.locator('#jumpBottom');
+    check(await jumpTop.isVisible() && await jumpBottom.isVisible(), 'a long list offers jumps to its ends');
+    await jumpBottom.click();
+    await page.waitForFunction(() => window.innerHeight + window.scrollY >= document.body.scrollHeight - 2);
+    check(true, 'the bottom button reaches the very end');
+    await page.locator('#prevHighlight').click();
+    check(await page.locator('.highlight').last().evaluate((el) => el.classList.contains('highlight-current')),
+      'from the bottom, up picks the last highlight');
+    await jumpTop.click();
+    await page.waitForFunction(() => window.scrollY === 0);
+    check((await page.locator('.highlight-current').count()) === 0, 'the top button goes all the way up and unmarks');
+    for (const key of ['Meta+ArrowUp', 'Meta+ArrowDown', 'Control+ArrowDown', 'Alt+ArrowUp']) {
+      await page.evaluate(() => document.addEventListener('keydown', (e) => {
+        if (e.key.startsWith('Arrow')) window.arrowTaken = e.defaultPrevented;
+      }));
+      await page.keyboard.press(key);
+      check((await page.evaluate(() => window.arrowTaken)) === false, `${key} is left to the browser`);
+    }
+    await page.goto(base + '/');
+    await page.waitForSelector('.highlight');
+    check(!(await jumpTop.isVisible()) && !(await jumpBottom.isVisible()), 'a short list has no jump buttons');
+    await page.goBack();
+    await page.waitForSelector('.highlight mark');
     await shot('16-search-marks.png');
     await page.click('a[rel="next"]');
     await page.waitForURL(/page=2/);

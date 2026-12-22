@@ -90,6 +90,7 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] after ten wrong passwords in 15 minutes, an address has to wait, on the login form and with basic auth
 - [x] faster pages: the state, digest and push files are read once per request, and checked for old ids only after they change
 - [x] faster focused view of all books: only the highlight on screen is loaded in full
+- [x] buttons to the very top and bottom of a list with more than five highlights; ⌘, Ctrl and Alt with the arrows are the browser's again
 - [x] the backup also copies the notification settings and past digests (`push.json`, `digests.json`)
 - [x] back up `state.json` and `freeform.db` from Fly into `data/backups/` on every deploy, or by hand with `python3 -m tools.backup`
 - [x] search ignores case and accents (`orkeny` finds `Örkény`): highlight text, notes, authors, book titles and the books page filter

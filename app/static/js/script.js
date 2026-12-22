@@ -721,8 +721,25 @@ if (prevHighlightBtn && nextHighlightBtn) {
   prevHighlightBtn.addEventListener('click', () => navigateHighlights('prev'));
   nextHighlightBtn.addEventListener('click', () => navigateHighlights('next'));
 
+  // On a long list, buttons to the very top and bottom. Either drops the outline, so that
+  // the next arrow starts from an end of the list.
+  if (highlights.length > 5) {
+    const ends = { jumpTop: () => 0, jumpBottom: () => document.body.scrollHeight };
+    Object.entries(ends).forEach(([id, position]) => {
+      const button = document.getElementById(id);
+      button.classList.remove('hidden');
+      button.addEventListener('click', () => {
+        highlights[currentHighlightIndex]?.classList.remove('highlight-current');
+        currentHighlightIndex = -1;
+        window.scrollTo({ top: position(), behavior: 'smooth' });
+      });
+    });
+  }
+
   // Optional: Keyboard navigation
   document.addEventListener('keydown', (event) => {
+    // With a modifier the key is the browser's: cmd+up jumps to the top of the page.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     // In a form field the arrows move the cursor or the selection.
     if (event.target.closest('input, textarea, select') || dialogIsOpen()) return;
     if (event.key === 'ArrowUp') {
@@ -746,7 +763,8 @@ function navigateHighlights(direction) {
   if (direction === 'next') {
     currentHighlightIndex = (currentHighlightIndex + 1) % highlights.length;
   } else {
-    currentHighlightIndex = (currentHighlightIndex - 1 + highlights.length) % highlights.length;
+    // With nothing outlined, up starts from the last.
+    currentHighlightIndex = (Math.max(currentHighlightIndex, 0) - 1 + highlights.length) % highlights.length;
   }
 
   const currentHighlight = highlights[currentHighlightIndex];
