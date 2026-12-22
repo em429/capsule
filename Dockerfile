@@ -39,6 +39,7 @@ COPY config.py ./
 COPY --from=css /build/app/static/css/output.css app/static/css/output.css
 
 EXPOSE 8080
-# gunicorn, not the Flask dev server. The workers share state through the
-# state file (locked) and sessions through SECRET_KEY, which Fly sets.
-CMD ["/app/.venv/bin/gunicorn", "--bind=0.0.0.0:8080", "--workers=2", "--access-logfile=-", "app:app"]
+# gunicorn, not the Flask dev server. One worker with threads keeps one copy of the
+# related-words index on the small machine, and a slow page doesn't hold up the rest.
+# State writes take a file lock, which holds between threads too.
+CMD ["/app/.venv/bin/gunicorn", "--bind=0.0.0.0:8080", "--workers=1", "--threads=4", "--access-logfile=-", "app:app"]

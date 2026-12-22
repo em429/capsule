@@ -187,7 +187,7 @@ The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume f
 - `deploy.sh` [backs up](#backups) the files that exist only on the volume before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
 - Set the login password with `fly secrets set AUTH_PASSWORD=...`. Until it is set, the app refuses every request.
-- The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (2 workers).
+- The Docker image builds the Tailwind CSS in its own stage and serves the app with gunicorn (1 worker, 4 threads).
 
 #### Backups
 

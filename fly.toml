@@ -19,7 +19,7 @@ swap_size_mb = 256
   processes = ['app']
 
   # A deploy that can't read the library fails its checks, and `fly deploy` says so.
-  # The timeout is generous: a slow page can hold up both workers.
+  # The timeout is generous: slow pages can hold up every thread.
   [[http_service.checks]]
     method = 'GET'
     path = '/healthz'

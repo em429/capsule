@@ -47,7 +47,7 @@ def _private_key():
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         )
-        # setdefault keeps the first writer's key if two workers raced.
+        # setdefault keeps the first writer's key if two requests raced.
         stored = update_push(lambda data: data.setdefault("vapid_private_key", _b64url(der)))
     return stored
 
@@ -118,7 +118,7 @@ def digest_message(day, annotations):
 def send_digest_if_due(now=None):
     """Send today's digest if the send time has passed and it hasn't gone out yet.
 
-    Called every minute in each gunicorn worker. The non-blocking lock lets only one
+    Called every minute in each worker process. The non-blocking lock lets only one
     of them send. The day is recorded only after a push is accepted (or when there is
     nothing to send), so a network failure is retried on the next check.
     """

@@ -1,7 +1,7 @@
 """Slows down password guessing: after MAX_FAILURES wrong passwords from one address
 within WINDOW_SECONDS, that address is refused until the oldest of them is that old.
 
-Counted in a file, so that both gunicorn workers see the same count and a restart
+Counted in a file, so that every worker sees the same count and a restart
 keeps it. Sessions that are already logged in are never checked.
 """
 import ipaddress
