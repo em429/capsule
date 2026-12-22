@@ -241,9 +241,9 @@ exit 0""")
         subprocess.run(["git", "-C", str(self.tmp), "config", "capsule.calibredb", str(path)],
                        check=True, env=self.environment())
 
-    def deploy(self, **env):
+    def deploy(self, *args, **env):
         return subprocess.run(
-            ["bash", str(self.tmp / "deploy.sh")], capture_output=True, text=True,
+            ["bash", str(self.tmp / "deploy.sh"), *args], capture_output=True, text=True,
             env={
                 **self.environment(),
                 "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
@@ -300,6 +300,16 @@ exit 0""")
         ran = self.ran()
         self.assertLess(ran.index("backup"), ran.index("delete"))
         self.assertLess(ran.index("delete"), ran.index("snapshot"))
+
+    def test_data_only_syncs_without_deploying_the_app(self):
+        result = self.deploy("--data-only")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ran = self.ran()
+        self.assertNotIn("fly deploy", " ".join(ran))
+        self.assertLess(ran.index("backup"), ran.index("delete"))
+        self.assertLess(ran.index("delete"), ran.index("snapshot"))
+        self.assertTrue(any("sha256sum /data/metadata.db" in line for line in ran), ran)
 
     def test_a_failed_calibre_delete_warns_but_still_deploys(self):
         result = self.deploy(DELETE_EXIT="1")

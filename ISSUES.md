@@ -119,7 +119,8 @@ Delete an item when it is done. Timings are from a made-up library of 5,000 high
 - [x] own error pages with a link home, so the home-screen app is never stuck
 - [x] a public `/healthz` that Fly checks, so a deploy that can't read the library is noticed
 - [x] lighter highlight cards, so long lists build faster on a phone: icons are drawn once, and the "⋯" menu is filled when first opened
-- [x] tags can be typed in the freeform form, so a passage is tagged as it is captured
+- [x] tags can be typed in the freeform form, and added, renamed or removed when editing a freeform highlight
+- [x] `git push` with nothing new to push syncs the library without deploying the app
 - [x] one gunicorn worker with four threads: less memory on the small machine, and a slow page no longer holds up the next
 - [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
 

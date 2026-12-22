@@ -7,7 +7,7 @@
 {% if error %}<p class="mb-3 ml-2 text-red-600 dark:text-red-400">{{ error }}</p>{% endif %}
 {# The empty fragment in the action stops a capture link's one from following the redirect after saving. #}
 <form method="post" action="{{ url_for('freeform') }}#" data-capture class="mb-10 space-y-3">
-  {{ freeform_fields(values, titles, with_tags=True) }}
+  {{ freeform_fields(values, titles) }}
   <button type="submit" class="px-4 py-2 font-semibold text-white bg-sky-700 rounded shadow-sm hover:bg-sky-800">Add</button>
 </form>
 

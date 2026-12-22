@@ -49,7 +49,7 @@ from app.models import (
     DUE_PAGE_LIMIT,
 )
 from app.review import BASE_INTERVAL_DAYS, MAX_INTERVAL_DAYS, MIN_WEIGHT, UNREAD_WEIGHT
-from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG
+from app.utils import MAX_TAG_LENGTH, add_tags, all_tags, clean_tags, delete_tag, find_tag, load_state, remove_tag, rename_tag, set_tags, read_tags, digest_today, exact_time, fold_text, forget_state, save_place, time_ago, toggle_archived, toggle_favorite, to_datetime, generate_calibre_url, undo_last_read, update_last_read, split_matches, VOCABULARY_TAG
 
 SEARCH_PAGE_SIZE = 50
 REVIEW_SESSION_SIZE = 10
@@ -525,12 +525,16 @@ def freeform_edit(highlight_id):
     if stored is None:
         abort(404)
     if request.method == "GET":
+        stored["tags"] = ", ".join(read_tags(load_state(), highlight_id))
         return _freeform_page("freeform_edit.html", stored, None)
     values, error = _freeform_form()
     if error:
         return _freeform_page("freeform_edit.html", values, error)
-    del values["tags"]  # changed from the card's "edit tags", not here
+    tags = clean_tags(values.pop("tags"))
     freeform_store.update_highlight(highlight_id, **values)
+    # A request without the field leaves the tags alone; an empty field removes them.
+    if "tags" in request.form:
+        set_tags(highlight_id, tags)
     _tag_vocabulary(highlight_id, values["title"])
     return redirect(url_for("freeform"))
 

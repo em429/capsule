@@ -7,6 +7,14 @@ set -euo pipefail
 #   CALIBRE_DB="/another/metadata.db" ./deploy.sh
 # The book text for the context view is extracted from the same library first and
 # uploaded next to it.
+#
+#   ./deploy.sh --data-only    sync the library and book text; leave the app as it is
+# Other arguments go to fly deploy.
+data_only=0
+if [[ "${1:-}" == "--data-only" ]]; then
+  data_only=1
+  shift
+fi
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SRC="${CALIBRE_DB:-$(git -C "$ROOT" config --path capsule.calibredb || true)}"
 [[ -n "$SRC" ]] || { echo "No Calibre library set. Run: git config capsule.calibredb \"/path/to/metadata.db\"" >&2; exit 1; }
@@ -108,7 +116,9 @@ sync_status=0
 sync_data || sync_status=$?
 
 deploy_status=0
-fly deploy "$@" || deploy_status=$?
+if (( ! data_only )); then
+  fly deploy "$@" || deploy_status=$?
+fi
 
 if (( backup_status != 0 )); then
   echo "Warning: backup failed (see above). Run it again with: python3 -m tools.backup" >&2

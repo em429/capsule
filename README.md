@@ -221,7 +221,7 @@ Before the commits are sent, the hook builds the CSS, runs the tests and runs `d
 
 - It only acts on pushes to `main`. It cancels the push if there are uncommitted or untracked files (outside `.claude/`), if `main` isn't checked out, or if you push from a worktree, because `deploy.sh` ships the files in the folder.
 - A long deploy can outlast the connection to GitHub, so the push fails although the deploy worked. Push again: the hook remembers the deployed commit and doesn't deploy it twice.
-- A push with no new commits doesn't run it. To upload new highlights without a code change, run `deploy.sh` yourself.
+- `git push` of `main` with no new commits syncs the library without deploying the app: it backs up, deletes purged highlights from Calibre, and uploads `metadata.db` and `context.db` if they changed. That runs `./deploy.sh --data-only`, which you can also run yourself.
 - `git push --no-verify` pushes without deploying. `CALIBRE_DB` overrides the configured library for one push.
 
 ### Daily digest (optional)

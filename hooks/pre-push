@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploys when main is pushed. Git runs this before it sends the commits, so a failed
 # test or deploy cancels the push. Turn it on once per clone, see "Deploy on push" in
-# README.md. `git push --no-verify` pushes without it.
+# README.md. A push of main with nothing new syncs the library only, without deploying.
+# `git push --no-verify` pushes without it.
 set -euo pipefail
 
 fail() { echo "pre-push: $1 Push cancelled." >&2; exit 1; }
@@ -10,22 +11,43 @@ fail() { echo "pre-push: $1 Push cancelled." >&2; exit 1; }
 zero=0000000000000000000000000000000000000000
 pushed=""
 remote_old=""
+refs=0
 while read -r _ local_sha remote_ref remote_sha; do
+  refs=$((refs + 1))
   if [[ "$remote_ref" == refs/heads/main && "$local_sha" != "$zero" ]]; then
     pushed="$local_sha"
     remote_old="$remote_sha"
   fi
 done
+
+find_library() {
+  calibre_db="${CALIBRE_DB:-$(git config --path capsule.calibredb || true)}"
+  [[ -n "$calibre_db" ]] || fail "no Calibre library set. Run: git config capsule.calibredb \"/path/to/metadata.db\"."
+}
+
+git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+root="$(git rev-parse --show-toplevel)"
+
+# Git gives the hook no refs when there is nothing to send. If that is the main checkout
+# with main as the remote has it, the library may still have changed: sync it.
+if (( refs == 0 )); then
+  [[ "$git_dir" == "$common_dir" && "$(git symbolic-ref -q HEAD)" == refs/heads/main ]] || exit 0
+  [[ "$(git rev-parse HEAD)" == "$(git rev-parse -q --verify "refs/remotes/$1/main")" ]] || exit 0
+  find_library
+  # Git sets GIT_DIR and friends for hooks; deploy.sh runs git itself.
+  unset $(git rev-parse --local-env-vars)
+  echo "pre-push: nothing new to push; syncing the library." >&2
+  CALIBRE_DB="$calibre_db" "$root/deploy.sh" --data-only </dev/null \
+    || { echo "pre-push: data sync failed (see above)." >&2; exit 1; }
+  exit 0
+fi
 [[ -n "$pushed" ]] || exit 0
 
 # Git would reject this push after the hook, so don't deploy first.
 if [[ "$remote_old" != "$zero" ]] && ! git merge-base --is-ancestor "$remote_old" "$pushed" 2>/dev/null; then
   fail "the remote main has commits yours doesn't. Fetch and merge them first."
 fi
-
-root="$(git rev-parse --show-toplevel)"
-git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
-common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 
 # The commit last deployed. A long deploy can outlast the connection to GitHub, and
 # pushing again must not deploy a second time.
@@ -41,8 +63,7 @@ fi
 # .claude/ holds the agents' worktrees and isn't part of the image.
 [[ -z "$(git -C "$root" status --porcelain -- . ':!.claude')" ]] || fail "there are uncommitted changes, which would be deployed."
 
-calibre_db="${CALIBRE_DB:-$(git config --path capsule.calibredb || true)}"
-[[ -n "$calibre_db" ]] || fail "no Calibre library set. Run: git config capsule.calibredb \"/path/to/metadata.db\"."
+find_library
 python="$root/venv/bin/python"
 [[ -x "$python" ]] || fail "there is no venv. Run ./dev.sh once to create it."
 

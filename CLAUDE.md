@@ -32,7 +32,8 @@ python3 -m unittest discover -s tests
 # own files (tools/backup.py), snapshots metadata.db, uploads it only when the volume's copy differs (SHA-256), then runs fly deploy
 ./deploy.sh   # library from `git config capsule.calibredb`; CALIBRE_DB=/path/to/metadata.db overrides
 
-# The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md)
+# The owner's usual way to deploy: push main (hooks/pre-push; setup in README.md).
+# With nothing new to push it runs ./deploy.sh --data-only instead.
 git push origin main
 ```
 
@@ -111,7 +112,7 @@ git push origin main
 - Known problems are in `ISSUES.md` and `data/ISSUES.md`. Check both before picking up work, and remove a bug or open problem when you fix it.
 - **The repo is public.** Titles, counts, ids or findings from the owner's library never go in code, docs, `ISSUES.md`, commit messages or branch names. Track such problems in `data/ISSUES.md`.
 - **Git flow: agents commit, the owner merges.** Commit on a branch (or a worktree branch) without asking, then stop and report the branch name and what changed. Never merge into `main`, push, open a pull request or run `deploy.sh`, unless the owner explicitly asks for that specific action.
-- **Pushing `main` deploys.** `hooks/pre-push` builds the CSS, runs the tests and then `deploy.sh`; a failure cancels the push. It is one more reason not to push.
+- **Pushing `main` deploys.** `hooks/pre-push` builds the CSS, runs the tests and then `deploy.sh`; a failure cancels the push. Even with nothing new, a push uploads the library (`deploy.sh --data-only`). It is one more reason not to push.
 - **Track every feature in the roadmap.** When you implement a feature, add it to the "Feature roadmap" in `ISSUES.md` as a checked item (`- [x] ...`), whether it was already listed or not. If it was listed under "Feature ideas", move it to the roadmap and delete the idea. Roadmap items are never deleted; they stay checked as a record of what shipped. Do this in the same change as the feature.
 - Don't commit or print `data/metadata.db`, `data/state.json`, or highlight content from them. These are personal data and are gitignored.
 - Each query calls `load_state()` once and passes the dict to `read_flags(state, id)`. Don't call `load_state()` per row, don't change the dict it returns (a request shares it), and don't write the state file except through `update_state()`.

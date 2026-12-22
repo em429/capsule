@@ -41,7 +41,7 @@ class TestPrePushHook(unittest.TestCase):
             shutil.copy(HOOK, self.repo / "hooks" / "pre-push")
         self.stub(self.tmp / "bin" / "npm", "echo css >> {log}")
         self.stub(self.repo / "venv" / "bin" / "python", 'echo tests >> {log}; exit "${{TESTS_EXIT:-0}}"')
-        self.stub(self.repo / "deploy.sh", 'echo "deploy $CALIBRE_DB" >> {log}; exit "${{DEPLOY_EXIT:-0}}"')
+        self.stub(self.repo / "deploy.sh", 'echo "deploy $CALIBRE_DB${{1:+ $*}}" >> {log}; exit "${{DEPLOY_EXIT:-0}}"')
         (self.repo / ".gitignore").write_text("venv/\n")
         self.commit("first")
 
@@ -91,6 +91,43 @@ class TestPrePushHook(unittest.TestCase):
         self.git("checkout", "-q", "-b", "feature")
         result = self.push("feature")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.ran(), [])
+
+    def push_twice(self, **env):
+        """A first push, then one with nothing new to send. Returns the second."""
+        self.assertEqual(self.push().returncode, 0)
+        self.log.unlink()
+        return self.push(**env)
+
+    def test_push_with_nothing_new_syncs_the_data_only(self):
+        result = self.push_twice()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.ran(), ["deploy /library/metadata.db --data-only"])
+
+    def test_uncommitted_changes_do_not_stop_a_data_sync(self):
+        self.assertEqual(self.push().returncode, 0)
+        self.log.unlink()
+        (self.repo / "first").write_text("edited")
+        result = self.push()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.ran(), ["deploy /library/metadata.db --data-only"])
+
+    def test_failed_data_sync_is_reported(self):
+        result = self.push_twice(DEPLOY_EXIT="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("data sync failed", result.stderr)
+
+    def test_nothing_new_on_another_branch_syncs_nothing(self):
+        self.assertEqual(self.push().returncode, 0)
+        self.git("checkout", "-q", "-b", "feature")
+        self.log.unlink()
+        self.assertEqual(self.push("main").returncode, 0)
+        self.assertEqual(self.ran(), [])
+
+    def test_nothing_new_while_main_is_ahead_syncs_nothing(self):
+        self.git("push", "-q", "--no-verify", "origin", "main:other", "main")
+        self.commit("second")
+        self.assertEqual(self.push("main~1:other").returncode, 0)
         self.assertEqual(self.ran(), [])
 
     def test_failing_tests_cancel_the_push_and_skip_the_deploy(self):

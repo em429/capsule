@@ -508,6 +508,16 @@ async function smoke() {
     check((await capture.locator('text=Tom & Jerry + 50% more').count()) === 1, 'the capture is saved');
     check((await capture.locator('.highlight', { hasText: 'Tom & Jerry' }).getByRole('link', { name: 'phone' }).count()) === 1,
       'with its tag');
+    const captured = capture.locator('.highlight', { hasText: 'Tom & Jerry' });
+    await captured.locator('summary[aria-label="More actions"]').click();
+    await captured.locator('[data-edit-link]').click();
+    await capture.waitForSelector('#freeform-tags');
+    check((await capture.inputValue('#freeform-tags')) === 'phone', 'the edit page starts with the tags');
+    await capture.fill('#freeform-tags', 'kept, second');
+    await capture.screenshot({ path: join(paths.shots, '36b-edit-tags.png') });
+    await capture.click('button:has-text("Save")');
+    await capture.waitForURL(/\/freeform$/);
+    check((await captured.locator('.tag-row a').allInnerTexts()).join() === 'kept,second', 'saving replaces them');
     // Without a title the cursor waits there, the one thing left to type.
     await capture.goto(base + '/freeform#text=No%20title%20yet');
     await capture.reload();

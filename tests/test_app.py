@@ -2425,12 +2425,44 @@ class TestFreeform(CapsuleTestCase):
                          .replace('value="paper"', ""))
         self.assertEqual(self.stored_tags(), [])
 
-    def test_the_edit_page_has_no_tags_field(self):
-        self.add(tags="memory")
+    def edit(self, annot_id, tags, title="Paper Book"):
+        self.csrf_headers()
+        return self.client.post(f"/freeform/{annot_id}/edit", data={
+            "csrf_token": "test-csrf-token", "kind": "book", "title": title, "text": "From paper",
+            "notes": "", "tags": tags,
+        })
+
+    def add_tagged(self, tags, **fields):
+        self.add(tags=tags, **fields)
         with app.app_context():
-            annot_id = next(iter(load_state()))
-        self.assertIn('id="freeform-tags"', self.client.get("/freeform").get_data(as_text=True))
-        self.assertNotIn('id="freeform-tags"', self.client.get(f"/freeform/{annot_id}/edit").get_data(as_text=True))
+            return next(iter(load_state()))
+
+    def test_the_edit_page_starts_with_the_highlights_tags(self):
+        annot_id = self.add_tagged("memory, slow reading")
+        html = self.client.get(f"/freeform/{annot_id}/edit").get_data(as_text=True)
+        self.assertRegex(html, r'id="freeform-tags"[^>]*value="memory, slow reading"')
+
+    def test_editing_adds_removes_and_respells_tags(self):
+        annot_id = self.add_tagged("memory, latin")
+        self.assertEqual(self.edit(annot_id, "Memory, reading").status_code, 302)
+        # "latin" is gone; "memory" is one tag, spelled as first written.
+        self.assertEqual(self.stored_tags(), ["memory", "reading"])
+
+    def test_emptying_the_field_removes_every_tag(self):
+        annot_id = self.add_tagged("memory")
+        self.edit(annot_id, "")
+        self.assertEqual(self.stored_tags(), [])
+
+    def test_editing_with_too_long_a_tag_changes_nothing(self):
+        annot_id = self.add_tagged("memory")
+        self.assertEqual(self.edit(annot_id, "x" * 51, title="Other Title").status_code, 400)
+        self.assertEqual(self.stored_tags(), ["memory"])
+        self.assertNotIn("Other Title", self.client.get("/freeform").get_data(as_text=True))
+
+    def test_moving_to_vocabulary_on_edit_keeps_typed_tags(self):
+        annot_id = self.add_tagged("latin")
+        self.edit(annot_id, "latin", title="Vocabulary")
+        self.assertEqual(self.stored_tags(), ["latin", "vocabulary"])
 
     def only_collection(self):
         with app.app_context():

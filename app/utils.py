@@ -319,6 +319,23 @@ def add_tags(annotation_id, names):
     return update_state(change)
 
 
+def set_tags(annotation_id, names):
+    """Make these the highlight's tags, taking off any others, and return them. Spelling
+    follows add_tags."""
+
+    def change(state):
+        spelling = {fold_text(name): name for name in all_tags(state)}
+        entry = state.get(str(annotation_id))
+        if entry is None:
+            if not names:
+                return []
+            entry = state.setdefault(str(annotation_id), {"favorite": False, "last_read": None})
+        entry["tags"] = list(dict.fromkeys(spelling.get(fold_text(name), name) for name in names))
+        return list(entry["tags"])
+
+    return update_state(change)
+
+
 def remove_tag(annotation_id, name):
     """Take the tag off the highlight and return the ones left."""
 
