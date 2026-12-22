@@ -11,8 +11,6 @@ This repo is public. Anything about the library's contents (titles, counts, find
 ## Bugs
 
 - **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models.db._create_views`, so that every query gets it. (E2, V low)
-- **The offline digest is not confirmed to work on a phone.** (E2, V mid) The owner couldn't confirm it after it was deployed (`88d9088`, 2026-12-21). It has only passed in headless Chromium (the run-capsule driver), never on iOS. Cause unknown. Things to check:
-  - The service worker is registered only by enabling notifications, and the phone has to have picked up the new `sw.js` while online.
 
 ## Improvements
 
