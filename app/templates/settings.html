@@ -22,6 +22,9 @@
     ('context_chars', 'Characters first shown on each side', none),
     ('context_more_chars', 'Characters added by “show earlier” and “show later”', none),
   ]),
+  ('Calibre', [
+    ('calibre_folder', 'Library folder name, for “open in Calibre”', 'text'),
+  ]),
 ] %}
 
 {% if saved %}<p role="status" class="mb-3 ml-2 text-sm text-emerald-700 dark:text-emerald-400">Saved.</p>{% endif %}
@@ -36,6 +39,9 @@
       <span>{{ label }}</span>
       {% if kind == 'time' %}
       <input type="time" name="{{ name }}" value="{{ values[name] }}" required class="{{ field }} shrink-0">
+      {% elif kind == 'text' %}
+      <input type="text" name="{{ name }}" value="{{ values[name] }}" required maxlength="100"
+             autocapitalize="off" spellcheck="false" class="{{ field }} w-40 min-w-0">
       {% elif kind %}
       <select name="{{ name }}" class="{{ field }} shrink-0">
         {% for value, text in kind %}

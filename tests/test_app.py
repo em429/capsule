@@ -1200,6 +1200,28 @@ class TestCalibreLink(CapsuleTestCase):
         self.client.post(f"/toggle_archived/{NOTE_ID}", headers=self.csrf_headers())
         check("/archived")
 
+    def test_the_library_is_the_folder_named_in_the_settings(self):
+        # As Calibre names a library in its links: the folder, with "_" for spaces, and
+        # in hex when it holds anything else that an address can't.
+        self.change_highlight("EPUB", start_cfi="/2/4[mine]/1:0")
+        for folder, library in ((None, "books"), ("My Books", "My_Books"),
+                                ("Könyvek", "_hex_-4bc3b66e7976656b")):
+            with self.subTest(folder=folder):
+                if folder:
+                    response = self.client.post(
+                        "/settings", data={"calibre_folder": f" {folder} ", "csrf_token": "test-csrf-token"},
+                        headers=self.csrf_headers())
+                    self.assertEqual(response.status_code, 302)
+                links = self.links(f"/book/{BOOK_TWO}")
+                self.assertTrue(links)
+                self.assertTrue(links[0].startswith(f"calibre://view-book/{library}/{BOOK_TWO}/EPUB?"), links[0])
+
+    def test_a_path_or_an_empty_name_is_not_a_library_folder(self):
+        for bad in ("", "  ", "a/b", "a\\b", "x" * 101):
+            response = self.client.post(
+                "/settings", data={"calibre_folder": bad}, headers=self.csrf_headers())
+            self.assertEqual(response.status_code, 400, repr(bad))
+
     def test_position_from_the_book_file_cannot_break_out_of_the_link(self):
         self.change_highlight("EPUB", start_cfi='/2/4[a"onclick="x]/1:0')
         page = self.client.get(f"/book/{BOOK_TWO}").get_data(as_text=True)

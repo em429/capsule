@@ -110,6 +110,7 @@ Delete an item when it is done.
 - [x] a settings page under "more", with how much text the context view shows at first and per **show earlier** / **show later**
 - [x] more on the settings page: theme, text size of highlights, highlights on the front page, in a review session and in the digest, how many related highlights to show (or none), and the notification time
 - [x] review one book or tag: its due highlights in rounds of ten, or all of them in one session, vocabulary words included
+- [x] the Calibre library's folder name, used by "open in Calibre", is a setting
 - [x] quicker deploys: the backup and the sync checks make fewer `fly ssh` calls, `metadata.db` is uploaded compressed, and the image builds while the data syncs
 - [x] faster pages: long lists (favorites, notes, book, tag, archived) are split into pages of 50, the search and related-highlight indexes are built in the background, and static files are cached for a year under versioned addresses
 - [x] one flashback under the digest: a highlight from this week in an earlier year, or else any at least a year old, on the page and in the Shortcut's text

@@ -132,7 +132,11 @@ CHOICE_SETTINGS = {
     "text_size": ("normal", "small", "large", "larger"),
 }
 # And "push_time", HH:MM, which starts at PUSH_TIME from config.
-SETTINGS = (*NUMBER_SETTINGS, *CHOICE_SETTINGS, "push_time")
+TEXT_SETTINGS = {
+    "calibre_folder": "books",  # The library's folder, which "open in Calibre" links name.
+}
+MAX_TEXT_SETTING = 100
+SETTINGS = (*NUMBER_SETTINGS, *CHOICE_SETTINGS, *TEXT_SETTINGS, "push_time")
 
 
 def parse_setting(name, text):
@@ -146,6 +150,9 @@ def parse_setting(name, text):
         return number if lowest <= number <= highest else None
     if name in CHOICE_SETTINGS:
         return text if text in CHOICE_SETTINGS[name] else None
+    if name in TEXT_SETTINGS:  # a folder's name, not a path
+        text = text.strip()
+        return text if 0 < len(text) <= MAX_TEXT_SETTING and not set("/\\") & set(text) else None
     return text if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", text) else None
 
 
@@ -155,6 +162,8 @@ def read_setting(name):
         default = NUMBER_SETTINGS[name][0]
     elif name in CHOICE_SETTINGS:
         default = CHOICE_SETTINGS[name][0]
+    elif name in TEXT_SETTINGS:
+        default = TEXT_SETTINGS[name]
     else:
         default = current_app.config["PUSH_TIME"]
     value = _load("SETTINGS_FILE").get(name)
@@ -482,7 +491,12 @@ def undo_last_read(annotation_id, marked_at):
 
 
 def generate_calibre_url(book_id, format, spine_index, start_cfi):
-    return f"calibre://view-book/books/{book_id}/{format}?open_at=epubcfi(/{(spine_index + 1) * 2}{start_cfi})"
+    # Calibre knows a library by its folder's name with "_" for spaces, and takes
+    # anything beyond these characters in hex.
+    library = read_setting("calibre_folder").replace(" ", "_")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", library):
+        library = f"_hex_-{library.encode().hex()}"
+    return f"calibre://view-book/{library}/{book_id}/{format}?open_at=epubcfi(/{(spine_index + 1) * 2}{start_cfi})"
 
 
 # Calibre stores chapter title as a json array, this function joins it into a string
