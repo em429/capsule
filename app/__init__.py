@@ -208,7 +208,7 @@ def index():
 def books_list():
     # "Books" and "Other items" share the list at the bottom; ?show=other picks the second.
     show = "other" if request.args.get("show") == "other" else "book"
-    books = [b for b in get_books_with_annotations(favorites_only_filter()) if b["kind"] == show]
+    books = [b for b in get_books_with_annotations() if b["kind"] == show]
     recent_books = get_recent_books(favorites_only_filter())
     flashback_data = get_flashback_annotations(favorites_only_filter())
     return render_template(

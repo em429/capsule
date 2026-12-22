@@ -286,8 +286,7 @@ def get_reading_history(now=None):
 
 def get_books_with_annotations(favorite_filter=None):
     """Books and collections by title, with how many highlights pass the filter and
-    when the latest of those was made and favorited (when highlighted, if that wasn't
-    recorded). One with none passing is left out."""
+    when the latest of those was made. One with none passing is left out."""
     state = load_state()
     rows = _fetch(
         f"""
@@ -311,15 +310,11 @@ def get_books_with_annotations(favorite_filter=None):
             "book_title": row["title"],
             "annotation_count": 0,
             "latest_annotation": row["timestamp"],
-            "latest_favorite": 0,
             "kind": row["kind"],
             "authors": row["authors"] or "",
         })
         book["annotation_count"] += 1
         book["latest_annotation"] = max(book["latest_annotation"], row["timestamp"])
-        if is_fav:
-            favorited_at = state[row["id"]].get("favorited_at") or row["timestamp"]
-            book["latest_favorite"] = max(book["latest_favorite"], favorited_at)
     return list(books.values())
 
 
@@ -585,12 +580,9 @@ def get_all_annotations(favorite_filter=None):
 
 
 def get_recent_books(favorite_filter=None):
-    """The three books (not other items) annotated last, or, when narrowed to
-    favorites, favorited last. `latest` is that time."""
-    key = "latest_favorite" if favorite_filter else "latest_annotation"
+    """The three books (not other items) annotated last."""
     books = [b for b in get_books_with_annotations(favorite_filter) if b["kind"] == "book"]
-    books.sort(key=lambda b: b[key], reverse=True)
-    return [{**b, "latest": b[key]} for b in books[:3]]
+    return sorted(books, key=lambda b: b["latest_annotation"], reverse=True)[:3]
 
 
 def get_flashback_annotations(favorite_filter=None, read_filter=None):

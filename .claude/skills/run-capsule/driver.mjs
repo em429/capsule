@@ -333,7 +333,10 @@ async function smoke() {
     check((await page.locator('#favorites-only[aria-pressed="true"]').count()) === 1, 'it stays on while stepping');
     await shot('05c-favorites-focused.png');
     await page.goto(base + '/books');
-    check((await page.getByText('Recently Favorited Books').count()) === 1, 'recent books are the recently favorited ones');
+    check(
+      (await page.locator('#favorites-notice').innerText()).includes('flashback and recently highlighted showing only favorites'),
+      'the books page says which sections are narrowed',
+    );
     await shot('05-favorites-books.png');
     await page.click('#favorites-off');
     await page.locator('#favorites-only[aria-pressed="false"]').waitFor();

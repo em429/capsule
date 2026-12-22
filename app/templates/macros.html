@@ -232,10 +232,10 @@
 
 {# The same, on the views the star in the navigation bar narrows.
    next_url is where to go after turning it off; without it the page just reloads. #}
-{% macro favorites_notice(next_url=None) %}
+{% macro favorites_notice(next_url=None, label='favorites only') %}
   {% if session.get('favorites_only') %}
   <p id="favorites-notice" class="mb-4 ml-2 text-sm text-slate-500 dark:text-sky-300">
-    <span>favorites only</span> ·
+    <span>{{ label }}</span> ·
     <button type="button" id="favorites-off" class="underline hover:text-sky-700 dark:hover:text-sky-100"
       {% if next_url %}data-next="{{ next_url }}"{% endif %}>show all</button>
   </p>

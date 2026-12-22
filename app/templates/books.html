@@ -3,7 +3,7 @@
 {% from 'macros.html' import favorites_notice %}
 {% block content %}
 <div class="ml-2">
-{{ favorites_notice() }}
+{{ favorites_notice(label='flashback and recently highlighted showing only favorites') }}
 {% if flashback_data and flashback_data.books %}
   <div class="mb-8">
     <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
@@ -39,7 +39,7 @@
 {% if recent_books %}
 <div class="mb-8">
   <h2 class="mb-4 text-2xl font-bold text-sky-700 dark:text-sky-400">
-    Recently {{ 'Favorited' if session.get('favorites_only') else 'Annotated' }} Books
+    Recently Annotated Books
   </h2>
   <div class="grid grid-cols-1 gap-2">
     {% for book in recent_books %}
@@ -57,7 +57,7 @@
         href="{{ url_for('focused_view', book_id=book.book_id) }}"
         class="text-sm text-nowrap text-slate-500 dark:text-slate-400 hover:underline"
       >
-        Last: {{ book.latest | float | to_datetime() }}
+        Last: {{ book.latest_annotation | float | to_datetime() }}
       </a>
     </div>
     {% endfor %}
@@ -99,8 +99,5 @@
   </li>
   {% endfor %}
 </ul>
-{% if not books and session.get('favorites_only') %}
-<p class="text-slate-500">No favorites here yet.</p>
-{% endif %}
 <p id="books-no-match" class="hidden mt-2 text-slate-500">Nothing matches.</p>
 {% endblock %}

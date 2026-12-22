@@ -817,22 +817,30 @@ class TestFavoritesOnly(CapsuleTestCase):
     def book_list(self, html):
         return re.findall(r'<li data-title="([^"]*)"', html)
 
-    def test_books_page_lists_only_books_with_favorites_and_counts_them(self):
+    def test_books_page_narrows_flashback_and_recent_but_not_the_book_list(self):
         self.favorite(NOTE_ID)
         self.favorites_only()
         html = self.page("/books")
-        self.assertEqual(self.book_list(html), ["book two"])
-        self.assertRegex(html, r'>Book Two</a\s*>\s*<span class="text-slate-400">1</span>')
-        self.assertIn("Book Two", self.recent_favorites(html))
-        self.assertNotIn("Book One", self.recent_favorites(html))
-        self.assertIn('id="favorites-notice"', html)
+        self.assertEqual(self.book_list(html), ["book one", "book three", "book two"])
+        self.assertIn("Book Two", self.recent(html))
+        self.assertNotIn("Book One", self.recent(html))
+        self.assertIn("<span>flashback and recently highlighted showing only favorites</span>", html)
+        self.assertIn('id="favorites-off"', html)
 
-    def test_books_page_with_no_favorites_says_so(self):
+    def test_recent_books_go_by_when_highlighted_not_when_favorited(self):
+        # Favorited in this order, which doesn't decide anything.
+        self.favorite(NOTE_ID)
+        self.favorite(_uid(1))
         self.favorites_only()
-        html = self.page("/books")
-        self.assertEqual(self.book_list(html), [])
-        self.assertIn("No favorites here yet.", html)
-        self.assertNotIn("Recently Favorited Books", html)
+        recent = self.recent(self.page("/books"))
+        self.assertLess(recent.index("Book Two"), recent.index("Book One"))
+
+    def test_books_page_with_no_favorites_has_no_recent_section(self):
+        self.favorites_only()
+        self.assertNotIn("Recently Annotated Books", self.page("/books"))
+
+    def recent(self, html):
+        return html.split("Recently Annotated Books")[1].split('id="list"')[0]
 
     def test_other_items_and_freeform_list_only_favorites(self):
         with app.app_context():
@@ -840,7 +848,9 @@ class TestFavoritesOnly(CapsuleTestCase):
             loved = add_highlight(kind="other", title="Loved collection", text="A loved passage.", notes="")
         self.favorite(loved)
         self.favorites_only()
-        self.assertEqual(self.book_list(self.page("/books?show=other")), ["loved collection"])
+        self.assertEqual(
+            self.book_list(self.page("/books?show=other")), ["loved collection", "plain collection"]
+        )
         html = self.page("/freeform")
         self.assertIn("A loved passage.", html)
         self.assertNotIn("A plain passage.", html)
@@ -887,36 +897,6 @@ class TestFavoritesOnly(CapsuleTestCase):
         self.favorites_only()
         for url in ("/stats", "/favorites", "/archived", "/digest/today"):
             self.assertNotIn('id="favorites-notice"', self.page(url), url)
-
-    def test_recent_books_are_the_recently_favorited_ones_while_it_is_on(self):
-        self.assertIn("Recently Annotated Books", self.page("/books"))
-        # Favorited in this order, the reverse of when they were highlighted.
-        self.favorite(NOTE_ID)
-        self.favorite(_uid(1))
-        self.favorites_only()
-        html = self.page("/books")
-        self.assertNotIn("Recently Annotated Books", html)
-        recent = self.recent_favorites(html)
-        self.assertLess(recent.index("Book One"), recent.index("Book Two"))
-
-    def test_favorites_without_a_time_are_ordered_by_when_highlighted(self):
-        with open(self.state_path, "w") as f:
-            json.dump({name: {"favorite": True, "last_read": None} for name in (NOTE_ID, _uid(1))}, f)
-        self.favorites_only()
-        recent = self.recent_favorites(self.page("/books"))
-        self.assertLess(recent.index("Book Two"), recent.index("Book One"))
-
-    def recent_favorites(self, html):
-        return html.split("Recently Favorited Books")[1].split('id="list"')[0]
-
-    def test_taking_back_a_favorite_forgets_its_time(self):
-        self.favorite(NOTE_ID)
-        with app.app_context():
-            self.assertIn("favorited_at", load_state()[NOTE_ID])
-        self.favorite(NOTE_ID)
-        with app.app_context():
-            self.assertNotIn("favorited_at", load_state()[NOTE_ID])
-
 
 class TestFocusedViewStar(CapsuleTestCase):
     """Focused view starts with "favorites only" off, and obeys it once turned on there."""
