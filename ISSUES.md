@@ -102,7 +102,7 @@ Delete an item when it is done.
 - [x] quicker deploys: the backup and the sync checks make fewer `fly ssh` calls, `metadata.db` is uploaded compressed, and the image builds while the data syncs
 - [x] faster pages: long lists (favorites, notes, book, tag, archived) are split into pages of 50, the search and related-highlight indexes are built in the background, and static files are cached for a year under versioned addresses
 - [x] one flashback under the digest: a highlight from this week in an earlier year, or else any at least a year old, on the page and in the Shortcut's text
-- [ ] refine related highlights feature; how can we make the related hls more relevant? doesnt need to be directly related.. it can be a nice metaphor, or a marginally related.. those open up the mind the most usually. can this be done somehow? maybe we need LLM calls for this? IF yes, how much would that cost? (IDeally architected in a way so they dont always re-trigger an LLM lookup..) (E4, V high; the approaches are under "Feature ideas")
+- [x] related highlights matched by meaning, worked out during deploy with a model on the machine with the library, so no page view calls a model; shared words are the fallback
 
 ## Feature ideas
 
@@ -115,7 +115,7 @@ Delete an item when it is done.
 - **Dated reflections** on a highlight, so you can see how your reading of it changed. (E3, V low)
 - feature to surface highlights / books relevant to my current life. how will the app know about my current life goals / problems to solve? open to ideas on how to tackle this. pls give different approahes, with cons and pros.
   - *You write what is on your mind, matched by words.* A text box, matched as related highlights are. Free, private, and quick to build; misses anything said in other words, and you have to keep it up to date. (E2)
-  - *The same, matched by meaning.* Embeddings computed on the Mac during deploy and uploaded like `context.db`, so page views cost nothing. Finds paraphrases, and also improves related highlights; needs a model that handles both Hungarian and English, and a new build step. (E4)
-  - *An LLM picks.* Once a week, send your text and a shortlist, and store the picks with a reason for each. Best at metaphors and sideways links, which the related-highlights item below also asks for; costs money per run and sends your highlights to a provider. (E4)
+  - *The same, matched by meaning.* Embeddings computed on the Mac during deploy and uploaded like `context.db`, so page views cost nothing. Finds paraphrases; related highlights already build these vectors, so it mostly needs the text box and a way to compare against them. (E3)
+  - *An LLM picks.* Once a week, send your text and a shortlist, and store the picks with a reason for each. Best at metaphors and sideways links; costs money per run and sends your highlights to a provider. (E4)
   - *Guess from what you do.* Lean toward the tags and books of recent favorites and new highlights. Nothing to write; it narrows toward what you already read. (E2)
   - Suggested order: the text box first, to see whether the feature is used at all, then embeddings.
