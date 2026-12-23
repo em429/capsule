@@ -109,6 +109,22 @@ Delete an item when it is done.
 ### Getting highlights in and out
 - **Add from a photo of a page**: an iOS Shortcut reads the text from the picture and opens the freeform form, using the capture link that exists. Mostly a README recipe. (E1, V mid)
 
+### Tags
+- **Suggest tags, existing and new.** Two parts, which can be built separately. Suggestions are only offered: nothing is tagged until you accept it. (E5, V high)
+  - *On one highlight* (focused view): existing tags that fit the passage, each added with one tap. A first version can compare its unusual words with those of each tag's highlights, as related highlights do; it needs tags that already have a few highlights each, and misses the same idea said in other words.
+  - *Across the library* (a page of its own): scan all highlights, find themes that recur across books, and propose a tag for each, with the highlights it would cover, to accept, rename, trim or dismiss (and not be offered again). A theme that matches an existing tag offers that tag instead of a new one.
+  - *Matching by meaning* would likely serve both much better than shared words. Capsule has no embeddings yet (`context.db` holds only book text), so this means computing them for every highlight on the Mac during deploy and uploading them, with a model that handles Hungarian and English. They would be the same ones the two "by meaning" ideas need (related highlights, and what is on your mind). Embeddings can group passages but not name a group: names would come from an LLM (costs money and sends highlights to a provider; store the result so it isn't asked again) or be typed by you.
+
+### Voice mode
+- **Listen to highlights, mainly in the car.** Reads random or due highlights, one book, one tag or a review, pauses, and takes actions: repeat, reread from given words or the last sentence, slower, next, stop, favorite, mark as read, archive (confirmed first; the others can be undone instead). (E5, V high)
+  - **It must work in the background:** Waze stays in the foreground on the same phone, muted. A page that uses the browser's own speech reading and recognition is therefore not enough.
+  - *Audio files and Siri.* Audio made on the Mac during deploy, played by the page, with next and previous on the car's buttons, and other actions as Siri Shortcuts that act on the highlight now playing (needs a way for a Shortcut to post without the page's CSRF token). No always-listening mic. It is the page open in Safari, left playing while you switch to Waze.
+    - Siri needn't know which highlight: the page tells the server which one is playing, the Shortcut acts on "the current one", and the reply names it by its first words. A command in the first few seconds of a highlight means the one before, and a pause between highlights helps. The Shortcut asks before archiving.
+  - *A native iOS app.* The most likely way to get the back-and-forth conversation in the background; much more work, and needs Apple signing.
+  - Test first, on the phone and in the car: whether audio keeps playing behind Waze and with the screen locked, whether the page can move on to the next highlight and report it from the background, whether the car buttons reach it, and whether a Siri Shortcut runs and the audio resumes afterwards.
+  - Ideas to add later: a just-listen mode, the surrounding passage on request, which book it is, related highlights, tags and dictated notes, a list of what was heard. Spoken Hungarian may not be recognized, so commands in English.
+  - The server only serves text or files and records actions, so the 256 MB machine is enough; speech recognition can't run on it.
+
 ### Reviewing
 - **Show me less (or more) of a book**: a per-book weight on random picks and the digest. (E2, V mid)
 - **Pairs**: two highlights from different books side by side, with a box for what connects them, saved as a note. (E3, V mid)
