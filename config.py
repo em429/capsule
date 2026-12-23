@@ -12,6 +12,9 @@ class Config:
     # Text of highlighted books, for the context view. Built by tools/extract_context.py
     # on the machine with the library; the app only reads it.
     CONTEXT_DB = os.getenv("CONTEXT_DB", "data/context.db")
+    # Each highlight's closest others by meaning, for the related highlights. Built by
+    # tools/embed_related.py on the machine with the library; the app only reads it.
+    RELATED_DB = os.getenv("RELATED_DB", "data/related.db")
     # Which highlights each day's digest picked. Written once per day, on the first request.
     DIGEST_FILE = os.getenv("DIGEST_FILE", "data/digests.json")
     # A digest is per calendar day in this zone, and dates are shown in it, so neither

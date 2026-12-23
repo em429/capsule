@@ -5,10 +5,10 @@ set -euo pipefail
 #   git config capsule.calibredb "$HOME/Calibre Library/metadata.db"
 # CALIBRE_DB overrides it for one run:
 #   CALIBRE_DB="/another/metadata.db" ./deploy.sh
-# The book text for the context view is extracted from the same library first and
-# uploaded next to it.
+# The book text for the context view and the related highlights are worked out from the
+# same library first and uploaded next to it.
 #
-#   ./deploy.sh --data-only    sync the library and book text; leave the app as it is
+#   ./deploy.sh --data-only    sync the library and what's built from it; leave the app as it is
 # Other arguments go to fly deploy, both to the build and to the release.
 data_only=0
 if [[ "${1:-}" == "--data-only" ]]; then
@@ -104,13 +104,16 @@ sync_file() {
 
 # set -e doesn't apply inside a function called from a list, so each step is checked.
 sync_data() {
-  # Both hashes in one call, since each call takes about 2 s to connect. sha256sum fails
-  # when a file is missing but still prints the other's, and a file with no hash is uploaded.
-  REMOTE_SHAS="$(fly ssh console -C "sha256sum /data/metadata.db /data/context.db" 2>/dev/null || true)"
+  # All the hashes in one call, since each call takes about 2 s to connect. sha256sum fails
+  # when a file is missing but still prints the others', and a file with no hash is uploaded.
+  REMOTE_SHAS="$(fly ssh console -C "sha256sum /data/metadata.db /data/context.db /data/related.db" 2>/dev/null || true)"
   # The library compresses to less than half; the book text hardly at all.
   sync_file "$TMP" metadata.db compress || return 1
   if [[ -f "$CONTEXT_FILE" ]]; then
     sync_file "$CONTEXT_FILE" context.db || return 1
+  fi
+  if [[ -f "$RELATED_FILE" ]]; then
+    sync_file "$RELATED_FILE" related.db || return 1
   fi
 }
 
@@ -140,6 +143,15 @@ CONTEXT_FILE="${CONTEXT_DB:-$ROOT/data/context.db}"
 case "$CONTEXT_FILE" in /*) ;; *) CONTEXT_FILE="$PWD/$CONTEXT_FILE" ;; esac
 (cd "$ROOT" && "$PYTHON" -m tools.extract_context --library "$LIBRARY" --out "$CONTEXT_FILE") \
   || echo "Warning: could not extract book text; continuing without new context." >&2
+
+# Each highlight's closest others by meaning, for the related highlights. Only new or
+# edited ones are worked through again, and a run with nothing new leaves the file as it
+# was. A failure here doesn't stop the deploy: the app falls back to shared words for
+# what the file doesn't cover.
+RELATED_FILE="${RELATED_DB:-$ROOT/data/related.db}"
+case "$RELATED_FILE" in /*) ;; *) RELATED_FILE="$PWD/$RELATED_FILE" ;; esac
+(cd "$ROOT" && "$PYTHON" -m tools.embed_related --db "$TMP" --out "$RELATED_FILE") \
+  || echo "Warning: could not update the related highlights; continuing with the old ones." >&2
 
 # Data first, then the release, never both at once: it replaces the machine, which cuts
 # off an upload that is still running. The app is released even if the sync fails.

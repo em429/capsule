@@ -286,9 +286,11 @@
       {%- if word %}{{ shared_word(part, annotation.word_colors[word]) }}{% else %}{{ part }}{% endif -%}
     {%- endfor -%}
   </p>
+  {% if annotation.shared_words %}
   <p class="mt-1 text-xs text-slate-500 dark:text-sky-300">Shares: {% for word in annotation.shared_words -%}
     {{ shared_word(word, annotation.word_colors[word]) }}{{ ', ' if not loop.last }}
   {%- endfor %}</p>
+  {% endif %}
 </a>
 {% endmacro %}
 

@@ -1,4 +1,4 @@
-"""Related highlights: passages from other books that share unusual words."""
+"""Related highlights: passages from other books, by meaning or by unusual words in common."""
 import os
 import re
 import sqlite3
@@ -6,7 +6,7 @@ import unittest
 from contextlib import closing
 from unittest import mock
 
-from app import app, related
+from app import app, meaning, related
 from app.freeform import add_highlight
 from app.utils import toggle_archived, toggle_favorite
 from tests.helpers import CapsuleTestCase, _annot_data, create_database, database_at
@@ -111,7 +111,9 @@ class TestMarking(unittest.TestCase):
             self.assertEqual(len({colors[word] for word in card}), len(card), card)
 
 
-class TestRelatedOnFocusedView(CapsuleTestCase):
+class PassagesTestCase(CapsuleTestCase):
+    """A library of PASSAGES, and ways to ask what is related. No tests of its own."""
+
     def setUp(self):
         super().setUp()
         # Seven of the passages say "lighthouse", which a library this small would call common.
@@ -148,6 +150,8 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
             for annotation_id in annotation_ids:
                 toggle(annotation_id)
 
+
+class TestRelatedOnFocusedView(PassagesTestCase):
     def test_shows_three_passages_at_most_one_per_book_best_first(self):
         found = self.related_ids()
         self.assertEqual(len(found), 3)
@@ -232,6 +236,60 @@ class TestRelatedOnFocusedView(CapsuleTestCase):
         with app.app_context():
             add_highlight(kind="other", title="Rigging", text="Tar on ropes, sailors say.", notes="")
         self.assertEqual(len(self.related_ids("/focused?annotation_id=unrelated")), 1)
+
+
+class TestRelatedByMeaning(PassagesTestCase):
+    def store(self, nearest, text=None):
+        """Write what a deploy would have for "source": `nearest` as its closest, in order."""
+        texts = {annotation_id: passage for annotation_id, _, passage in PASSAGES}
+        ids = ["source", *nearest]
+        rows = [(n, annotation_id, meaning.text_hash(texts.get(annotation_id, "gone")), b"")
+                for n, annotation_id in enumerate(ids)]
+        rows[0] = (0, "source", meaning.text_hash(text or texts["source"]),
+                   meaning.pack(list(range(1, len(ids)))))
+        path = app.config["RELATED_DB"]
+        if os.path.exists(path):
+            os.remove(path)
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.executescript(meaning.SCHEMA)
+            conn.executemany("INSERT INTO highlights VALUES (?, ?, ?, ?)", rows)
+
+    def test_the_stored_order_is_shown_at_most_one_per_book(self):
+        self.store(["unrelated", "second-of-book", "best", "fifth", "third"])
+
+        self.assertEqual(self.related_ids(), ["unrelated", "second-of-book", "fifth"])
+
+    def test_the_same_book_and_highlights_since_gone_are_left_out(self):
+        self.store(["same-book", "gone", "fourth"])
+
+        self.assertEqual(self.related_ids(), ["fourth"])
+
+    def test_archived_and_favorites_only_apply(self):
+        self.store(["unrelated", "fourth", "fifth"])
+        self.mark(toggle_archived, "unrelated")
+        self.assertEqual(self.related_ids(), ["fourth", "fifth"])
+
+        self.mark(toggle_favorite, "source", "fifth")
+        self.client.post("/favorites_only", data={"on": "1"}, headers=self.csrf_headers())
+        self.assertEqual(self.related_ids("/focused?annotation_id=source&stay=1"), ["fifth"])
+
+    def test_shared_words_are_still_coloured_where_there_are_any(self):
+        self.store(["best", "unrelated"])
+
+        plain = re.sub(r"<[^>]+>", "", self.client.get("/focused?annotation_id=source").get_data(as_text=True))
+
+        # One card shares words and says which; the other has no such line.
+        self.assertIn("Shares: lantern, keeper, lighthouse", plain)
+        self.assertEqual(plain.count("Shares:"), 1)
+
+    def test_shared_words_are_used_for_a_highlight_the_file_does_not_cover(self):
+        self.store(["unrelated"])
+        self.assertEqual(self.related_ids("/focused?annotation_id=best")[0], "same-book")
+
+    def test_shared_words_are_used_once_the_text_has_changed(self):
+        self.store(["unrelated"], text="What it said at the last deploy.")
+
+        self.assertEqual(self.related_ids()[0], "best")
 
 
 if __name__ == "__main__":

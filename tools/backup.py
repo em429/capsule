@@ -84,6 +84,11 @@ def _copies(dest, name):
     return sorted(dest.glob(f"{path.stem}-*{path.suffix}"))
 
 
+def newest_copy(dest, name):
+    """The latest stored copy of one file, or None."""
+    return next(reversed(_copies(dest, name)), None)
+
+
 def _remote_copy(name):
     return f"/tmp/capsule-backup-{name}"
 
@@ -114,7 +119,7 @@ def backup_file(name, reply, dest):
     if not re.fullmatch(r"[0-9a-f]{64}", reply or ""):
         raise BackupError(f"the server could not copy it: {reply or 'no reply'}")
 
-    newest = next(reversed(_copies(dest, name)), None)
+    newest = newest_copy(dest, name)
     if newest and _sha256(newest) == reply:
         return f"{name}: unchanged since {newest.name}"
     # Download elsewhere first, so a cut-off transfer never looks like a backup.

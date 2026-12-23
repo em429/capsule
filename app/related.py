@@ -135,6 +135,16 @@ def _passage(text):
     return " ".join(re.findall(r"\w+", fold_text(text)))
 
 
+def with_shared_words(index, annotation_id, others):
+    """(id, unusual words it shares with `annotation_id`, rarest first) for each of `others`,
+    in their order, to style the words of highlights that were matched some other way."""
+    own = words(index.text_of.get(annotation_id))
+    for other in others:
+        common = [word for word in own if other in index.postings.get(word, ())]
+        common.sort(key=lambda word: (-index.weights[word], word))
+        yield other, [own[word] for word in common]
+
+
 def build_index(highlights):
     """An index of (id, book_id, text) rows, for rank()."""
     book_of, text_of, length_of, passage_of, holders = {}, {}, {}, {}, {}

@@ -13,7 +13,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - The front page shows 3 random annotations.
 - The books page lists every book with highlights, a "flashback in time" section, and recently annotated books.
 - Focused mode shows one annotation at a time, alone or in the surrounding text of its book. It can be limited to a single book, which it steps through from start to end. Coming back to a book opens it where you stopped stepping through it; opening a single highlight from elsewhere doesn't move that place.
-- Under the focused view, see up to three related passages from other books that share unusual words with the one on screen. The shared words are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
+- Under the focused view, see up to three related passages from other books, [matched by meaning](#related-highlights), in either language you read in. Where one shares unusual words with the highlight on screen, they are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
 - Each book has its own page with all of its highlights, in the order you made them or by position in the book under chapter headings. Highlights without a position (imported ones) are listed last.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
@@ -95,6 +95,7 @@ All settings are environment variables.
 | `HIGHLIGHTS_STATE_FILE` | `data/state.json` | JSON file holding favorites, tags, archived flags, read timestamps and the log of reads. |
 | `FREEFORM_DB` | `data/freeform.db` | Highlights that aren't in Calibre. |
 | `CONTEXT_DB` | `data/context.db` | Text of the highlighted books, for the context view. |
+| `RELATED_DB` | `data/related.db` | Each highlight's closest others by meaning. |
 | `DIGEST_FILE` | `data/digests.json` | Which highlights each day's digest picked. |
 | `DIGEST_TIMEZONE` | `Europe/Paris` | Time zone dates are shown in, and that decides what "today" is for the digest. |
 | `PUSH_FILE` | `data/push.json` | The push key pair, subscribed devices, and the last day sent. Keep it private. |
@@ -163,13 +164,31 @@ venv/bin/python -m tools.extract_context --library ~/"Calibre Library"
 
 For a book whose text isn't extracted, tapping shows the chapter name, as before.
 
+### Related highlights
+
+Related passages are matched by meaning: a model (`multilingual-e5-small`) turns each highlight into a vector, and the closest ones from other books are its relations. It runs on the machine that has the library, not on the server, costs nothing per view and sends your highlights nowhere. Install it once:
+
+```bash
+venv/bin/pip install -r requirements-related.txt
+```
+
+`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 490 MB) and takes a few minutes, so run `./deploy.sh` by hand that once; later runs only work through new or edited highlights. On an Intel Mac it needs macOS 13 or later and Python 3.13 or older.
+
+To run it without deploying:
+
+```bash
+venv/bin/python -m tools.embed_related --db ~/"Calibre Library/metadata.db"
+```
+
+Highlights added in the app since the last deploy, and every highlight if the packages aren't installed, are matched by unusual words in common instead.
+
 ### Deployment (Fly.io)
 
 The repo is set up to run on [Fly.io](https://fly.io) with a persistent volume for the database and state file.
 
 - `fly.toml` defines the app (`capsul`, region `fra`), a volume (`capsul_data`) mounted at `/data`, and the paths for the database and state file.
 - The app runs on one always-on 256 MB machine, so it can send the daily notification.
-- `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and uploads `context.db` the same way.
+- `deploy.sh` also extracts the [book text](#highlights-in-context) from the same library and works out the [related highlights](#related-highlights), and uploads `context.db` and `related.db` the same way.
 - `deploy.sh` starts the Fly machine if it is stopped, takes a consistent snapshot of your local `metadata.db` with SQLite's `.backup`, and uploads it, compressed, to the volume only when the volume's copy differs (compared by SHA-256). The image is built while the backup and upload run, and the upload finishes before the image is released, because replacing the machine would cut it off, and the swap happens only after the uploaded file's hash checks out. It takes your library's `metadata.db` from `git config capsule.calibredb` (see "Deploy on push"), so `./deploy.sh` is enough; `CALIBRE_DB=/path/to/metadata.db ./deploy.sh` overrides it for one run.
 - `deploy.sh` [backs up](#backups) the files that exist only on the volume before it deploys.
 - Set the session key once with `fly secrets set SECRET_KEY=...`. Secrets persist across deploys.
@@ -209,7 +228,7 @@ Before the commits are sent, the hook builds the CSS, runs the tests and runs `d
 
 - It only acts on pushes to `main`. It cancels the push if there are uncommitted or untracked files (outside `.claude/`), if `main` isn't checked out, or if you push from a worktree, because `deploy.sh` ships the files in the folder.
 - A long deploy can outlast the connection to GitHub, so the push fails although the deploy worked. Push again: the hook remembers the deployed commit and doesn't deploy it twice.
-- `git push` of `main` with no new commits syncs the library without deploying the app: it backs up, deletes purged highlights from Calibre, and uploads `metadata.db` and `context.db` if they changed. That runs `./deploy.sh --data-only`, which you can also run yourself.
+- `git push` of `main` with no new commits syncs the library without deploying the app: it backs up, deletes purged highlights from Calibre, and uploads `metadata.db`, `context.db` and `related.db` if they changed. That runs `./deploy.sh --data-only`, which you can also run yourself.
 - `git push --no-verify` pushes without deploying. `CALIBRE_DB` overrides the configured library for one push.
 
 ### Daily digest (optional)
@@ -275,7 +294,8 @@ app/utils.py            favorites / read state, digest file, Calibre URLs, templ
 app/history.py          reading days, the streak and the calendar
 app/freeform.py         highlights that aren't in Calibre
 app/context.py          finds a highlight in its book's text
-tools/                  book text extraction, backups, deleting from Calibre
+app/meaning.py          related highlights by meaning: the file's format
+tools/                  book text extraction, related highlights, backups, deleting from Calibre
 app/push.py             push notifications and the daily scheduler
 app/templates/          Jinja templates (macros.html holds the highlight card)
 app/static/js/          client-side behaviour (vanilla JS)

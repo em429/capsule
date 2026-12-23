@@ -455,6 +455,7 @@ class TestDeploySync(unittest.TestCase):
             conn.execute("INSERT INTO books VALUES ('a book')")
         self.context = self.tmp / "context.db"
         self.context.write_bytes(b"book text")
+        self.related = self.tmp / "related.db"  # Only there once a test writes it.
         self.log = self.tmp / "fly.log"
         for name, body in (("fly", FAKE_FLY.replace("{python}", sys.executable)),
                            ("python3", '#!/bin/sh\ncase "$*" in "-c "*) cat > /dev/null ;; esac\nexit 0\n')):
@@ -472,6 +473,7 @@ class TestDeploySync(unittest.TestCase):
                 "PATH": f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
                 "CALIBRE_DB": str(self.library),
                 "CONTEXT_DB": str(self.context),
+                "RELATED_DB": str(self.related),
                 "FAKE_SERVER": str(self.server),
                 "FLY_LOG": str(self.log),
             },
@@ -494,6 +496,15 @@ class TestDeploySync(unittest.TestCase):
         self.assertIn("gunzip", library)
         [context] = self.calls("> /data/context.db.new")
         self.assertNotIn("gunzip", context)
+
+    def test_uploads_the_related_highlights_when_there_are_any(self):
+        self.related.write_bytes(b"neighbours")
+
+        self.deploy()
+        out = self.deploy()
+
+        self.assertEqual((self.server / "data" / "related.db").read_bytes(), b"neighbours")
+        self.assertIn("related.db on the volume is unchanged", out)
 
     def test_one_call_finds_that_nothing_changed(self):
         self.deploy()
