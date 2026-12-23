@@ -120,9 +120,10 @@ Delete an item when it is done.
 ### Voice mode
 - **Listen to highlights, mainly in the car.** Reads random or due highlights, one book, one tag or a review, pauses, and takes actions: repeat, reread from given words or the last sentence, slower, next, stop, favorite, mark as read, archive (confirmed first; the others can be undone instead). (E5, V high)
   - **It must work in the background:** Waze stays in the foreground on the same phone, muted. A page that uses the browser's own speech reading and recognition is therefore not enough.
-  - *Audio files and Siri.* Audio made on the Mac during deploy, played by the page, with next and previous on the car's buttons, and other actions as Siri Shortcuts that act on the highlight now playing (needs a way for a Shortcut to post without the page's CSRF token). No always-listening mic.
+  - *Audio files and Siri.* Audio made on the Mac during deploy, played by the page, with next and previous on the car's buttons, and other actions as Siri Shortcuts that act on the highlight now playing (needs a way for a Shortcut to post without the page's CSRF token). No always-listening mic. It is the page open in Safari, left playing while you switch to Waze.
+    - Siri needn't know which highlight: the page tells the server which one is playing, the Shortcut acts on "the current one", and the reply names it by its first words. A command in the first few seconds of a highlight means the one before, and a pause between highlights helps. The Shortcut asks before archiving.
   - *A native iOS app.* The most likely way to get the back-and-forth conversation in the background; much more work, and needs Apple signing.
-  - Test first, on the phone and in the car: whether audio keeps playing behind Waze and with the screen locked, whether the car buttons reach it, and whether a Siri Shortcut runs without stopping it.
+  - Test first, on the phone and in the car: whether audio keeps playing behind Waze and with the screen locked, whether the page can move on to the next highlight and report it from the background, whether the car buttons reach it, and whether a Siri Shortcut runs and the audio resumes afterwards.
   - Ideas to add later: a just-listen mode, the surrounding passage on request, which book it is, related highlights, tags and dictated notes, a list of what was heard. Spoken Hungarian may not be recognized, so commands in English.
   - The server only serves text or files and records actions, so the 256 MB machine is enough; speech recognition can't run on it.
 
