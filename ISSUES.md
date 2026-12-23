@@ -111,6 +111,12 @@ Delete an item when it is done.
 ### Getting highlights in and out
 - **Add from a photo of a page**: an iOS Shortcut reads the text from the picture and opens the freeform form, using the capture link that exists. Mostly a README recipe. (E1, V mid)
 
+### Tags
+- **Suggest tags, existing and new.** Two parts, which can be built separately. Suggestions are only offered: nothing is tagged until you accept it. (E5, V high)
+  - *On one highlight* (focused view): existing tags that fit the passage, each added with one tap. A first version can compare its unusual words with those of each tag's highlights, as related highlights do; it needs tags that already have a few highlights each, and misses the same idea said in other words.
+  - *Across the library* (a page of its own): scan all highlights, find themes that recur across books, and propose a tag for each, with the highlights it would cover, to accept, rename, trim or dismiss (and not be offered again). A theme that matches an existing tag offers that tag instead of a new one.
+  - *Matching by meaning* would likely serve both much better than shared words. Capsule has no embeddings yet (`context.db` holds only book text), so this means computing them for every highlight on the Mac during deploy and uploading them, with a model that handles Hungarian and English. They would be the same ones the two "by meaning" ideas need (related highlights, and what is on your mind). Embeddings can group passages but not name a group: names would come from an LLM (costs money and sends highlights to a provider; store the result so it isn't asked again) or be typed by you.
+
 ### Reviewing
 - **Show me less (or more) of a book**: a per-book weight on random picks and the digest. (E2, V mid)
 - **Pairs**: two highlights from different books side by side, with a box for what connects them, saved as a note. (E3, V mid)
