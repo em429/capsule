@@ -13,7 +13,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - The front page shows 3 random annotations.
 - The books page lists every book with highlights, a "flashback in time" section, and recently annotated books.
 - Focused mode shows one annotation at a time, alone or in the surrounding text of its book. It can be limited to a single book, which it steps through from start to end. Coming back to a book opens it where you stopped stepping through it; opening a single highlight from elsewhere doesn't move that place.
-- Under the focused view, see up to three related passages from other books, [matched by meaning](#related-highlights). Where one shares unusual words with the highlight on screen, they are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
+- Under the focused view, see up to three related passages from other books, [matched by meaning](#related-highlights), across languages too. Where one shares unusual words with the highlight on screen, they are named, and each has its own color in the passage, in that list and in the highlight on screen. A word counts as unusual when at most 1% of your highlights have it.
 - Each book has its own page with all of its highlights, in the order you made them or by position in the book under chapter headings. Highlights without a position (imported ones) are listed last.
 - Favorite highlights, and view them on a favorites page.
 - Archive highlights you no longer want to see. They are hidden everywhere (including stats and the digest) except the archived page, where you can restore them. The stats page shows how many there are.
@@ -166,13 +166,13 @@ For a book whose text isn't extracted, tapping shows the chapter name, as before
 
 ### Related highlights
 
-Related passages are matched by meaning: a model (`multilingual-e5-small`) turns each highlight into a vector, and the closest ones from other books are its relations. It runs on the machine that has the library, not on the server, costs nothing per view and sends your highlights nowhere. Install it once:
+Related passages are matched by meaning: a model (`bge-m3`) turns each highlight into a vector, and the closest ones from other books are its relations. It runs on the machine that has the library, not on the server, costs nothing per view and sends your highlights nowhere. Install it once:
 
 ```bash
 venv/bin/pip install -r requirements-related.txt
 ```
 
-`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 490 MB) and takes a few minutes, so run `./deploy.sh` by hand that once; later runs only work through new or edited highlights. On an Intel Mac it needs macOS 13 or later and Python 3.13 or older.
+`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 2.3 GB) and then works through every highlight, which can take most of an hour, so run `./deploy.sh` by hand that once. Later runs only work through new or edited highlights. Stopping it keeps the highlights already done. On an Intel Mac it needs macOS 13 or later and Python 3.13 or older.
 
 To run it without deploying:
 

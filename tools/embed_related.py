@@ -6,7 +6,7 @@ Reads the library and the newest backup of freeform.db (writing to neither), tur
 highlight into a vector with a multilingual model that runs on this machine, and writes
 data/related.db, which deploy.sh uploads. Vectors are kept in data/embeddings.db, so only
 new or edited highlights go through the model again, and a run that changes nothing leaves
-the output file as it was. The first run downloads the model (about 490 MB). Needs
+the output file as it was. The first run downloads the model (about 2.3 GB). Needs
 requirements-related.txt; without it, says so and does nothing. Prints counts, never text.
 """
 import argparse
@@ -30,13 +30,17 @@ NEEDS = ("numpy", "onnxruntime", "tokenizers")
 # only" drops nearly all, so it needs many more than it shows.
 NEIGHBOURS = 200
 
-MODEL = "intfloat/multilingual-e5-small"
-REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
-MODEL_FILES = {  # Each with its SHA-256.
-    "onnx/model.onnx": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
-    "onnx/tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+# Chosen for matching across languages: smaller models group passages by the language they
+# are in before what they say.
+MODEL = "BAAI/bge-m3"
+REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+MODEL_FILES = {  # Each with its SHA-256. model.onnx reads model.onnx_data from beside it.
+    "onnx/model.onnx": "f84251230831afb359ab26d9fd37d5936d4d9bb5d1d5410e66442f630f24435b",
+    "onnx/model.onnx_data": "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4",
+    "onnx/tokenizer.json": "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790",
 }
-MAX_TOKENS = 512  # The model's limit.
+# The model takes more, but highlights are short and a long one would take much longer.
+MAX_TOKENS = 512
 
 
 def read_highlights(db, freeform=None):
@@ -87,17 +91,14 @@ def load_model(folder):
 
     tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
     session = onnxruntime.InferenceSession(str(folder / "model.onnx"), providers=["CPUExecutionProvider"])
-    names = {item.name for item in session.get_inputs()}
 
     def embed(text):
-        # "query: " is what this model expects when two texts are compared as equals.
-        ids = tokenizer.encode("query: " + text).ids
+        ids = tokenizer.encode(text).ids
         if len(ids) > MAX_TOKENS:
             ids = ids[:MAX_TOKENS - 1] + ids[-1:]  # Keeping the end marker.
         ids = np.array([ids], dtype=np.int64)
-        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids)}
-        tokens = session.run(None, {name: value for name, value in feed.items() if name in names})[0]
-        vector = tokens[0].mean(axis=0).astype(np.float32)
+        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids)}
+        vector = session.run(["sentence_embedding"], feed)[0][0].astype(np.float32)
         return vector / np.linalg.norm(vector)
 
     return embed
