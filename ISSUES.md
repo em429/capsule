@@ -10,6 +10,7 @@ This repo is public. Anything about the library's contents (titles, counts, find
 
 ## Bugs
 
+- **Related highlights stay within one language** where that language has a small share of the highlights: the model places them near each other whatever they are about, so passages in the main language are rarely reached. (E2, V mid)
 - **A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models.db._create_views`, so that every query gets it. (E2, V low)
 
 ## Improvements
