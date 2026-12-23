@@ -172,7 +172,7 @@ Related passages are matched by meaning: a model (`bge-m3`) turns each highlight
 venv/bin/pip install -r requirements-related.txt
 ```
 
-`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 2.3 GB) and then works through every highlight, which can take most of an hour, so run `./deploy.sh` by hand that once. Later runs only work through new or edited highlights. Stopping it keeps the highlights already done. On an Intel Mac it needs macOS 13 or later and Python 3.13 or older.
+`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 2.3 GB) and then works through every highlight, which can take most of an hour, so run `./deploy.sh` by hand that once. Later runs only work through new or edited highlights. Stopping it keeps the highlights already done. On an Intel Mac it needs Python 3.13 or older, or 3.12 or older on macOS 12 and earlier.
 
 To run it without deploying:
 
