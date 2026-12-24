@@ -1,0 +1,14 @@
+{
+  "name": "readest-import",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "foliate-js": "https://github.com/readest/foliate-js/archive/b83e80b5e46fbf4087c5d447c0c7d62e40b375cf.tar.gz",
+    "jsdom": "^24.1.3",
+    "pdfjs-dist": "6.2.108"
+  }
+}

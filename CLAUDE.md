@@ -56,6 +56,7 @@ git push origin main
 - `tools/backup.py`: copies `state.json`, `freeform.db`, `push.json`, `digests.json` and `settings.json` from the Fly volume into `data/backups/`. `deploy.sh` runs it; `tests/test_backup.py` runs both against a stand-in `fly`.
 - `tools/delete_from_calibre.py`: deletes purged highlights from the library (`calibre_delete.py` runs inside Calibre's Python). `tests/test_delete_calibre.py` covers it, partly against a real throwaway library.
 - `tools/calibre.py`: what the tools need to reach the library (its database, whether Calibre is running).
+- `tools/readest_import/`: a one-time Node tool that copies Calibre highlights into a Readest account. Its own `package.json`; test with `npm test` there. See its README.
 - `app/related.py`: related highlights by shared words (which words are unusual, how passages are ranked) and the word colouring. `STOPWORDS` lists everyday Hungarian and English words. `tests/test_related.py` covers it.
 - `app/meaning.py`: the schema and reading of `RELATED_DB`. `tools/embed_related.py` writes that file on the machine with the library (its packages are in `requirements-related.txt`, not in the image); `tests/test_embed_related.py` covers it with a stand-in model.
 - `app/login_limit.py`: how many wrong passwords an address may send.
