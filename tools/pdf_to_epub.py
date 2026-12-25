@@ -117,7 +117,7 @@ class Library:
                 continue
         raise ConversionError(
             "No Readest library on this machine. Pass --library with Readest's data folder "
-            "or a backup zip (Readest: Settings > Backup).")
+            "or a backup zip (Readest: Advanced Settings > Backup & Restore).")
 
     def read(self, name):
         try:
