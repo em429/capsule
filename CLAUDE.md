@@ -55,6 +55,7 @@ git push origin main
 - `app/freeform.py`: the freeform store.
 - `tools/backup.py`: copies `state.json`, `freeform.db`, `push.json`, `digests.json` and `settings.json` from the Fly volume into `data/backups/`. `deploy.sh` runs it; `tests/test_backup.py` runs both against a stand-in `fly`.
 - `tools/delete_from_calibre.py`: deletes purged highlights from the library (`calibre_delete.py` runs inside Calibre's Python). `tests/test_delete_calibre.py` covers it, partly against a real throwaway library.
+- `tools/pdf_to_epub.py`: converts a PDF to an EPUB and moves its Readest highlights. Standalone: it imports nothing from the app and nothing else uses it. Its package is in `requirements-pdf.txt`, not in the image; `tests/test_pdf_to_epub.py` skips the conversion tests without it.
 - `tools/calibre.py`: what the tools need to reach the library (its database, whether Calibre is running).
 - `app/related.py`: related highlights by shared words (which words are unusual, how passages are ranked) and the word colouring. `STOPWORDS` lists everyday Hungarian and English words. `tests/test_related.py` covers it.
 - `app/meaning.py`: the schema and reading of `RELATED_DB`. `tools/embed_related.py` writes that file on the machine with the library (its packages are in `requirements-related.txt`, not in the image); `tests/test_embed_related.py` covers it with a stand-in model.

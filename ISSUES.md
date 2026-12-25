@@ -103,6 +103,7 @@ Delete an item when it is done.
 - [x] faster pages: long lists (favorites, notes, book, tag, archived) are split into pages of 50, the search and related-highlight indexes are built in the background, and static files are cached for a year under versioned addresses
 - [x] one flashback under the digest: a highlight from this week in an earlier year, or else any at least a year old, on the page and in the Shortcut's text
 - [x] related highlights matched by meaning, worked out during deploy with a model on the machine with the library, so no page view calls a model; shared words are the fallback
+- [x] convert a PDF to an EPUB with `tools/pdf_to_epub.py`, moving the highlights, notes and bookmarks made on it in Readest
 
 ## Feature ideas
 

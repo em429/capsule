@@ -1,0 +1,3 @@
+# What tools/pdf_to_epub.py needs. The app doesn't, and it isn't in the image.
+#   venv/bin/pip install -r requirements-pdf.txt
+pymupdf>=1.24
