@@ -105,6 +105,7 @@ Delete an item when it is done.
 - [x] related highlights matched by meaning, worked out during deploy with a model on the machine with the library, so no page view calls a model; shared words are the fallback
 
 ## Feature ideas
+- **Is it possible to import highlights made in calibre into Readest?**
 
 ### Getting highlights in and out
 - **Add from a photo of a page**: an iOS Shortcut reads the text from the picture and opens the freeform form, using the capture link that exists. Mostly a README recipe. (E1, V mid)
