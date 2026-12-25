@@ -187,7 +187,7 @@ Highlights added in the app since the last deploy, and every highlight if the pa
 `tools/pdf_to_epub.py` turns a PDF into a reflowable EPUB and moves the highlights made on it in [Readest](https://readest.com). It runs on its own, apart from the app, on the machine with the Readest library:
 
 ```bash
-venv/bin/pip install -r requirements-pdf.txt
+venv/bin/python3 -m pip install -r requirements-pdf.txt
 venv/bin/python3 -m tools.pdf_to_epub --title "Some book" -o ~/Desktop
 ```
 

@@ -1,5 +1,5 @@
 # What tools/pdf_to_epub.py needs. The app doesn't, and it isn't in the image.
-#   venv/bin/pip install -r requirements-pdf.txt
+#   venv/bin/python3 -m pip install -r requirements-pdf.txt
 # Intel Macs: 1.28.2 is the last release with a build for them; later ones try to compile and fail.
 pymupdf==1.28.2; sys_platform == "darwin" and platform_machine == "x86_64"
 pymupdf>=1.28.2; sys_platform != "darwin" or platform_machine != "x86_64"
