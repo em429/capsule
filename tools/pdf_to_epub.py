@@ -1054,7 +1054,8 @@ def main(argv=None):
     try:
         import pymupdf  # noqa: F401
     except ImportError:
-        print("Needs PyMuPDF: pip install pymupdf", file=sys.stderr)
+        print("Needs PyMuPDF: pip install -r requirements-pdf.txt (on an Intel Mac: pip install pymupdf==1.28.2)",
+              file=sys.stderr)
         return 1
 
     try:
