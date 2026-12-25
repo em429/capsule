@@ -244,9 +244,10 @@ def read_page(page, number, stats):
     """A page's lines and images, in the PDF's own order."""
     import pymupdf
 
-    flags = (pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_IMAGES | pymupdf.TEXT_MEDIABOX_CLIP)
+    flags = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_IMAGES
     items, order = [], 0
-    for block in page.get_text("dict", flags=flags)["blocks"]:
+    # Unclipped: a line may run past the page's edge, and Readest reads all of it
+    for block in page.get_text("dict", flags=flags, clip=pymupdf.INFINITE_RECT())["blocks"]:
         if block["type"] == 1:
             items.append(block)
             continue
@@ -258,7 +259,7 @@ def read_page(page, number, stats):
                     runs.append(Run(text, span_style(span), number, order))
                 order += 1
             order += 1  # pdf.js ends each line with a <br>
-            if not "".join(r.text for r in runs).strip():
+            if not "".join(r.text for r in runs).strip() or not page.rect.intersects(raw["bbox"]):
                 continue
             if abs(raw["dir"][1]) > 0.1:
                 stats["rotated"] += 1

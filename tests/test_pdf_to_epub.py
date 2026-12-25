@@ -151,6 +151,18 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual([i for _, i in stats["lost"]], ["elsewhere", "no page"])
         self.assertEqual((stats["total"], stats["unsupported"]), (2, 1))
 
+    def test_text_past_the_page_edge(self):
+        doc = pymupdf.open()
+        page = doc.new_page(width=300, height=400)
+        page.insert_text((50, 80), "This line of the page runs on past its right edge, to the very end.", fontsize=11)
+        page.insert_text((50, 500), "Below the page altogether.", fontsize=11)
+        with tempfile.TemporaryDirectory() as folder:
+            epub, _, _ = tool.convert(doc.tobytes(), folder, "Wide")
+            with zipfile.ZipFile(epub) as book:
+                text = book.read("OEBPS/c001.xhtml").decode()
+        self.assertIn("to the very end.", text)
+        self.assertNotIn("Below the page", text)
+
     def test_a_scan_is_refused(self):
         doc = pymupdf.open()
         doc.new_page()
