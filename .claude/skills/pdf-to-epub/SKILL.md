@@ -3,7 +3,7 @@ name: pdf-to-epub
 description: Convert a PDF to a reflowable EPUB and carry over the highlights made on it in Readest. Use when asked to convert a PDF (from the Readest library, a backup zip or a file) to EPUB, or to move Readest highlights from a PDF to an EPUB.
 ---
 
-`tools/pdf_to_epub.py` does the work. The README section "PDF to EPUB, with Readest highlights" describes what carries over. All paths below are relative to the repo root. It runs on the machine that has the files and only reads the Readest library.
+`tools/pdf_to_epub.py` does the work. [PDF to EPUB](../../../documentation/product/description/pdf-to-epub.md) describes what carries over. All paths below are relative to the repo root. It runs on the machine that has the files and only reads the Readest library.
 
 ## Setup
 
@@ -31,7 +31,7 @@ venv/bin/python3 -m tools.pdf_to_epub <book.pdf> --title "<title>" --annotations
 
 ## Check the result
 
-- Every highlight should be moved. Exit code 2 means some weren't, or an address failed the tool's own check; the pages are listed.
+- Every highlight should be moved. Exit code 2 means some weren't (their pages are listed), or an address failed the tool's own check (only a count is printed).
 - "Text differed a little": compare the old and new `text` of those entries (match them by `id`) without printing the passages. A page number that the selection included is expected. Missing words are a bug in the tool: find them in the PDF, fix it and add a test to `tests/test_pdf_to_epub.py`.
 - Ask the person to add the EPUB to Readest, choose **Import Annotations**, pick the new `-annotations.json` (not the one they exported) and look at a few highlights. After a rerun, they remove the earlier EPUB from Readest first.
 

@@ -117,6 +117,14 @@ class TestArchive(CapsuleTestCase):
         self.assertIn(b"1 / 2", page)  # oldest first, and 2 is older than 1
         self.assertIn(b"archived=1", page)
 
+    def test_archived_focused_view_of_all_books_is_newest_first(self):
+        # By book title, the older one would come first.
+        self.archive(_uid(2))
+        self.archive(NOTE_ID)
+        page = self.client.get("/focused?archived=1").data
+        self.assertIn(b"Highlight with a note", page)
+        self.assertNotIn(b"Flashback two years ago", page)
+
     def test_archived_focused_view_with_nothing_archived(self):
         page = self.client.get(f"/focused?book_id={BOOK_ONE}&archived=1").data
         self.assertIn(b"No archived highlights", page)

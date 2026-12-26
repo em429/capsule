@@ -316,7 +316,7 @@ document.addEventListener('click', function(e) {
 
 // Capture links
 //////////////////
-// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&tags=…&text=… (see the README).
+// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&tags=…&text=… (see documentation/product/description/highlights.md).
 // The passage is in the fragment, which never reaches the server: no limit on its length,
 // and it stays out of the access log. text comes last and runs to the end, so an & or +
 // that wasn't encoded doesn't cut it short.
@@ -396,6 +396,117 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
+
+// Suggestions
+//////////////
+// The browser's own drop-down for a list="…" field can't ignore accents, so the field is
+// given this one instead, fed by the same <datalist>. An option matches on its value or
+// its data-also (a book's authors), anywhere in either. In a tags field only the tag
+// being typed, after the last comma, is matched and replaced.
+const SUGGESTION_LIMIT = 50;
+const suggestions = document.createElement('ul');
+suggestions.id = 'suggestions';
+suggestions.setAttribute('role', 'listbox');
+suggestions.className = 'hidden absolute z-30 overflow-y-auto max-h-60 py-1 bg-white rounded border shadow-lg '
+    + 'border-slate-300 text-slate-700 dark:bg-slate-800 dark:border-sky-900 dark:text-sky-100';
+let suggestFor = null; // the field the list is open under
+
+// Taken over before the browser would show its own. Fields added later are caught on focus.
+function takeSuggestions(input) {
+    if (!input.matches?.('input[list]')) return;
+    input.dataset.suggest = input.getAttribute('list');
+    input.removeAttribute('list');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'false');
+}
+document.querySelectorAll('input[list]').forEach(takeSuggestions);
+
+function closeSuggestions() {
+    suggestions.classList.add('hidden');
+    suggestFor?.setAttribute('aria-expanded', 'false');
+    suggestFor?.removeAttribute('aria-activedescendant');
+    suggestFor = null;
+}
+
+// What the field holds before the part being completed, and that part.
+function typed(input) {
+    const cut = input.name === 'tags' ? input.value.lastIndexOf(',') + 1 : 0;
+    return [input.value.slice(0, cut), input.value.slice(cut).trim()];
+}
+
+function showSuggestions(input) {
+    const [before, part] = typed(input);
+    const query = foldText(part);
+    const taken = new Set(before.split(',').map(tag => foldText(tag.trim())));
+    const found = [...(document.getElementById(input.dataset.suggest)?.options || [])]
+        .filter(option => !taken.has(foldText(option.value))
+            && `${foldText(option.value)}\n${foldText(option.dataset.also || '')}`.includes(query))
+        .slice(0, SUGGESTION_LIMIT);
+    closeSuggestions();
+    // Nothing to offer once the only match is what is already there.
+    if (!found.length || (found.length === 1 && found[0].value === part)) return;
+    suggestions.replaceChildren(...found.map((option, i) => {
+        const item = document.createElement('li');
+        item.id = `suggestion-${i}`;
+        item.setAttribute('role', 'option');
+        item.className = 'px-3 py-2 cursor-pointer break-words hover:bg-sky-100 aria-selected:bg-sky-100 '
+            + 'dark:hover:bg-sky-950 dark:aria-selected:bg-sky-950';
+        item.textContent = option.value;
+        return item;
+    }));
+    if (!suggestions.isConnected) document.body.append(suggestions);
+    const box = input.getBoundingClientRect();
+    suggestions.style.left = `${box.left + window.scrollX}px`;
+    suggestions.style.top = `${box.bottom + window.scrollY + 4}px`;
+    suggestions.style.width = `${box.width}px`;
+    suggestions.classList.remove('hidden');
+    suggestions.scrollTop = 0;
+    input.setAttribute('aria-expanded', 'true');
+    suggestFor = input;
+}
+
+function pickSuggestion(item) {
+    const input = suggestFor;
+    const [before] = typed(input);
+    input.value = before ? `${before} ${item.textContent}` : item.textContent;
+    closeSuggestions();
+}
+
+document.addEventListener('focusin', event => takeSuggestions(event.target));
+document.addEventListener('focusout', event => {
+    if (event.target === suggestFor) closeSuggestions();
+});
+['input', 'click'].forEach(type => document.addEventListener(type, event => {
+    if (event.target.matches('input[data-suggest]')) showSuggestions(event.target);
+}));
+// Keeps the focus in the field while an option is pressed.
+suggestions.addEventListener('mousedown', event => event.preventDefault());
+suggestions.addEventListener('click', event => {
+    const item = event.target.closest('[role="option"]');
+    if (item) pickSuggestion(item);
+});
+// Before the page's own key handlers, so Escape closes only the list.
+document.addEventListener('keydown', event => {
+    if (!suggestFor || event.target !== suggestFor) return;
+    const items = [...suggestions.children];
+    const at = items.findIndex(item => item.getAttribute('aria-selected') === 'true');
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const next = event.key === 'ArrowDown' ? (at + 1) % items.length : (Math.max(at, 0) - 1 + items.length) % items.length;
+        items[at]?.removeAttribute('aria-selected');
+        items[next].setAttribute('aria-selected', 'true');
+        items[next].scrollIntoView({ block: 'nearest' });
+        suggestFor.setAttribute('aria-activedescendant', items[next].id);
+    } else if (event.key === 'Enter' && at >= 0) {
+        pickSuggestion(items[at]);
+    } else if (event.key === 'Escape') {
+        closeSuggestions();
+    } else {
+        if (event.key === 'Enter') closeSuggestions();
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+}, true);
 
 // Books page search
 ////////////////////
@@ -781,7 +892,7 @@ if (document.querySelector('[data-step]')) {
     if (touch) settle(); // a second finger calls it off
     const { clientX: x, clientY: y } = event.touches[0];
     const usable = event.touches.length === 1 && x > EDGE_PIXELS && x < window.innerWidth - EDGE_PIXELS
-      && !event.target.closest('input, textarea, select');
+      && !event.target.closest('input, textarea, select, [role="listbox"]');
     if (usable) touch = { x, y, time: event.timeStamp, swiping: false };
   }, { passive: true });
 

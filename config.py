@@ -33,8 +33,8 @@ class Config:
     BACKGROUND_INDEX = os.getenv("BACKGROUND_INDEX") == "1"
     # Contact for the push service, sent with each message: an https: or mailto: URL.
     VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "https://capsul.fly.dev")
-    # If SECRET_KEY is unset, use a random key generated at startup. Sessions then
-    # reset on restart (only the filter settings are lost). Set SECRET_KEY to keep them.
+    # If SECRET_KEY is unset, use a random key generated at startup. Sessions then end on
+    # restart: every browser is logged out and "favorites only" is off. Set it to keep them.
     SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     # HTTP basic auth for every route. If AUTH_PASSWORD is unset, the app refuses
     # all requests (fails closed) rather than serving the library openly.

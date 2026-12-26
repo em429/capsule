@@ -98,19 +98,24 @@ def search():
     match_authors = request.args.get("authors") == "1"
 
     books = get_books_with_annotations()
-    book_id = None
+    book_ids = None  # any book
     if book_title:
-        # Titles come from the autocomplete list, or are typed, perhaps without accents.
-        # The exact title wins over one that only matches once accents are dropped.
-        matches = [b for b in books if fold_text(b["book_title"]) == fold_text(book_title)]
+        # Titles come from the suggestions, or are typed, perhaps without accents. A whole
+        # title picks that book, the exact one winning over one that only matches once
+        # accents are dropped. Anything else takes every book whose title or author has it.
+        wanted = fold_text(book_title)
+        matches = [b for b in books if fold_text(b["book_title"]) == wanted]
         exact = [b for b in matches if b["book_title"].casefold() == book_title.casefold()]
-        book_id = next((b["book_id"] for b in exact + matches), None)
+        matches = (exact or matches)[:1] or [
+            b for b in books if wanted in fold_text(b["book_title"]) or wanted in fold_text(b["authors"])
+        ]
+        book_ids = [b["book_id"] for b in matches]
 
     searched = bool(query or book_title)
-    book_not_found = bool(book_title) and book_id is None
+    book_not_found = book_ids == []
     results = []
     if searched and not book_not_found:
-        results = search_annotations(query, book_id, *listing_filters(), match_authors)
+        results = search_annotations(query, book_ids, *listing_filters(), match_authors)
 
     shown, pages = paged(results)
 

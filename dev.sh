@@ -6,7 +6,7 @@
 # While it runs: Flask reloads on Python and template changes, and Tailwind
 # rebuilds output.css on every change. Ctrl+C stops both.
 #
-# Settings (all optional, see README):
+# Settings (all optional, see documentation/technology/architecture/configuration.md):
 #   AUTH_PASSWORD      login password. Prompted for if unset and you're at a terminal.
 #   BOOKS_DB_PATH      Calibre metadata.db. Defaults to data/metadata.db.
 #   HOST, FLASK_DEBUG  FLASK_DEBUG defaults to 1 here (auto-reload). Set 0 to turn it off.

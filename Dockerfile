@@ -37,7 +37,8 @@ RUN useradd --system --create-home --user-group capsule \
 
 COPY --from=builder /app/.venv .venv/
 # Copy only what the app imports at runtime. If you add a top-level file or folder
-# the app needs, add it here too (see CLAUDE.md).
+# the app needs, add it here too (see
+# documentation/technology/architecture/deployment.md).
 COPY app app
 COPY config.py ./
 COPY docker-entrypoint.sh ./

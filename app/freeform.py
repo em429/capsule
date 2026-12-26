@@ -13,6 +13,7 @@ import contextlib
 import os
 import sqlite3
 import time
+import unicodedata
 import uuid
 from contextlib import closing
 
@@ -65,10 +66,20 @@ def _connect():
 
 
 def _collection_id(conn, kind, title):
-    conn.execute("INSERT OR IGNORE INTO collections (kind, title) VALUES (?, ?)", (kind, title))
+    """The collection of this kind with this title, made if there is none. Capitals don't
+    make another one; accents do, since "Resume" and "Résumé" are different titles. The
+    exact title wins where there already are two."""
+    rows = conn.execute("SELECT id, title FROM collections WHERE kind = ? ORDER BY id", (kind,)).fetchall()
+    def key(text):
+        return unicodedata.normalize("NFC", text).casefold()
+
+    for same in (lambda other: other == title, lambda other: key(other) == key(title)):
+        for row in rows:
+            if same(row["title"]):
+                return row["id"]
     return conn.execute(
-        "SELECT id FROM collections WHERE kind = ? AND title = ?", (kind, title)
-    ).fetchone()["id"]
+        "INSERT INTO collections (kind, title) VALUES (?, ?)", (kind, title)
+    ).lastrowid
 
 
 def add_highlight(kind, title, text, notes=None, timestamp=None, highlight_id=None, source=None):
@@ -98,9 +109,16 @@ def get_highlight(highlight_id):
 
 def update_highlight(highlight_id, kind, title, text, notes=None):
     with closing(_connect()) as conn, conn:
+        collection_id = _collection_id(conn, kind, title)
         conn.execute(
             "UPDATE highlights SET collection_id = ?, text = ?, notes = ? WHERE id = ?",
-            (_collection_id(conn, kind, title), text, notes or None, highlight_id),
+            (collection_id, text, notes or None, highlight_id),
+        )
+        # A collection holding only this highlight takes the title as typed, to fix its spelling.
+        conn.execute(
+            "UPDATE collections SET title = ? WHERE id = ?"
+            " AND (SELECT count(*) FROM highlights WHERE collection_id = ?) = 1",
+            (title, collection_id, collection_id),
         )
         _drop_empty_collections(conn)
 
@@ -141,14 +159,12 @@ def trash_calibre_highlight(annot_id):
 
 
 def calibre_trash():
-    """What happened to Calibre's highlights here: (annot_id, deleted_at, purged, the
-    note saved in Capsule or None)."""
+    """What happened to Calibre's highlights here: (annot_id, deleted_at, purged)."""
     if not os.path.exists(current_app.config["FREEFORM_DB"]):
         return []
     with closing(_connect()) as conn:
         return [dict(row) for row in conn.execute(
-            "SELECT t.annot_id, t.deleted_at, t.purged, e.note FROM calibre_trash t"
-            " LEFT JOIN note_edits e ON e.annot_id = t.annot_id"
+            "SELECT annot_id, deleted_at, purged FROM calibre_trash"
         )]
 
 

@@ -1,6 +1,8 @@
 """Search, and the filter on the books page."""
 import unittest
 import re
+import contextlib
+import sqlite3
 import unicodedata
 from html import unescape
 from unittest import mock
@@ -9,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from app import app
 from app.freeform import add_highlight
 from app.utils import split_matches, toggle_favorite, update_last_read
-from tests.helpers import CapsuleTestCase, FAVORITE_ID, THIRD_BOOK_ID
+from tests.helpers import BOOK_THREE, CapsuleTestCase, FAVORITE_ID, THIRD_BOOK_ID
 
 
 class TestSearch(CapsuleTestCase):
@@ -76,13 +78,13 @@ class TestSearch(CapsuleTestCase):
 
     def test_search_unknown_book_shows_message(self):
         response = self.get_unmarked("/search?q=highlight&book=Nowhere")
-        self.assertIn(b'No book titled "Nowhere"', response.data)
+        self.assertIn(b'No book or author matching "Nowhere"', response.data)
         self.assertNotIn(b"Favorited highlight", response.data)
 
     def test_search_page_lists_books_for_autocomplete(self):
         response = self.get_unmarked("/search")
-        self.assertIn(b'<option value="Book Two">', response.data)
-        self.assertIn(b'<option value="Book Three">', response.data)
+        self.assertIn(b'<option value="Book Two" data-also=', response.data)
+        self.assertIn(b'<option value="Book Three" data-also=', response.data)
 
     def test_search_read_filter_applies(self):
         with app.app_context():
@@ -156,6 +158,34 @@ class TestSearch(CapsuleTestCase):
         page = self.search(book="Résumé")
         self.assertIn("about a career", page)
         self.assertNotIn("about going on", page)
+
+    def test_search_book_field_takes_part_of_a_title_without_accents(self):
+        with app.app_context():
+            add_highlight("book", "Feldmár András: Életunalom", "about boredom")
+            add_highlight("book", "Feldmár András: Szabadság", "about freedom")
+            add_highlight("book", "Physical Book", "about paper")
+        page = self.search(book="feldmar")
+        self.assertIn("about boredom", page)
+        self.assertIn("about freedom", page)
+        self.assertNotIn("about paper", page)
+
+    def test_search_book_field_takes_an_author_without_accents(self):
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+            links = conn.execute("SELECT book, author FROM books_authors_link WHERE book = ?", (BOOK_THREE,)).fetchall()
+            conn.execute("INSERT INTO authors (id, name) VALUES (99, 'Feldmár András')")
+            conn.execute("DELETE FROM books_authors_link WHERE book = ?", (BOOK_THREE,))
+            conn.execute("INSERT INTO books_authors_link (book, author) VALUES (?, 99)", (BOOK_THREE,))
+
+        def restore():
+            with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+                conn.execute("DELETE FROM books_authors_link WHERE book = ?", (BOOK_THREE,))
+                conn.executemany("INSERT INTO books_authors_link (book, author) VALUES (?, ?)", links)
+                conn.execute("DELETE FROM authors WHERE id = 99")
+
+        self.addCleanup(restore)
+        page = self.search(book="feldmar andras")
+        self.assertIn("Third book highlight", page)
+        self.assertNotIn("Favorited highlight", page)
 
     def test_search_matches_accents_stored_as_separate_characters(self):
         # Some books store an accent as its own character after the letter.

@@ -218,7 +218,8 @@ class TestExtractAndView(unittest.TestCase):
         self.db_path = write_library(self.library)
         self.out = os.path.join(tmp.name, "context.db")
 
-        keys = ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "FREEFORM_DB", "CONTEXT_DB", "SETTINGS_FILE", "AUTH_PASSWORD")
+        keys = ("DB_PATH", "STATE_FILE", "DIGEST_FILE", "FREEFORM_DB", "CONTEXT_DB", "SETTINGS_FILE", "AUTH_PASSWORD",
+                "RELATED_DB", "LOGIN_FAILURES_FILE")
         saved = {key: app.config[key] for key in keys}
         self.addCleanup(app.config.update, saved)
         app.config.update(
@@ -228,6 +229,8 @@ class TestExtractAndView(unittest.TestCase):
             FREEFORM_DB=os.path.join(tmp.name, "freeform.db"),
             CONTEXT_DB=self.out,
             SETTINGS_FILE=os.path.join(tmp.name, "settings.json"),
+            RELATED_DB=os.path.join(tmp.name, "related.db"),
+            LOGIN_FAILURES_FILE=os.path.join(tmp.name, "login_failures.json"),
             AUTH_PASSWORD=PASSWORD,
             TESTING=True,
         )

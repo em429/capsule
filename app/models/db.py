@@ -31,6 +31,16 @@ def get_db_connection():
     return conn
 
 
+def note_columns(calibre_note):
+    """SQL for a Calibre highlight's `notes` and `capsule_note`, given its note in Calibre
+    and freeform.note_edits joined as `e`."""
+    now = f"trim(coalesce({calibre_note}, ''), ' ' || char(9, 10, 13))"
+    unchanged = f"(coalesce({calibre_note}, '') = e.base OR {now} = '')"
+    notes = f"iif(e.annot_id IS NOT NULL AND {unchanged}, e.note, {calibre_note})"
+    capsule_note = f"iif(NOT {unchanged} AND e.note != '' AND e.note != {now}, e.note, NULL)"
+    return notes, capsule_note
+
+
 def _create_views(conn):
     """Every query reads these two temporary views, never the Calibre tables directly.
 
@@ -72,10 +82,7 @@ def _create_views(conn):
     calibre_note = "JSON_EXTRACT(a.annot_data, '$.notes')"
     notes, capsule_note, join = calibre_note, "NULL", ""
     if edits:
-        now = f"trim(coalesce({calibre_note}, ''), ' ' || char(9, 10, 13))"
-        unchanged = f"(coalesce({calibre_note}, '') = e.base OR {now} = '')"
-        notes = f"iif(e.annot_id IS NOT NULL AND {unchanged}, e.note, {calibre_note})"
-        capsule_note = f"iif(NOT {unchanged} AND e.note != '' AND e.note != {now}, e.note, NULL)"
+        notes, capsule_note = note_columns(calibre_note)
         join = "LEFT JOIN freeform.note_edits e ON e.annot_id = a.annot_id"
     annotations = f"""
         SELECT a.annot_id AS id, a.book, a.format, a.timestamp,

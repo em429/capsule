@@ -34,7 +34,7 @@
     />
     <datalist id="book-options">
       {% for book in books %}
-      <option value="{{ book.book_title }}"></option>
+      <option value="{{ book.book_title }}" data-also="{{ book.authors }}"></option>
       {% endfor %}
     </datalist>
   </div>
@@ -59,7 +59,7 @@
 {{ favorites_notice() }}
 
 {% if book_not_found %}
-  <p class="text-slate-700 dark:text-sky-200">No book titled "{{ book_title }}" has highlights. Pick one from the list.</p>
+  <p class="text-slate-700 dark:text-sky-200">No book or author matching "{{ book_title }}" has highlights.</p>
 {% elif searched %}
   {{ filter_notice() }}
   <p class="mb-6 text-sm text-slate-500 dark:text-sky-300">

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploys when main is pushed. Git runs this before it sends the commits, so a failed
 # test or deploy cancels the push. Turn it on once per clone, see "Deploy on push" in
-# README.md. A push of main with nothing new syncs the library only, without deploying.
+# documentation/technology/architecture/deployment.md. A push of main with nothing
+# new syncs the library only, without deploying.
 # `git push --no-verify` pushes without it.
 set -euo pipefail
 
