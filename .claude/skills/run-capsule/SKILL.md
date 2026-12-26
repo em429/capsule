@@ -83,25 +83,9 @@ The same `.run/` folder holds the server log (`server.log`), its port (`server.p
 
 To drive something the driver doesn't cover, add a step to `smoke` in `driver.mjs` (it uses Playwright's `page` API) rather than writing a new script.
 
-## Run (human path)
+## Run (human path) and tests
 
-Starts the dev server on `127.0.0.1:5000` with the debugger off. Replace the path with your library's `metadata.db`. Add `HOST=0.0.0.0` to reach it from another device:
-
-```bash
-AUTH_PASSWORD='your-login-password' BOOKS_DB_PATH=/path/to/calibre/metadata.db venv/bin/python run.py
-```
-
-`AUTH_PASSWORD` is required. Without it every page returns 503. Use the same value as your Fly secret, or any value you choose for local use. The login username is `AUTH_USERNAME` (default `capsule`). The browser asks for it on first visit.
-
-Open http://localhost:5000. Stop with Ctrl-C. Without `BOOKS_DB_PATH`, it reads `data/metadata.db`, and state goes to `data/state.json`. Headless agents should not use this path, because it runs on a fixed port and writes to your real data.
-
-## Test
-
-```bash
-venv/bin/python -m unittest discover -s tests
-```
-
-Expected: `OK`. The suite builds its own fixture database and temp state file, so it doesn't need a real library and doesn't touch `data/`.
+The dev server is described under "Getting started" in the [README](../../../README.md#getting-started). Headless agents should not use it: it runs on a fixed port and writes to your real data. Test commands: [testing commands](../../../documentation/technology/testing/commands.md).
 
 ## Gotchas
 
@@ -112,7 +96,6 @@ Expected: `OK`. The suite builds its own fixture database and temp state file, s
 - **Deleting for good calls `confirm()`.** Playwright dismisses dialogs unless a handler accepts them.
 - **`setOffline` leaves service workers online,** and `waitForFunction` doesn't wait for a promise. The offline step shuts a proxy instead, and polls the cache from Node.
 - **Tailwind output is gitignored.** A fresh checkout looks unstyled until the CSS is built. `up` does this for you.
-- **`run.py` binds `127.0.0.1` with the debugger off.** `HOST=0.0.0.0` exposes it to the network, and `FLASK_DEBUG=1` turns on the debugger. Use either only on a trusted network.
 - **Every route needs a login.** `up` starts the test server with `AUTH_USERNAME=capsule` and `AUTH_PASSWORD=run-capsule`. These are throwaway values for the test server only, not your Fly secret. The browser context sends them as an `Authorization` header, and the smoke run checks that an anonymous request gets 401. `curl` against the test server needs `-u capsule:run-capsule`.
 - **State endpoints need a CSRF token.** `POST /favorites_only` and `POST /toggle_favorite/<id>` return 403 without the `X-CSRFToken` header. The token is in `<meta name="csrf-token">` on any page. `GET /favorites_only` returns 405. `driver.mjs` shows how to send it.
 

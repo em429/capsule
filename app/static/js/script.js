@@ -316,7 +316,7 @@ document.addEventListener('click', function(e) {
 
 // Capture links
 //////////////////
-// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&tags=…&text=… (see the README).
+// The phone's share sheet opens /freeform#kind=…&title=…&notes=…&tags=…&text=… (see documentation/product/description/highlights.md).
 // The passage is in the fragment, which never reaches the server: no limit on its length,
 // and it stays out of the access log. text comes last and runs to the end, so an & or +
 // that wasn't encoded doesn't cut it short.

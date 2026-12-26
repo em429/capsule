@@ -3,7 +3,7 @@ name: pdf-to-epub
 description: Convert a PDF to a reflowable EPUB and carry over the highlights made on it in Readest. Use when asked to convert a PDF (from the Readest library, a backup zip or a file) to EPUB, or to move Readest highlights from a PDF to an EPUB.
 ---
 
-`tools/pdf_to_epub.py` does the work. The README section "PDF to EPUB, with Readest highlights" describes what carries over. All paths below are relative to the repo root. It runs on the machine that has the files and only reads the Readest library.
+`tools/pdf_to_epub.py` does the work. [PDF to EPUB](../../../documentation/product/description/pdf-to-epub.md) describes what carries over. All paths below are relative to the repo root. It runs on the machine that has the files and only reads the Readest library.
 
 ## Setup
 
