@@ -88,6 +88,8 @@ def focused_view():
     # One book is stepped through as it reads; all books, newest first.
     if book_id:
         annotations = sorted(annotations, key=book_order)
+    elif archived:  # grouped by book; the rest already come newest first
+        annotations = sorted(annotations, key=lambda a: a["timestamp"], reverse=True)
 
     if annotation_id:
         index = next((i for i, a in enumerate(annotations) if a["id"] == annotation_id), None)

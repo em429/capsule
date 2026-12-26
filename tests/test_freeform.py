@@ -4,7 +4,7 @@ import contextlib
 import sqlite3
 
 from app import app
-from app.freeform import add_highlight
+from app.freeform import add_highlight, update_highlight
 from app.models.books import get_recent_books
 from app.models.lists import get_focus_sequence, get_freeform_annotations
 from app.models.stats import get_review_stats
@@ -211,6 +211,25 @@ class TestFreeform(CapsuleTestCase):
         self.assertEqual(self.client.get("/freeform/ff-missing/edit").status_code, 404)
         with app.app_context():
             self.assertEqual(get_freeform_annotations(), {})
+
+
+class TestCollectionTitles(CapsuleTestCase):
+    def titles(self):
+        with app.app_context():
+            return [book["book_title"] for book in get_freeform_annotations().values()]
+
+    def test_capitals_do_not_make_another_collection_but_accents_do(self):
+        with app.app_context():
+            add_highlight("book", "Örkény", "One")
+            add_highlight("book", "ÖRKÉNY", "Two")
+            add_highlight("book", "Orkeny", "Three")
+        self.assertEqual(sorted(self.titles()), ["Orkeny", "Örkény"])
+
+    def test_editing_a_lone_highlight_can_respell_its_collection(self):
+        with app.app_context():
+            highlight = add_highlight("book", "örkény", "One")
+            update_highlight(highlight, "book", "Örkény", "One")
+        self.assertEqual(self.titles(), ["Örkény"])
 
 
 if __name__ == "__main__":

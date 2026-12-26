@@ -32,6 +32,7 @@ const paths = {
   logins: join(runDir, 'login_failures.json'),
   freeform: join(runDir, 'freeform.db'),
   context: join(runDir, 'context.db'),
+  related: join(runDir, 'related.db'),
   settings: join(runDir, 'settings.json'),
   log: join(runDir, 'server.log'),
   pid: join(runDir, 'server.pid'),
@@ -109,6 +110,7 @@ async function up() {
   rmSync(paths.freeform, { force: true });
   rmSync(paths.settings, { force: true });
   rmSync(paths.context, { force: true });
+  rmSync(paths.related, { force: true });
 
   execFileSync(tailwind, ['-i', 'app/static/css/input.css', '-o', 'app/static/css/output.css', '--minify'], {
     cwd: repo,
@@ -132,6 +134,7 @@ async function up() {
       FREEFORM_DB: paths.freeform,
       CONTEXT_DB: paths.context,
       SETTINGS_FILE: paths.settings,
+      RELATED_DB: paths.related,
       SECRET_KEY: 'run-capsule',
       AUTH_USERNAME: authUser,
       AUTH_PASSWORD: authPassword,

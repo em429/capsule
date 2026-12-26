@@ -82,6 +82,15 @@ class TestNotes(CapsuleTestCase):
         self.assertEqual(self.shown_notes(f"/focused?annotation_id={NOTE_ID}"),
                          ("Changed in Calibre", "From Capsule"))
 
+    def test_the_trash_shows_the_note_the_other_pages_would(self):
+        self.save(THIRD_BOOK_ID, "From Capsule")
+        self.client.post(f"/trash/add/{THIRD_BOOK_ID}", headers=self.csrf_headers())
+        self.assertIn("From Capsule", self.page("/trash"))
+        self.set_calibre_note(THIRD_BOOK_ID, "From Calibre")
+        page = self.page("/trash")
+        self.assertIn("From Calibre", page)
+        self.assertNotIn("From Capsule", page)
+
     def test_search_finds_the_hidden_capsule_note_and_opens_it(self):
         self.save(THIRD_BOOK_ID, "Zebra thought")
         self.set_calibre_note(THIRD_BOOK_ID, "From Calibre")
