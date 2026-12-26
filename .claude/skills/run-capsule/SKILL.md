@@ -50,7 +50,7 @@ One command runs everything, then stops the server:
 node .claude/skills/run-capsule/driver.mjs run
 ```
 
-Expected output ends with `smoke: all checks passed`. Exit code is 0 on pass, 1 on failure. Any browser error (page exception or console error) fails the run.
+Expected output ends with `smoke: all checks passed`. Exit code is 0 on pass, 1 on failure. A page exception or console error on the main page fails the run; some of the extra pages it opens are watched less closely.
 
 To keep the server up while you poke at it:
 
