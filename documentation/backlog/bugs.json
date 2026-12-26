@@ -8,7 +8,7 @@
       "created_at": "2026-12-26T00:00:00Z",
       "updated_at": "2026-12-26T00:00:00Z",
       "source": "migrated",
-      "notes": "**A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags and related highlights merge them. Keep one row per `annot_id` in `models.db._create_views`, so that every query gets it. (E2, V low)",
+      "notes": "**A highlight saved by two Calibre users is listed and counted twice**, on book pages, search, notes, stats and in random picks. Calibre keeps a row per user; only tags, related highlights, the trash and export merge them. Keep one row per `annot_id` in `models.db._create_views`, so that every query gets it. (E2, V low)",
       "related_plan": "",
       "related": [],
       "blocks": [],

@@ -9,3 +9,7 @@
 - Drive the app with the browser smoke, not `./dev.sh` (which opens an ngrok tunnel) or a server on real data.
 - Rebuild the CSS after changing a class (see the [design system](../standards/design-system.md)).
 - To cover something the driver doesn't, add a step to `smoke` in `driver.mjs`.
+
+## Related
+
+- [Commands](commands.md)

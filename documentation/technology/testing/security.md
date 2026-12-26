@@ -14,3 +14,7 @@ Check these when a change touches the named area. The rules themselves are in th
 | Output escaping | Highlight text, notes and tags are escaped, including in HTML returned to `script.js` |
 | Read-only library | No new write path to `metadata.db` |
 | Private data | No library content in code, tests, fixtures or logs |
+
+## Related
+
+- [Security standard](../standards/security.md)

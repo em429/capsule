@@ -26,7 +26,7 @@ The rules that used to be in this file are in these documents. Read the one for 
 
 ## Commands
 
-Setup and the dev server: "Getting started" in `README.md`. Tests: `python3 -m unittest discover -s tests`. Deploy: [deployment](documentation/technology/architecture/deployment.md).
+Setup and the dev server: [Getting started](README.md#getting-started). Tests: [commands](documentation/technology/testing/commands.md). Deploy: [deployment](documentation/technology/architecture/deployment.md).
 
 ## Working in this repo
 

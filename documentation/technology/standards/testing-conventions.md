@@ -5,14 +5,14 @@
 
 ## Principle
 
-Tests need no real library and never touch `data/`: each builds a Calibre-shaped fixture and temporary files.
+Tests need no real library and must not touch `data/`: tests that need one build a Calibre-shaped fixture and temporary files.
 
 ## FORBIDDEN
 
 | Forbidden | Use instead |
 |---|---|
 | Using a real library or anything under `data/` | The fixture in `tests/helpers.py` |
-| Importing a test class from another test file (its tests run twice) | Share through `tests.helpers` |
+| Importing a test class that has tests from another test file (they run twice) | Share through `tests.helpers` |
 | Calling Fly, a push service or another remote | A stand-in (fake `fly` on `PATH`, mocked `webpush`) |
 
 ## Layout

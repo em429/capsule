@@ -33,3 +33,6 @@ Capsule is a webapp for encountering book highlights from the past, and for revi
 - [Security](technology/testing/security.md) — Checks by area
 - [Agent rules](technology/testing/agent-rules.md) — For tester agents
 - [Final gate](technology/testing/final-gate.md) — Before calling a change done
+
+## Backlog
+- [Open bugs and ideas](backlog/README.md) — What is broken or not built yet

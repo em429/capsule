@@ -17,12 +17,13 @@ The library lives on the owner's machine and the server is small (256 MB). So th
   book files --- tools/extract_context.py -----> context.db                 |
   metadata.db -- tools/embed_related.py -------> related.db                 +--> Flask app --HTTPS--> browser / PWA
                                                  freeform.db  (app writes) -+        |                iOS Shortcut
-  data/backups/ <---------- tools/backup.py ---- state, settings, push, digests      +--Web Push----> phone
+  data/backups/ <---------- tools/backup.py ---- freeform.db and the JSON files      +--Web Push----> phone
+  Calibre library <-------- delete_from_calibre - highlights purged from the trash
 ```
 
 ### Walkthrough
 
-A highlight made in **Calibre's viewer** lands in `metadata.db`. Pushing `main` runs the **pre-push hook**, then `deploy.sh`, which snapshots the database, rebuilds **`context.db`** and **`related.db`** and uploads what changed. The app opens the Calibre database read-only and, in **temp views**, unions in **freeform highlights** from `freeform.db`. Favorites, read marks, tags and the rest of the user's state live in a **JSON state file**, never in a database. Routes in `app/routes/` call queries in `app/models/` and render **Jinja** templates; plain JavaScript and a **service worker** do the rest.
+A highlight made in **Calibre's viewer** lands in `metadata.db`. Pushing `main` runs the **pre-push hook**, then `deploy.sh`, which deletes purged highlights from the library, snapshots the database, rebuilds **`context.db`** and **`related.db`** and uploads what changed. The app opens the Calibre database read-only and, in **temp views**, unions in **freeform highlights** from `freeform.db`. Favorites, read marks, archive flags and tags live in a **JSON state file**; notes written in Capsule and the trash live in `freeform.db` ([data and state](data-and-state.md)). Nothing of the user's is written to the Calibre database. Routes in `app/routes/` call queries in `app/models/` and render **Jinja** templates; plain JavaScript and a **service worker** do the rest.
 
 ## Technology Choices
 

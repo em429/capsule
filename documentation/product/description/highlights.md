@@ -2,7 +2,7 @@
 
 ## Settings
 
-The **settings** page, under "more", sets the theme (the device's, light or dark), the text size of highlights, how many highlights the front page, a review session and the daily digest hold, how many related highlights focused view shows (0 turns them off), the time of the daily notification, and how much text the context view shows. The choices are saved on the server, so they apply on every device.
+The **settings** page, under "more", sets the theme (the device's, light or dark), the text size of highlights, how many highlights the front page, a review session and the daily digest hold, how many related highlights focused view shows (0 turns them off), the time of the daily notification, how much text the context view shows, and the name of your Calibre library folder (used by "open in Calibre"). The choices are saved on the server, so they apply on every device.
 
 ## Export
 
@@ -34,39 +34,15 @@ The link takes `kind` (`book` or `other`), `title`, `notes`, `tags` (comma-separ
 
 Tapping a highlight's text opens it in focused view inside the passage of its book, with the highlight marked. **show earlier** and **show later** widen one side at a time without moving your place, carrying on into the neighbouring chapter. The arrows step through the book with the passage still open, and tapping the marked text hides it. A highlight's timestamp opens focused view without the passage. This needs no Calibre on the device you're reading on. The **settings** page sets how much text is shown at first and how much each tap adds, 400 characters each to start with.
 
-The app can't read your book files, so their text is extracted first, on the machine that has the library:
-
-```bash
-venv/bin/python -m tools.extract_context --library ~/"Calibre Library"
-```
-
-`deploy.sh` runs this for you and uploads the result, so on Fly there is nothing extra to do. Run it by hand for local use.
-
-- Only books with highlights are extracted, as plain text, into `data/context.db`. Books that haven't changed are skipped.
-- EPUB is read directly. MOBI, AZW3 and PDF are converted with Calibre's `ebook-convert` first; PDF text can come out with odd line breaks or page headers. DRM-protected files can't be read, and the tool lists the books it failed on.
-- The highlight is found by searching for its text, so imported highlights with no position work too. Freeform highlights have no book, so no context.
-- A highlight you just made shows its context after the next deploy (or run).
-- Add `--report` to count how many of your highlights are found.
+`deploy.sh` extracts the book text from your library ([how, and running it by hand](../../technology/architecture/search-related-context.md#extracting-book-text)). DRM-protected files can't be read, freeform highlights have no book to show, and a highlight you just made gets its context after the next deploy.
 
 For a book whose text isn't extracted, tapping shows the chapter name, as before.
 
 ## Related highlights
 
-Related passages are matched by meaning: a model (`bge-m3`) turns each highlight into a vector, and the closest ones from other books are its relations. It runs on the machine that has the library, not on the server, costs nothing per view and sends your highlights nowhere. Install it once:
+Related passages are matched by meaning: a model (`bge-m3`) turns each highlight into a vector, and the closest ones from other books are its relations. It runs on the machine that has the library, not on the server, costs nothing per view and sends your highlights nowhere. Highlights added or edited since the last deploy, and every highlight if there is no `related.db`, are matched by unusual words in common instead.
 
-```bash
-venv/bin/pip install -r requirements-related.txt
-```
-
-`deploy.sh` then updates the matches and uploads `data/related.db`. The first run downloads the model (about 2.3 GB) and then works through every highlight, which can take most of an hour, so run `./deploy.sh` by hand that once. Later runs only work through new or edited highlights. Stopping it keeps the highlights already done. On an Intel Mac it needs Python 3.13 or older, or 3.12 or older on macOS 12 and earlier.
-
-To run it without deploying:
-
-```bash
-venv/bin/python -m tools.embed_related --db ~/"Calibre Library/metadata.db"
-```
-
-Highlights added in the app since the last deploy, and every highlight if the packages aren't installed, are matched by unusual words in common instead.
+Setting it up: [related highlights setup](../../technology/architecture/search-related-context.md#setting-up-related-highlights).
 
 ## Related
 
