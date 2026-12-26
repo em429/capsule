@@ -26,6 +26,7 @@ Pages are server-rendered Tailwind that work on a phone in light and dark, and s
 
 ## Components
 
+- **Suggestions are a `<datalist>`, drawn by `script.js`.** It takes over every `input[list]`, because the browser's own drop-down can't ignore accents. `data-also` on an option is matched as well as its value.
 - **A highlight card shows only favorite and "mark as read".** Other actions go in its "⋯" menu, each marked `data-menu-item` so choosing it closes the menu. The menu is on the page once (`card_menu_items` in `macros.html`, in a `<template>`): a card has only its button and the data the actions need (`card_menu`), and `fillCardMenu` in `script.js` copies the items in when it is first opened, so call it before pressing one from code. The card's icons are symbols in `components/icons.html`, used with the `icon` macro (the favorite button uses `<use>` directly). Keep per-card markup small: long lists repeat it hundreds of times. `script.js` closes every `details[data-menu]` (the nav's "more" too) on Escape or a tap elsewhere.
 - **The navigation bar has two lists** in `base.html`: everyday links, and the ones behind "more". A new page marks its link through `nav_section()` in `app/templating.py` if its endpoint isn't the link's own.
 - **Static files are linked with `url_for`**, which adds `?v=<content hash>`; a request with the current hash is cached for a year. A hardcoded `/static/…` address (`sw.js`, the manifest) is checked with the server every time, and the service worker matches by path, ignoring the hash.

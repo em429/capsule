@@ -609,6 +609,23 @@ async function smoke() {
     check((await page.locator('.highlight').count()) === 2, 'search matches author names when asked');
     await shot('14-search-by-author.png');
 
+  // The book field's suggestions ignore accents and match authors and parts of titles.
+  await page.goto(base + '/search');
+  await page.locator('#search-book').pressSequentially('orkeny');
+  const offered = page.locator('#suggestions [role="option"]');
+  await offered.first().waitFor();
+  check((await offered.count()) >= 1, 'the book field suggests books by an author typed without accents');
+  await shot('57-suggestions.png');
+  await page.keyboard.press('Escape');
+  check(!(await page.locator('#suggestions').isVisible()), 'Escape closes the suggestions');
+  await page.fill('#search-book', 'bóók tw');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  check((await page.inputValue('#search-book')) === 'Book Two', 'the keyboard picks a suggestion');
+  await page.fill('#search-book', 'book tw');
+  await offered.first().click();
+  check((await page.inputValue('#search-book')) === 'Book Two', 'and so does a click');
+
     // 16. Search marks what matched, and a long result list is split into pages of 50.
     await page.goto(base + '/freeform');
     const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');

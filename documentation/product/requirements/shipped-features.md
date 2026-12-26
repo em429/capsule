@@ -88,6 +88,7 @@ The record of what shipped. Every implemented feature gets a checked item here, 
 - [x] one flashback under the digest: a highlight from this week in an earlier year, or else any at least a year old, on the page and in the Shortcut's text
 - [x] related highlights matched by meaning, worked out during deploy with a model on the machine with the library, so no page view calls a model; shared words are the fallback
 - [x] convert a PDF to an EPUB with `tools/pdf_to_epub.py`, moving the highlights, notes and bookmarks made on it in Readest
+- [x] the book field on the search page takes part of a title or author name, and its suggestions and those of the title and tag fields ignore accents
 
 ## Related
 

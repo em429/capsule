@@ -68,10 +68,10 @@ def get_highlights_with_notes(favorite_filter=None, read_filter=None):
     )
 
 
-def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=None,
+def search_annotations(term="", book_ids=None, favorite_filter=None, read_filter=None,
                        match_authors=False):
     """Newest-first highlights whose text or notes contain `term` (ignoring case and accents),
-    limited to `book_id` when given. With match_authors, highlights from books whose
+    limited to `book_ids` when given. With match_authors, highlights from books whose
     author name contains `term` match too. An empty term matches every highlight, so
     a book alone can be browsed."""
     term = term.strip()
@@ -88,9 +88,9 @@ def search_annotations(term="", book_id=None, favorite_filter=None, read_filter=
         params += [fold_text(term)] * len(columns)
         conditions.append(f"({' OR '.join(matches)})")
 
-    if book_id is not None:
-        conditions.append("a.book = ?")
-        params.append(book_id)
+    if book_ids is not None:
+        conditions.append("a.book IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(book_ids))
 
     state = load_state()
     conditions.append(NOT_ARCHIVED)
