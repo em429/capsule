@@ -8,3 +8,4 @@ state.json
 *.BAK
 data/
 .claude/skills/run-capsule/.run/
+.claude/worktrees/
