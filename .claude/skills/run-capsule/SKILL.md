@@ -5,7 +5,7 @@ description: Build, run, start, test, drive and screenshot the Capsule Flask app
 
 Capsule is a Flask web app. The agent path is a browser driver: `driver.mjs` builds the CSS, writes a fixture Calibre library, starts Flask on a free port with temp data, drives Chromium through a real flow, saves screenshots, and stops the server.
 
-All paths below are relative to the repo root (`/Users/qirpi/AOR/Programs/capsule`).
+All paths below are relative to the repo root (`/Users/qirpi/p/capsule`).
 
 ## Prerequisites
 
