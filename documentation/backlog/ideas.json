@@ -124,6 +124,27 @@
       "labels": [
         "reviewing"
       ]
+    },
+    {
+      "id": "I-008",
+      "title": "Open the home-screen app from the iPhone widget",
+      "status": "open",
+      "priority": "low",
+      "created_at": "2026-12-29T00:00:00Z",
+      "updated_at": "2026-12-29T00:00:00Z",
+      "source": "user",
+      "notes": "**Open the home-screen app from the iPhone widget.** To watch, not to build yet: iOS has to support it first. A tap on the widget opens the highlight in the phone's default browser, which needs its own login, instead of the Capsule web app on the Home Screen. Widgets can only open `https://` links, and iOS has no documented way to send such a link to a home-screen web app. Check again with each major iOS release, and when Claude widgets accept other kinds of link. Once it works, only the widget's link should need to change. (E1, V low)",
+      "related_plan": "",
+      "related": [],
+      "blocks": [],
+      "doc_refs": [
+        "documentation/product/description/widget.md"
+      ],
+      "labels": [
+        "iphone-widget",
+        "watch",
+        "effort-1"
+      ]
     }
   ]
 }

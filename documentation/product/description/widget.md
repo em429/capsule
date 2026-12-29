@@ -25,7 +25,7 @@ Open the Claude app at least once a week: after seven days without it the widget
 
 ## Known limits
 
-- **A tap opens the browser, not the home-screen app.** A widget can only open `https://` links, and iOS has no documented way to send such a link to a web app on the Home Screen. The page is the right one either way. The browser and the home-screen app can each need their own login.
+- **A tap opens the phone's default browser, not the home-screen app** (tested on an iPhone, December 2026). The browser needs its own login, once. A widget can only open `https://` links, and iOS has no documented way to send such a link to a web app on the Home Screen. It is in the [backlog](../../backlog/README.md) as something to watch (I-008).
 - Each run of the task counts toward the Claude plan. To stop it, delete the task under **Scheduled** in Claude; removing the widget from the Home Screen is not enough.
 
 ## Related
