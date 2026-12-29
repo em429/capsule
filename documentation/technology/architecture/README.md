@@ -41,5 +41,6 @@ A highlight made in **Calibre's viewer** lands in `metadata.db`. Pushing `main` 
 - [Data and state](data-and-state.md): where each kind of data lives
 - [Views and behaviour](views-and-behaviour.md): focused view, review, filters, cards, offline
 - [Search, related highlights and context](search-related-context.md)
+- [iPhone widgets](iphone-widgets.md): how the favorites widget works, making another
 - [Deployment](deployment.md): Fly.io, backups, deploy on push, the container
 - [Configuration](configuration.md): environment variables

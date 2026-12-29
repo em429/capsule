@@ -34,6 +34,7 @@ The best way to use Capsule is to run it 24/7 on a server and open it on your ph
 - In focused view and review sessions, swipe left or right to move on a phone. On a computer the arrow keys move, and **f** favorites, **r** marks as read and **a** archives.
 - The stats page shows your current streak and a calendar of the days you read over the last 26 weeks.
 - Optional daily digest: three highlights per day at `/digest/today`, with a morning push notification (or an iOS Shortcut). See [Daily digest](digest.md).
+- Optional iPhone widget: a random favorite on the Home Screen, a new one every two hours. See [iPhone widget](widget.md).
 
 ## Related
 

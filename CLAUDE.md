@@ -22,6 +22,7 @@ The rules that used to be in this file are in these documents. Read the one for 
 | Templates, CSS, JS, highlight cards | [Design system](documentation/technology/standards/design-system.md) |
 | Login, CSRF, session, a new route | [Security standard](documentation/technology/standards/security.md) |
 | Dockerfile, `deploy.sh`, threads, a new top-level file the app reads | [Deployment](documentation/technology/architecture/deployment.md) |
+| The iPhone widget, or the export fields and focused-view link it uses | [iPhone widgets](documentation/technology/architecture/iphone-widgets.md) |
 | Tests | [Testing conventions](documentation/technology/standards/testing-conventions.md), [commands](documentation/technology/testing/commands.md) |
 
 ## Commands

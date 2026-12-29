@@ -6,6 +6,7 @@ Capsule is a webapp for encountering book highlights from the past, and for revi
 - [Overview](product/description/overview.md) — Purpose and feature list
 - [Highlights](product/description/highlights.md) — Settings, export, freeform, context view and related passages
 - [Daily digest](product/description/digest.md) — Digest, push notifications and the iOS Shortcut
+- [iPhone widget](product/description/widget.md) — A random favorite on the Home Screen
 - [PDF to EPUB](product/description/pdf-to-epub.md) — Converting a PDF and moving its Readest highlights
 - [Shipped features](product/requirements/shipped-features.md) — The record of what shipped
 
@@ -17,6 +18,7 @@ Capsule is a webapp for encountering book highlights from the past, and for revi
 - [Data and state](technology/architecture/data-and-state.md) — Where data lives
 - [Views and behaviour](technology/architecture/views-and-behaviour.md) — Focused view, review, filters, offline
 - [Search, related and context](technology/architecture/search-related-context.md) — Matching and indexes
+- [iPhone widgets](technology/architecture/iphone-widgets.md) — How the favorites widget works, making another
 - [Deployment](technology/architecture/deployment.md) — Fly.io, backups, deploy on push
 - [Configuration](technology/architecture/configuration.md) — Environment variables
 
